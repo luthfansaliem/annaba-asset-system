@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,8 @@ function ReportDrawer({ asset, onClose }: { asset: MyAssetItem | null; onClose: 
 export default function MyAssetsPage() {
   const q = useQuery(() => get<MyAssetItem[]>("/api/me/assets"), []);
   const [report, setReport] = useState<MyAssetItem | null>(null);
-  const rows = q.data ?? [];
+  const rows = q.data ?? []; const run = useRun();
+  const confirm = async (a: MyAssetItem) => { if ((await run(() => post(`/api/assignments/${a.assignmentId}/acknowledge`), t("Thank you. Receipt confirmed."))).ok) q.reload(); };
   const cols: Column<MyAssetItem>[] = [
     { key: "tag", header: t("Tag"), cell: (a) => <b>{a.tag}</b> },
     { key: "name", header: t("Asset"), cell: (a) => <>{a.name}<small className="sub">{a.categoryName}</small></> },
@@ -53,7 +55,8 @@ export default function MyAssetsPage() {
     { key: "since", header: t("With you since"), cell: (a) => fmtDate(a.assignedAt) },
     { key: "due", header: t("Return by"), className: "hide-sm", cell: (a) => (a.dueDate ? fmtDate(a.dueDate) : "—") },
     { key: "cond", header: t("Condition"), className: "hide-md", cell: (a) => t(a.conditionOut) },
-    { key: "act", header: "", cell: (a) => <Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button> },
+    { key: "rc", header: t("Receipt"), className: "hide-sm", cell: (a) => a.receiptNo ? <><Link href={`/assets/receipt/${a.assignmentId}`}>{a.receiptNo}</Link>{a.acknowledgedAt ? <small className="sub">{t("Confirmed {date}", { date: fmtDate(a.acknowledgedAt) })}</small> : <small className="sub">{t("Not confirmed yet")}</small>}</> : "—" },
+    { key: "act", header: "", cell: (a) => <span className="row" style={{ gap: 6 }}>{!a.acknowledgedAt && a.receiptNo && <Button size="sm" variant="primary" onClick={() => confirm(a)}>{t("Confirm receipt")}</Button>}<Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button></span> },
   ];
   return (
     <>

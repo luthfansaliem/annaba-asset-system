@@ -112,8 +112,14 @@ export type HolderOption = { id: string; name: string; email: string; department
 export type AssignmentItem = {
   id: string; holderUserId: string; holderName: string; assignedAt: string; assignedByName: string | null; conditionOut: string; noteOut: string | null; dueDate: string | null;
   returnedAt: string | null; returnedByName: string | null; conditionIn: string | null; noteIn: string | null;
+  receiptNo?: string | null; acknowledgedAt?: string | null; transferredFromName?: string | null;
 };
-export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null };
+export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null; assignmentId: string; receiptNo: string | null; acknowledgedAt: string | null };
+export type HandoverReceipt = {
+  id: string; receiptNo: string | null; kind: "Handover" | "Transfer"; assetTag: string; assetName: string; serialNo: string | null; categoryName: string; modelName: string | null; locationName: string | null;
+  toName: string; toDepartment: string | null; fromName: string | null; givenByName: string | null; assignedAt: string; condition: string; note: string | null; dueDate: string | null;
+  acknowledgedAt: string | null; returnedAt: string | null; canAcknowledge: boolean;
+};
 export type StatusOption = { status: string; needsReason: boolean };
 export type AssetRequestItem = {
   id: string; requesterId: string; requesterName: string; requesterEmail: string; kind: "NewAsset" | "ReportDamaged" | "ReportLost"; categoryId: string | null; categoryName: string | null;

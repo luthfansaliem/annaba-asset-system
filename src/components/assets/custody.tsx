@@ -9,7 +9,8 @@ import { Panel } from "@/components/ui/card";
 import { ErrorState, SkeletonRows } from "@/components/ui/states";
 import { EmptyState } from "@/components/data/empty-state";
 import { get, post } from "@/lib/api/client";
-import type { AssetDetail, AssignmentItem, HolderOption } from "@/lib/api/types";
+import Link from "next/link";
+import type { AssetCostCenter, AssetDetail, AssetLocation, AssignmentItem, HolderOption } from "@/lib/api/types";
 import { useDebounced, useQuery } from "@/lib/hooks";
 import { fmtDate, fmtDateTime } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
@@ -58,6 +59,47 @@ export function CheckOutDrawer({ open, onClose, onDone, asset }: { open: boolean
   );
 }
 
+/** CUS-003 — pass a held asset straight to another person, optionally to a new location or cost center. Each move gets its own handover receipt. */
+export function TransferDrawer({ open, onClose, onDone, asset }: { open: boolean; onClose: () => void; onDone: () => void; asset: AssetDetail }) {
+  const run = useRun(); const [q, setQ] = useState(""); const dq = useDebounced(q, 250);
+  const [toId, setToId] = useState(""); const [cond, setCond] = useState("Good"); const [note, setNote] = useState(""); const [loc, setLoc] = useState(""); const [cc, setCc] = useState("");
+  const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
+  const people = useQuery(() => (open ? get<HolderOption[]>("/api/assets/holders", { q: dq.trim() || undefined }) : Promise.resolve([] as HolderOption[])), [open, dq]);
+  // the location and cost center lists need master-data access; without it the choice is simply left out
+  const locs = useQuery(() => (open ? get<AssetLocation[]>("/api/locations").catch(() => [] as AssetLocation[]) : Promise.resolve([] as AssetLocation[])), [open]);
+  const ccs = useQuery(() => (open ? get<AssetCostCenter[]>("/api/cost-centers").catch(() => [] as AssetCostCenter[]) : Promise.resolve([] as AssetCostCenter[])), [open]);
+  useEffect(() => { if (open) { setQ(""); setToId(""); setCond("Good"); setNote(""); setLoc(""); setCc(""); setErr({}); setForm(""); } }, [open]);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setForm("");
+    if (!toId) { setErr({ toUserId: t("Choose who receives it.") }); return; }
+    setBusy(true);
+    const r = await run(() => post(`/api/assets/${asset.id}/transfer`, { toUserId: toId, condition: cond, note: note.trim() || null, locationId: loc || null, costCenterId: cc || null, version: asset.version }), t("Asset transferred."), { silent: true });
+    setBusy(false);
+    if (r.ok) { onClose(); onDone(); return; }
+    setErr({ toUserId: r.fields?.toUserId ?? "", locationId: r.fields?.locationId ?? "", costCenterId: r.fields?.costCenterId ?? "", condition: r.fields?.condition ?? "", note: r.fields?.note ?? "" }); setForm(r.error);
+  }
+  return (
+    <Overlay open={open} onClose={onClose} side="right" title={t("Transfer")} description={`${asset.tag} · ${asset.name}${asset.holderName ? ` · ${t("now with {name}", { name: asset.holderName })}` : ""}`}
+      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="transfer-form" disabled={busy}>{busy ? t("Saving…") : t("Transfer")}</Button></>}>
+      <form id="transfer-form" className="stack" noValidate onSubmit={submit}>
+        {form && <div className="form-alert err" role="alert">{form}</div>}
+        <Field label={t("Find a person")} htmlFor="tr-q"><TextInput id="tr-q" data-autofocus value={q} placeholder={t("Name or email")} onChange={(e) => setQ(e.target.value)} /></Field>
+        <Field label={t("New holder")} htmlFor="tr-to" required error={err.toUserId}>
+          <SelectInput id="tr-to" value={toId} invalid={!!err.toUserId} placeholder={t("Choose a person…")}
+            options={(people.data ?? []).filter((p) => p.id !== asset.holderUserId).map((p) => ({ value: p.id, label: `${p.name} · ${p.email}${p.department ? ` · ${p.department}` : ""}` }))} onChange={(e) => setToId(e.target.value)} />
+        </Field>
+        <div className="fgrid">
+          <Field label={t("Condition now")} htmlFor="tr-cond" error={err.condition}><SelectInput id="tr-cond" value={cond} options={condOptions()} onChange={(e) => setCond(e.target.value)} /></Field>
+          {(locs.data?.length ?? 0) > 0 && <Field label={t("New location")} htmlFor="tr-loc" error={err.locationId}><SelectInput id="tr-loc" value={loc} options={[{ value: "", label: t("Keep current") }, ...(locs.data ?? []).filter((l) => !l.archived).map((l) => ({ value: l.id, label: l.name }))]} onChange={(e) => setLoc(e.target.value)} /></Field>}
+          {(ccs.data?.length ?? 0) > 0 && <Field label={t("New cost center")} htmlFor="tr-cc" error={err.costCenterId}><SelectInput id="tr-cc" value={cc} options={[{ value: "", label: t("Keep current") }, ...(ccs.data ?? []).filter((c) => !c.archived).map((c) => ({ value: c.id, label: `${c.code} · ${c.name}` }))]} onChange={(e) => setCc(e.target.value)} /></Field>}
+        </div>
+        <Field label={t("Note")} htmlFor="tr-note" error={err.note}><textarea id="tr-note" rows={3} maxLength={500} className="textarea" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      </form>
+    </Overlay>
+  );
+}
+
 /** CUS-002 — take an asset back and record its condition. A damaged return sends it to maintenance. */
 export function CheckInDrawer({ open, onClose, onDone, asset }: { open: boolean; onClose: () => void; onDone: () => void; asset: AssetDetail }) {
   const run = useRun(); const [cond, setCond] = useState("Good"); const [note, setNote] = useState(""); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
@@ -90,14 +132,15 @@ export function CustodyPanel({ asset, refreshKey }: { asset: AssetDetail; refres
         ? <EmptyState title={t("Never handed out")} description="" />
         : (
           <table className="tbl" aria-label={t("Custody history")}>
-            <thead><tr><th>{t("Person")}</th><th>{t("From")}</th><th>{t("To")}</th><th className="hide-sm">{t("Condition")}</th><th className="hide-sm">{t("Notes")}</th></tr></thead>
+            <thead><tr><th>{t("Person")}</th><th>{t("From")}</th><th>{t("To")}</th><th className="hide-sm">{t("Condition")}</th><th className="hide-sm">{t("Notes")}</th><th>{t("Receipt")}</th></tr></thead>
             <tbody>{q.data.map((r) => (
               <tr key={r.id}>
-                <td><b>{r.holderName}</b>{r.assignedByName && <small className="sub">{t("by {name}", { name: r.assignedByName })}</small>}</td>
+                <td><b>{r.holderName}</b>{r.assignedByName && <small className="sub">{t("by {name}", { name: r.assignedByName })}</small>}{r.transferredFromName && <small className="sub">{t("transferred from {name}", { name: r.transferredFromName })}</small>}</td>
                 <td>{fmtDateTime(r.assignedAt)}{r.dueDate && <small className="sub">{t("due {date}", { date: fmtDate(r.dueDate) })}</small>}</td>
                 <td>{r.returnedAt ? fmtDateTime(r.returnedAt) : <Badge tone="green">{t("Now")}</Badge>}</td>
                 <td className="hide-sm">{t(r.conditionOut)}{r.conditionIn ? ` → ${t(r.conditionIn)}` : ""}</td>
                 <td className="hide-sm">{[r.noteOut, r.noteIn].filter(Boolean).join(" · ") || "—"}</td>
+                <td>{r.receiptNo ? <Link href={`/assets/receipt/${r.id}`}>{r.receiptNo}</Link> : "—"}{r.acknowledgedAt && <small className="sub">{t("Confirmed {date}", { date: fmtDate(r.acknowledgedAt) })}</small>}</td>
               </tr>))}</tbody>
           </table>)}
     </Panel>

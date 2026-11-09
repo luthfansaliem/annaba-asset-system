@@ -490,3 +490,8 @@ a.hero-chip:hover{filter:brightness(.96)}
 .picklist button{display:block;width:100%;text-align:left;padding:7px 9px;border:0;background:none;border-radius:7px;cursor:pointer;font:inherit;color:inherit}
 .picklist button:hover,.picklist button:focus-visible{background:var(--hover,rgba(0,0,0,.05))}
 .plain-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+
+.receipt{max-width:760px;margin:0 auto;background:var(--surface,#fff);border:1px solid var(--line);border-radius:12px;padding:28px 32px;display:grid;gap:14px}
+.receipt h2{margin:0;text-align:center}.receipt-no{text-align:center;color:var(--muted);margin:0}.receipt-ok{color:var(--green,#15803d);font-weight:600}
+.receipt-sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px}.receipt-sign div{display:grid;gap:6px;text-align:center}.receipt-sign i{display:block;border-bottom:1px solid currentColor;height:56px}.receipt-sign span{font-size:12px;color:var(--muted)}
+@media print{.receipt{border:0;box-shadow:none;max-width:none;padding:0}}

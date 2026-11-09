@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Copy, Pencil, Plus, Printer, Undo2, UserPlus, Wrench } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Copy, Repeat, Pencil, Plus, Printer, Undo2, UserPlus, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { ConfirmOverlay, type ConfirmSpec } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/data/empty-state";
 import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
-import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer } from "@/components/assets/custody";
+import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer, TransferDrawer } from "@/components/assets/custody";
 import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel";
 import { FilesPanel } from "@/components/assets/files-panel";
 import { Require } from "@/components/page-guard";
@@ -26,7 +26,7 @@ import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
 const EVENT: Record<string, string> = {
-  created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed",
+  created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed", transferred: "Transferred", receipt_confirmed: "Receipt confirmed",
 };
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
@@ -52,7 +52,7 @@ type Tab = "overview" | "custody" | "files" | "finance" | "history";
 function Detail() {
   const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun(); const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview"); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [k, setK] = useState(0);
-  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status" | "disposal" | "copy" | "part">(null);
+  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status" | "disposal" | "copy" | "part" | "transfer">(null);
   const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
@@ -78,6 +78,7 @@ function Detail() {
         actions={<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <AssetStatusBadge status={x.status} archived={x.archived} />
           {canHandOut && <Button variant="primary" onClick={() => setDlg("out")}><UserPlus size={15} /> {t("Check out")}</Button>}
+          {can("assets.assign") && live && held && <Button onClick={() => setDlg("transfer")}><Repeat size={15} /> {t("Transfer")}</Button>}
           {can("assets.assign") && live && held && <Button variant="primary" onClick={() => setDlg("in")}><Undo2 size={15} /> {t("Check in")}</Button>}
           {can("disposal.request") && live && !held && x.status === "PendingDisposal" && <Button variant="danger-outline" onClick={() => setDlg("disposal")}>{t("Request disposal")}</Button>}
           {can("assets.update") && live && <Button onClick={() => setDlg("status")}><ArrowLeftRight size={15} /> {t("Change status")}</Button>}
@@ -124,6 +125,7 @@ function Detail() {
       <AssetFormDrawer open={dlg === "copy"} onClose={() => setDlg(null)} template={x} onDone={(n) => router.push(`/assets/${n.id}`)} />
       <AssetFormDrawer open={dlg === "part"} onClose={() => setDlg(null)} parent={{ id: x.id, tag: x.tag, name: x.name }} onDone={() => { setTab("overview"); reload(); }} />
       <CheckOutDrawer open={dlg === "out"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <TransferDrawer open={dlg === "transfer"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <CheckInDrawer open={dlg === "in"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <DisposalDrawer open={dlg === "disposal"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <StatusDrawer open={dlg === "status"} onClose={() => setDlg(null)} asset={x} onDone={reload} />

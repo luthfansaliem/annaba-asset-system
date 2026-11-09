@@ -18,6 +18,7 @@ import { AssetStatusBadge } from "@/components/assets/asset-status";
 import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer, TransferDrawer } from "@/components/assets/custody";
 import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel";
 import { FilesPanel } from "@/components/assets/files-panel";
+import { IdentifiersPanel } from "@/components/assets/rfid";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, AssetListItem, CustomFieldDef, Paged } from "@/lib/api/types";
@@ -28,7 +29,7 @@ import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
 const EVENT: Record<string, string> = {
-  created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed", transferred: "Transferred", receipt_confirmed: "Receipt confirmed",
+  created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed", transferred: "Transferred", receipt_confirmed: "Receipt confirmed", tag_paired: "RFID tag paired", tag_retired: "RFID tag retired",
 };
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
@@ -104,6 +105,7 @@ function Detail() {
             ]} />
             {x.notes && <p style={{ marginTop: 12 }}>{x.notes}</p>}
           </Panel>
+          <IdentifiersPanel asset={x} canEdit={can("assets.update") && live} refreshKey={k} />
           {(x.childCount ?? 0) > 0 || (can("assets.create") && live) ? <PartsPanel asset={x} refreshKey={k} onAdd={can("assets.create") && live ? () => setDlg("part") : undefined} /> : null}
           {Object.keys(x.customFields).length > 0 && (
             <Panel title={t("Category details")}>

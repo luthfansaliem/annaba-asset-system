@@ -44,6 +44,15 @@ public static class AssetEndpoints
             => Results.Ok(await svc.UpdateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
         // custody and lifecycle (slice 2.x)
         g.MapGet("/holders", async (string? q, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HoldersAsync(q, ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        g.MapGet("/{id:guid}/identifiers", async (Guid id, AssetIdentifierService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapPost("/{id:guid}/identifiers", async (Guid id, PairTag body, AssetIdentifierService svc, HttpContext ctx)
+            => Results.Ok(await svc.PairAsync(id, body.Epc, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
+        g.MapPost("/{id:guid}/identifiers/{identifierId:guid}/retire", async (Guid id, Guid identifierId, AssetIdentifierService svc, HttpContext ctx) =>
+        {
+            await svc.RetireAsync(id, identifierId, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsUpdate);
+        g.MapPost("/identifiers/import", async (PairImport body, AssetIdentifierService svc, HttpContext ctx)
+            => Results.Ok(await svc.ImportAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsImport);
         g.MapGet("/holders/current", async (AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.CurrentHoldersAsync(ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/{id:guid}/finance", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
         g.MapPut("/{id:guid}/finance/fiscal", async (Guid id, SaveFiscal body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SetFiscalAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
@@ -227,6 +236,8 @@ public static class AssetEndpoints
         sch.MapPost("/run", async (StocktakeService svc, HttpContext ctx) => Results.Ok(new { started = await svc.RunDueAsync(false, ctx.RequestAborted) })).RequirePermission(Permissions.StocktakeManage);
         g.MapPost("/{id:guid}/count", async (Guid id, CountRequest body, StocktakeService svc, HttpContext ctx)
             => Results.Ok(await svc.CountAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeCount);
+        g.MapPost("/{id:guid}/count-batch", async (Guid id, CountBatchRequest body, StocktakeService svc, HttpContext ctx)
+            => Results.Ok(await svc.CountBatchAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeCount);
         g.MapPost("/{id:guid}/finish-counting", async (Guid id, StocktakeService svc, HttpContext ctx)
             => Results.Ok(new { missing = await svc.MarkRemainingMissingAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted) })).RequirePermission(Permissions.StocktakeManage);
         g.MapPost("/{id:guid}/items/{itemId:guid}/resolve", async (Guid id, Guid itemId, ResolveRequest body, StocktakeService svc, HttpContext ctx) =>

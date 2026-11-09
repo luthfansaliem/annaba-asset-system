@@ -60,6 +60,7 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Disposal> Disposals => Set<Disposal>();
     public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
+    public DbSet<AssetIdentifier> AssetIdentifiers => Set<AssetIdentifier>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<AssetModel> AssetModels => Set<AssetModel>();
 
@@ -354,6 +355,16 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.AssetId);
             e.HasIndex(x => x.AssetId).IsUnique().HasFilter("is_primary").HasDatabaseName("ux_asset_attachments_primary"); // one cover photo per asset
+        });
+        b.Entity<AssetIdentifier>(e =>
+        {
+            e.ToTable("asset_identifiers"); e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Value).HasMaxLength(64).IsRequired();
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Kind, x.Value }).IsUnique().HasDatabaseName("ux_asset_identifiers_value"); // a code is used once in an organisation, ever
+            e.HasIndex(x => x.AssetId);
         });
         b.Entity<FinanceSettings>(e =>
         {
@@ -663,9 +674,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(ApiKey), typeof(WebhookEndpoint), typeof(WebhookDelivery), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(Vendor), typeof(AssetModel) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(ApiKey), typeof(WebhookEndpoint), typeof(WebhookDelivery), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(AssetIdentifier), typeof(Vendor), typeof(AssetModel) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<ApiKey>(b); Filter<WebhookEndpoint>(b); Filter<WebhookDelivery>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<Vendor>(b); Filter<AssetModel>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<ApiKey>(b); Filter<WebhookEndpoint>(b); Filter<WebhookDelivery>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<AssetIdentifier>(b); Filter<Vendor>(b); Filter<AssetModel>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

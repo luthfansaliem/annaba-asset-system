@@ -21,6 +21,10 @@ public sealed record StocktakeSummary(Guid Id, string Name, string Status, strin
 public sealed record StocktakeItemRow(Guid Id, Guid AssetId, string Tag, string Name, string CategoryName, bool Unexpected, string? ExpectedLocation, string Result, string? FoundLocation, DateTimeOffset? CountedAt,
     string? CountedByName, string? Note, string Resolution, string? ResolutionNote, bool NeedsResolution);
 public sealed record CountResult(StocktakeItemRow Item, bool Recount);
+public sealed record EpcRead(string? Epc, DateTimeOffset? At = null);
+public sealed record CountBatchRequest(List<EpcRead>? Reads, Guid? LocationId);
+public sealed record BatchRefusal(string Epc, string Reason);
+public sealed record CountBatchResult(int Received, int Counted, int Recounted, int Unexpected, List<string> Unknown, List<BatchRefusal> Refused);
 
 /// <summary>
 /// PRD STK-001…005. A physical count: the expected list is frozen at the start, people scan what they find, the rest is "missing", and every difference has to be
@@ -174,8 +178,12 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         if (tag.Length == 0) f["tag"] = "Scan or type an asset tag.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
 
-        var asset = await db.Assets.AsNoTracking().Where(a => a.Tag == tag).Select(a => new { a.Id, a.LocationId }).FirstOrDefaultAsync(ct)
-            ?? throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"No asset has the tag {tag}." });
+        var asset = await db.Assets.AsNoTracking().Where(a => a.Tag == tag).Select(a => new { a.Id, a.LocationId }).FirstOrDefaultAsync(ct);
+        // a tag's own code works wherever the asset tag does (scanner in keyboard mode, pasted list)
+        if (asset is null && AssetIdentifierService.Normalize(req.Tag) is { } epc)
+            asset = await (from i in db.AssetIdentifiers.AsNoTracking() join x in db.Assets.AsNoTracking() on i.AssetId equals x.Id
+                           where i.Kind == IdentifierKind.RfidEpc && i.Value == epc && i.Status == IdentifierStatus.Active select new { x.Id, x.LocationId }).FirstOrDefaultAsync(ct);
+        if (asset is null) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"No asset has the tag {tag}." });
         var item = await db.StocktakeItems.FirstOrDefaultAsync(i => i.StocktakeId == id && i.AssetId == asset.Id, ct);
         var now = clock.UtcNow; var at = req.CountedAt is { } c && c >= s.StartedAt && c <= now ? c : now;
         // a scan replayed from an offline phone must not overwrite something counted more recently by someone else
@@ -193,6 +201,43 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { throw DomainException.Conflict("That asset was just counted by someone else. Scan it again."); }
         return new CountResult((await RowsAsync(db.StocktakeItems.AsNoTracking().Where(i => i.StocktakeId == id && i.AssetId == asset.Id), ct))[0], recount);
+    }
+
+    public const int MaxBatch = 500;
+
+    /// <summary>
+    /// Counts many tags in one go (a handheld reader's list). Each one follows the same rules as a single scan: the list stays frozen, an asset outside it is "unexpected",
+    /// and a read older than what is already counted never overwrites it. A code that is unknown or retired is reported, not an error; reading changes nothing else about the asset.
+    /// </summary>
+    public async Task<CountBatchResult> CountBatchAsync(Guid id, CountBatchRequest req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var reads = req.Reads ?? [];
+        if (reads.Count == 0) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["reads"] = "Add at least one tag." });
+        if (reads.Count > MaxBatch) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["reads"] = $"Send at most {MaxBatch} tags at a time." });
+        await OpenAsync(id, ct);   // a closed count refuses before anything is read
+        var unknown = new List<string>(); var wanted = new Dictionary<string, DateTimeOffset?>();
+        foreach (var r in reads)
+        {
+            var epc = AssetIdentifierService.Normalize(r.Epc);
+            if (epc is null) { var raw = (r.Epc ?? "").Trim(); if (raw.Length > 0 && !unknown.Contains(raw)) unknown.Add(raw.Length > 64 ? raw[..64] : raw); continue; }
+            // the same chip read twice counts once, with the latest time
+            if (!wanted.TryGetValue(epc, out var was) || (r.At is { } t && (was is null || t > was))) wanted[epc] = r.At ?? was;
+        }
+        var keys = wanted.Keys.ToList();
+        var tags = await (from i in db.AssetIdentifiers.AsNoTracking() join a in db.Assets.AsNoTracking() on i.AssetId equals a.Id
+                          where i.Kind == IdentifierKind.RfidEpc && i.Status == IdentifierStatus.Active && keys.Contains(i.Value) select new { i.Value, a.Tag }).ToDictionaryAsync(x => x.Value, x => x.Tag, ct);
+        int counted = 0, recounted = 0, unexpected = 0; var refused = new List<BatchRefusal>();
+        foreach (var (epc, at) in wanted)
+        {
+            if (!tags.TryGetValue(epc, out var tag)) { unknown.Add(epc); continue; }
+            try
+            {
+                var res = await CountAsync(id, new CountRequest(tag, "Found", req.LocationId, null, at), actor, client, ct);
+                counted++; if (res.Recount) recounted++; if (res.Item.Unexpected) unexpected++;
+            }
+            catch (DomainException e) { refused.Add(new BatchRefusal(epc, e.Fields?.Values.FirstOrDefault() ?? e.Message)); }
+        }
+        return new CountBatchResult(reads.Count, counted, recounted, unexpected, unknown, refused);
     }
 
     /// <summary>Everything not counted yet becomes "missing". Counting can still continue afterwards: a later scan turns a missing item back into found.</summary>

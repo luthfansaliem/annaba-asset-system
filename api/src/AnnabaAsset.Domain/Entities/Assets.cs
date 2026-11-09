@@ -474,3 +474,25 @@ public class AssetModel : ITenantScoped
     public int Version { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; }
 }
+
+public enum IdentifierKind { RfidEpc }
+public enum IdentifierStatus { Active, Retired }
+
+/// <summary>
+/// A code on a physical tag that points at an asset, next to the asset's own <see cref="Asset.Tag"/> (the EPC of an RFID chip). Reading it identifies the asset and nothing more.
+/// An asset can have several over its life (a chip is replaced) but one is active at a time; a code is unique in an organisation and is never reused once it has been paired.
+/// </summary>
+public class AssetIdentifier : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public IdentifierKind Kind { get; set; } = IdentifierKind.RfidEpc;
+    /// <summary>Upper-case hexadecimal, no separators.</summary>
+    public string Value { get; set; } = "";
+    public IdentifierStatus Status { get; set; } = IdentifierStatus.Active;
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset? RetiredAt { get; set; }
+    public Guid? RetiredBy { get; set; }
+}

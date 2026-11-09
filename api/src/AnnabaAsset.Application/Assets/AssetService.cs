@@ -79,7 +79,9 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         {
             // lower(col) LIKE '%term%' (with %, _ and \ escaped) is what the trigram indexes on lower(tag), lower(name) and lower(serial_no) serve
             var like = "%" + q.Q.Trim().ToLowerInvariant().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-            query = query.Where(a => EF.Functions.Like(a.Tag.ToLower(), like, "\\") || EF.Functions.Like(a.Name.ToLower(), like, "\\") || (a.SerialNo != null && EF.Functions.Like(a.SerialNo.ToLower(), like, "\\")));
+            var chip = AssetIdentifierService.Normalize(q.Q); // a scanned chip code finds its asset (the active one, or one that was replaced)
+            query = query.Where(a => EF.Functions.Like(a.Tag.ToLower(), like, "\\") || EF.Functions.Like(a.Name.ToLower(), like, "\\") || (a.SerialNo != null && EF.Functions.Like(a.SerialNo.ToLower(), like, "\\"))
+                || (chip != null && db.AssetIdentifiers.Any(i => i.AssetId == a.Id && i.Value == chip)));
         }
         var total = await query.CountAsync(ct);
         query = (q.Sort ?? "-created").ToLowerInvariant() switch

@@ -206,3 +206,8 @@ export type FinanceAnalytics = {
 };
 export type AnalyticsOverview = { register: RegisterAnalytics | null; custody: CustodyAnalytics | null; stocktake: StocktakeAnalytics | null; maintenance: MaintenanceAnalytics | null; finance: FinanceAnalytics | null; mine: { holding: number; dueSoon: number; overdue: number; unconfirmed: number; requestsPending: number } };
 export type BulkCreated = { id: string; tag: string; name: string; serialNo: string | null };
+
+export type IdentifierItem = { id: string; kind: string; value: string; status: "Active" | "Retired"; createdAt: string; createdByName: string | null; retiredAt: string | null };
+export type PairImportRow = { line: number; tag: string; epc: string; result: "ok" | "error"; reason: string | null };
+export type PairImportResult = { rows: PairImportRow[]; ok: number; errors: number; saved: boolean };
+export type CountBatchResult = { received: number; counted: number; recounted: number; unexpected: number; unknown: string[]; refused: { epc: string; reason: string }[] };

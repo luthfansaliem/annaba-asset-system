@@ -59,6 +59,7 @@ public interface IAppDb
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Disposal> Disposals { get; }
     DbSet<AssetAttachment> AssetAttachments { get; }
+    DbSet<AssetIdentifier> AssetIdentifiers { get; }
     DbSet<Vendor> Vendors { get; }
     DbSet<AssetModel> AssetModels { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Download, ScanLine } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { BulkReadPanel } from "@/components/assets/rfid";
 import { Card, Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
@@ -190,7 +191,7 @@ function Detail() {
       )}
 
       {open && can("stocktake.count") && (
-        <Panel title={t("Scan")} description={t("Scan a label with a scanner or the camera, or type the tag and press Enter.")}>
+        <Panel title={t("Scan")} description={t("Scan a label or an RFID tag with a scanner or the camera, or type the tag and press Enter.")}>
           <form className="stack" noValidate onSubmit={(e) => { e.preventDefault(); void scan(tag); }} aria-label={t("Scan an asset")}>
             <div className="fgrid">
               <Field label={t("Asset tag")} htmlFor="sc-tag"><TextInput id="sc-tag" data-autofocus autoComplete="off" icon={<ScanLine size={16} />} value={tag} onChange={(e) => setTag(e.target.value)} placeholder="IT-2026-000123" /></Field>
@@ -204,6 +205,8 @@ function Detail() {
           </form>
         </Panel>
       )}
+
+      {open && can("stocktake.count") && <BulkReadPanel stocktakeId={id} locations={locs.data ?? []} onDone={() => setK((n) => n + 1)} />}
 
       <Panel title={t("Assets")}>
         <Tabs variant="segmented" label={t("Show")} value={filter} onChange={(f) => { setFilter(f); setPage(1); }}

@@ -8,7 +8,7 @@ Status: **disetujui oleh PO**: "lanjutkan sesuai rekomendasi". Semua keputusan A
 | AD-02 | Satu organisasi (tenant) dulu; multi-tenant dari template tetap aktif |
 | AD-03 | Maintenance masuk Fase 4, bukan MVP |
 | AD-04 | Finance/penyusutan masuk Fase 5 |
-| AD-05 | Tag QR (kamera/scanner USB). RFID = P2 |
+| AD-05 | Tag QR (kamera/scanner USB). RFID bertahap: tahap 0 (identitas tag, pencarian, hitung massal) dibangun 2026-11-10; pembaca tetap dan pelacakan menunggu pilot ([14-rfid-design.md](14-rfid-design.md)) |
 | AD-06 | Penyimpanan file lewat adapter; awal disk/DB untuk foto kecil |
 | AD-07 | Format tag `{PREFIX}-{TAHUN}-{URUT 6 digit}`, mis. `IT-2026-000123`. Urutan per tenant + prefix + tahun |
 | AD-08 | IDR default; kode mata uang disimpan per nilai |

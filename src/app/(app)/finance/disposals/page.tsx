@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -27,7 +29,9 @@ const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(u
 export default function DisposalsPage() {
   const { can } = useAuth(); const run = useRun(); const decide = can("disposal.approve");
   const [status, setStatus] = useState<"Requested" | "all">("Requested"); const [k, setK] = useState(0);
-  const q = useQuery(() => get<Paged<DisposalRow>>("/api/disposals", { status, pageSize: 100 }), [status, k]);
+  const [page, setPage] = useState(1);
+  const q = useQuery(() => get<Paged<DisposalRow>>("/api/disposals", { status, page, pageSize: 25 }), [status, page, k]);
+  useClampPage(q.data?.total, 25, page, setPage);
   const [sel, setSel] = useState<{ row: DisposalRow; approve: boolean } | null>(null); const [note, setNote] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   async function submit() {
     if (!sel) return; setBusy(true); setErr("");
@@ -49,9 +53,10 @@ export default function DisposalsPage() {
     <Require perm="finance.read">
       <PageHeader title={t("Disposals")} description={t("Assets leaving the books. Approving fixes the book value and the gain or loss, and the asset is closed for good. You can't decide your own request.")} />
       <Panel>
-        <Tabs variant="segmented" label={t("Status")} value={status} onChange={setStatus} items={[{ key: "Requested", label: t("Waiting") }, { key: "all", label: t("All") }]} />
+        <Tabs variant="segmented" label={t("Status")} value={status} onChange={(s) => { setStatus(s); setPage(1); }} items={[{ key: "Requested", label: t("Waiting") }, { key: "all", label: t("All") }]} />
         {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("No disposals")} description={t("Assets pending disposal can be requested from their page.")} />
           : <DataTable label={t("Disposals")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ServerPager page={page} size={25} total={q.data?.total ?? 0} onPage={setPage} noun={t("disposals")} />
       </Panel>
       <Overlay open={!!sel} onClose={() => setSel(null)} side="right" title={sel?.approve ? t("Approve disposal") : t("Reject disposal")} description={sel ? `${sel.row.tag} · ${sel.row.name}` : undefined}
         footer={<><Button onClick={() => setSel(null)}>{t("Cancel")}</Button><Button variant={sel?.approve ? "primary" : "danger"} disabled={busy} onClick={submit}>{busy ? t("Saving…") : sel?.approve ? t("Approve") : t("Reject")}</Button></>}>

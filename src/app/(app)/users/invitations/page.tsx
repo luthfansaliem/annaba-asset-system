@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -45,6 +47,7 @@ function Invitations() {
 
   const all = q.data ?? [];
   const list = all.filter((i) => tab === "all" || i.status === tab);
+  const view = useListView(list, { text: (i) => `${i.email} ${i.roles.map((r) => r.name).join(" ")} ${i.invitedBy ?? ""}` });
   const count = (t: Tab) => all.filter((i) => t === "all" || i.status === t).length;
   const columns: Column<InvitationItem>[] = [
     { key: "email", header: t("Email"), cell: (i) => <b>{i.email}</b> },
@@ -74,9 +77,11 @@ function Invitations() {
       <Panel>
         {emailOff && <div className="form-alert warn" role="status">{t("E-mail delivery is not configured, so invitations cannot be delivered.")}{" "}{can("settings.manage") ? <Link href="/admin/email">{t("Check e-mail delivery")}</Link> : t("Ask a system administrator to configure it.")}</div>}
         <Tabs label={t("Invitation status")} items={TABS.map((t) => ({ key: t, label: `${t[0].toUpperCase()}${t.slice(1)} (${count(t)})` }))} value={tab} onChange={setTab} />
+        {list.length > 0 && <ListBar view={view} label={t("Search invitations")} placeholder={t("Search by email or role…")} />}
         {!q.loading && !q.error && list.length === 0
           ? <EmptyState title={t("No invitations")} description={t("Invitations you send will appear here.")} action={can("invitations.manage") ? <Button variant="primary" onClick={() => setOpen(true)}><MailPlus size={14} /> {t("Invite user")}</Button> : undefined} />
-          : <DataTable label={t("Invitations")} columns={columns} rows={list} rowKey={(i) => i.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={t("Invitations")} columns={columns} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(i) => i.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("invitations")} />
       </Panel>
       <Overlay open={open} onClose={() => setOpen(false)} side="right" title={t("Invite user")} description={t("Invitation links expire and work once.")}
         footer={<><Button onClick={() => setOpen(false)}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="inv-form" disabled={busy}>{busy ? t("Sending…") : t("Send invitation")}</Button></>}>

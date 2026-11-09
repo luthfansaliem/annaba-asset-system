@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
@@ -47,6 +49,7 @@ export default function MyAssetsPage() {
   const q = useQuery(() => get<MyAssetItem[]>("/api/me/assets"), []);
   const [report, setReport] = useState<MyAssetItem | null>(null);
   const rows = q.data ?? []; const run = useRun();
+  const view = useListView(rows, { text: (a) => `${a.tag} ${a.name} ${a.categoryName} ${a.locationName ?? ""} ${a.receiptNo ?? ""}`, filters: { category: (a) => a.categoryName, receipt: (a) => (a.acknowledgedAt ? "Confirmed" : "Not confirmed") } });
   const confirm = async (a: MyAssetItem) => { if ((await run(() => post(`/api/assignments/${a.assignmentId}/acknowledge`), t("Thank you. Receipt confirmed."))).ok) q.reload(); };
   const cols: Column<MyAssetItem>[] = [
     { key: "tag", header: t("Tag"), cell: (a) => <b>{a.tag}</b> },
@@ -62,9 +65,11 @@ export default function MyAssetsPage() {
     <>
       <PageHeader title={t("My Assets")} description={t("Equipment that is with you right now.")} />
       <Panel>
+        {rows.length > 0 && <ListBar view={view} label={t("Search my assets")} placeholder={t("Search by tag, name or location…")} filters={{ category: t("Categories"), receipt: t("Receipts") }} />}
         {!q.loading && !q.error && rows.length === 0
           ? <EmptyState title={t("Nothing with you")} description={t("Assets handed to you appear here.")} />
-          : <DataTable label={t("My assets")} columns={cols} rows={rows} rowKey={(a) => a.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={t("My assets")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(a) => a.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("assets")} />
       </Panel>
       <ReportDrawer asset={report} onClose={() => setReport(null)} />
     </>

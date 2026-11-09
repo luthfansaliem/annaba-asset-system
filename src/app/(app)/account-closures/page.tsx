@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -23,7 +25,9 @@ const LABEL: Record<ClosureItem["status"], string> = { pending: "Pending", appro
 
 function Queue() {
   const run = useRun(); const [status, setStatus] = useState<"pending" | "all">("pending");
-  const q = useQuery(() => get<Paged<ClosureItem>>("/api/account-closures", { status, pageSize: 100 }), [status]);
+  const [page, setPage] = useState(1);
+  const q = useQuery(() => get<Paged<ClosureItem>>("/api/account-closures", { status, page, pageSize: 25 }), [status, page]);
+  useClampPage(q.data?.total, 25, page, setPage);
   const [sel, setSel] = useState<{ item: ClosureItem; approve: boolean } | null>(null); const [note, setNote] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const open = (item: ClosureItem, approve: boolean) => { setSel({ item, approve }); setNote(""); setErr(""); };
   async function decide() {
@@ -44,9 +48,10 @@ function Queue() {
   const rows = q.data?.data ?? [];
   return (
     <Panel title={t("Closure requests")} description={t("Approving starts a 14-day waiting period in which the person can still cancel; then the account is closed and their personal data erased. You can't decide your own request, and the last Super Admin can't be closed.")}>
-      <Tabs variant="segmented" label={t("Status")} value={status} onChange={setStatus} items={[{ key: "pending", label: t("Pending") }, { key: "all", label: t("All") }]} />
+      <Tabs variant="segmented" label={t("Status")} value={status} onChange={(s) => { setStatus(s); setPage(1); }} items={[{ key: "pending", label: t("Pending") }, { key: "all", label: t("All") }]} />
       {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("Nothing to decide")} description={t("No closure requests match.")} />
         : <DataTable label={t("Account closure requests")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      <ServerPager page={page} size={25} total={q.data?.total ?? 0} onPage={setPage} noun={t("requests")} />
       <Overlay open={!!sel} onClose={() => setSel(null)} side="right" title={sel?.approve ? t("Approve closure") : t("Decline closure")} description={sel ? `${sel.item.userName} (${sel.item.userEmail})` : undefined}
         footer={<><Button onClick={() => setSel(null)}>{t("Cancel")}</Button><Button variant={sel?.approve ? "danger" : "primary"} disabled={busy} onClick={decide}>{busy ? t("Saving…") : sel?.approve ? t("Approve closure") : t("Decline")}</Button></>}>
         <div className="stack">

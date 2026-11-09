@@ -17,16 +17,15 @@ export function Pagination({ page, pageCount, onPageChange, summary, pageSize, p
   pageSize: number; pageSizeOptions?: number[]; onPageSizeChange?: (n: number) => void;
 }) {
   // 1 2 3 4 5 … last
-  const head = Array.from({ length: Math.min(5, pageCount) }, (_, i) => i + 1);
-  const showTail = pageCount > 5;
+  const wanted = new Set([1, pageCount, page - 1, page, page + 1, ...(page <= 3 ? [2, 3, 4, 5] : []), ...(page >= pageCount - 2 ? [pageCount - 4, pageCount - 3, pageCount - 2, pageCount - 1] : [])]);
+  const nums = [...wanted].filter((n) => n >= 1 && n <= pageCount).sort((a, b) => a - b);
   const go = (p: number) => onPageChange(Math.min(pageCount, Math.max(1, p)));
   return (
     <div className="pager">
       <span>{tSummary(summary)}</span>
       <nav className="pg" aria-label={t("Pagination")}>
         <button type="button" aria-label={t("Previous page")} disabled={page === 1} onClick={() => go(page - 1)}><ChevronLeft size={13} /></button>
-        {head.map((n) => <button type="button" key={n} className={cn(page === n && "on")} aria-current={page === n ? "page" : undefined} onClick={() => go(n)}>{n}</button>)}
-        {showTail && <><span>...</span><button type="button" className={cn(page === pageCount && "on")} onClick={() => go(pageCount)}>{pageCount}</button></>}
+        {nums.map((n, i) => <span key={n} style={{ display: "contents" }}>{i > 0 && n - nums[i - 1] > 1 && <span>...</span>}<button type="button" className={cn(page === n && "on")} aria-current={page === n ? "page" : undefined} onClick={() => go(n)}>{n}</button></span>)}
         <button type="button" aria-label={t("Next page")} disabled={page === pageCount} onClick={() => go(page + 1)}><ChevronRight size={13} /></button>
       </nav>
       <label className="rpp">{t("Rows per page")}<span className="sel">

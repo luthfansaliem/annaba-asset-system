@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -130,6 +132,7 @@ export default function StocktakesPage() {
   const { can } = useAuth(); const router = useRouter(); const [start, setStart] = useState(false);
   const q = useQuery(() => get<StocktakeSummary[]>("/api/stocktakes"), []);
   const rows = q.data ?? [];
+  const view = useListView(rows, { text: (s) => `${s.name} ${s.scopeLocationName ?? ""} ${s.scopeCategoryName ?? ""}`, filters: { status: (s) => s.status } });
   const cols: Column<StocktakeSummary>[] = [
     { key: "n", header: t("Count"), cell: (s) => <Link href={`/assets/stocktakes/${s.id}`}><b>{s.name}</b></Link> },
     { key: "s", header: t("Status"), cell: (s) => s.status === "Open" ? <Badge tone="orange">{t("Open")}</Badge> : <Badge tone="green">{t("Closed")}</Badge> },
@@ -144,9 +147,11 @@ export default function StocktakesPage() {
       <PageHeader title={t("Stocktakes")} description={t("Count what is really there and settle every difference with the register.")}
         actions={can("stocktake.manage") && <Button variant="primary" onClick={() => setStart(true)}><Plus size={16} /> {t("Start a count")}</Button>} />
       <Panel>
+        {rows.length > 0 && <ListBar view={view} label={t("Search counts")} placeholder={t("Search by name or scope…")} filters={{ status: t("Statuses") }} />}
         {!q.loading && !q.error && rows.length === 0
           ? <EmptyState title={t("No counts yet")} description={t("Start a count to check the register against what is on the shelves.")} />
-          : <DataTable label={t("Stocktakes")} columns={cols} rows={rows} rowKey={(s) => s.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={t("Stocktakes")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(s) => s.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("counts")} />
       </Panel>
       <SchedulesPanel manage={can("stocktake.manage")} />
       <StartDrawer open={start} onClose={() => setStart(false)} onDone={(id) => router.push(`/assets/stocktakes/${id}`)} />

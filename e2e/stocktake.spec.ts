@@ -71,4 +71,52 @@ test.describe("physical count", () => {
     expect((await ctx.request.get("/api/stocktakes")).status()).toBe(403);
     await ctx.close();
   });
+
+  test("a spot check counts only a share, and a count can be scheduled", async ({ page, request }) => {
+    const loc = await (await apiPost(request, "/api/locations", { code: `SP-${stamp}`, name: `Spot room ${stamp}` })).json() as { id: string };
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Spot Cat ${stamp}`, codePrefix: `P${stamp.slice(-4)}` })).json() as { id: string };
+    for (let i = 0; i < 4; i++) expect((await apiPost(request, "/api/assets", { name: `Spot desk ${i} ${stamp}`, categoryId: cat.id, locationId: loc.id, status: "InStock" })).status()).toBe(201);
+
+    await page.goto("/assets/stocktakes");
+    await page.getByRole("button", { name: "Start a count" }).first().click();
+    const start = page.getByRole("dialog", { name: "Start a count" });
+    await start.getByLabel("Name").fill(`Spot check ${stamp}`);
+    await start.getByLabel("Only this location (and what is inside it)").selectOption({ label: `Spot room ${stamp}` });
+    await start.getByLabel("Spot check: share of assets to count (%)").fill("150");
+    await start.getByRole("button", { name: "Start count" }).click();
+    await expect(start.getByText("Use 1–100 percent (leave empty to count everything).")).toBeVisible();
+    await start.getByLabel("Spot check: share of assets to count (%)").fill("50");
+    await start.getByRole("button", { name: "Start count" }).click();
+    await expect(page).toHaveURL(/\/assets\/stocktakes\/[0-9a-f-]{36}$/);
+    const id = page.url().split("/").pop()!;
+    const sum = await (await request.get(`/api/stocktakes/${id}`)).json();
+    expect(sum.expected).toBe(2); expect(sum.samplePercent).toBe(50); expect(sum.scopeTotal).toBe(4);
+
+    // tidy up so the next test can start its own count
+    expect((await apiPost(request, `/api/stocktakes/${id}/finish-counting`)).status()).toBe(200);
+    const items = (await (await request.get(`/api/stocktakes/${id}/items?pageSize=100`)).json()).data as { id: string }[];
+    for (const it of items) expect((await apiPost(request, `/api/stocktakes/${id}/items/${it.id}/resolve`, { resolution: "Explained", note: "Spot check clean-up" })).status()).toBe(204);
+    expect((await apiPost(request, `/api/stocktakes/${id}/close`)).status()).toBe(204);
+
+    // scheduling: a count due in three months, shown in the list
+    await page.goto("/assets/stocktakes");
+    await page.getByRole("button", { name: "Schedule a count" }).click();
+    const dlg = page.getByRole("dialog", { name: "Schedule a count" });
+    await dlg.getByLabel("Name").fill(`Quarterly spot check ${stamp}`);
+    await dlg.getByLabel("Repeat every (months)").fill("3");
+    const future = new Date(Date.now() + 90 * 86400_000).toISOString().slice(0, 10);
+    await dlg.getByLabel("Next count on").fill(future);
+    await dlg.getByLabel("Only this location (and what is inside it)").selectOption({ label: `Spot room ${stamp}` });
+    await dlg.getByLabel("Spot check: share of assets to count (%)").fill("25");
+    await dlg.getByRole("button", { name: "Save schedule" }).click();
+    await expect(page.getByText("Schedule saved.").first()).toBeVisible();
+    const row = page.getByRole("table", { name: "Scheduled counts" }).getByRole("row", { name: new RegExp(`Quarterly spot check ${stamp}`) });
+    await expect(row).toContainText("Spot check: 25%");
+    await expect(row).toContainText("3 months");
+
+    await row.getByRole("button", { name: /^Remove/ }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).last().click();
+    await expect(page.getByText("Schedule removed.").first()).toBeVisible();
+    await expect(page.getByRole("table", { name: "Scheduled counts" })).toHaveCount(0);
+  });
 });

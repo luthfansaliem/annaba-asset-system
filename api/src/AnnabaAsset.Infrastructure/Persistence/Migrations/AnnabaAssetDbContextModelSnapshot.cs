@@ -552,6 +552,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTimeOffset?>("AcknowledgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("acknowledged_at");
+
                     b.Property<Guid>("AssetId")
                         .HasColumnType("uuid")
                         .HasColumnName("asset_id");
@@ -593,6 +597,11 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("note_out");
 
+                    b.Property<string>("ReceiptNo")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("receipt_no");
+
                     b.Property<DateTimeOffset?>("ReturnedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("returned_at");
@@ -605,6 +614,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<Guid?>("TransferredFromUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("transferred_from_user_id");
+
                     b.HasKey("Id")
                         .HasName("pk_asset_assignments");
 
@@ -613,14 +626,16 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_asset_assignments_asset_id")
                         .HasFilter("returned_at IS NULL");
 
-                    b.HasIndex("TenantId")
-                        .HasDatabaseName("ix_asset_assignments_tenant_id");
-
                     b.HasIndex("AssetId", "AssignedAt")
                         .HasDatabaseName("ix_asset_assignments_asset_id_assigned_at");
 
                     b.HasIndex("HolderUserId", "ReturnedAt")
                         .HasDatabaseName("ix_asset_assignments_holder_user_id_returned_at");
+
+                    b.HasIndex("TenantId", "ReceiptNo")
+                        .IsUnique()
+                        .HasDatabaseName("ix_asset_assignments_tenant_id_receipt_no")
+                        .HasFilter("receipt_no IS NOT NULL");
 
                     b.ToTable("asset_assignments", (string)null);
                 });

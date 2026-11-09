@@ -137,6 +137,12 @@ public class AssetAssignment : ITenantScoped
     public Guid? ReturnedBy { get; set; }
     public AssetCondition? ConditionIn { get; set; }
     public string? NoteIn { get; set; }
+    /// <summary>"BA-2026-000012": the number on the handover receipt (berita acara serah terima). Empty on assignments made before receipts existed.</summary>
+    public string? ReceiptNo { get; set; }
+    /// <summary>When the person confirmed they received the asset.</summary>
+    public DateTimeOffset? AcknowledgedAt { get; set; }
+    /// <summary>Set when this assignment began as a transfer from another person.</summary>
+    public Guid? TransferredFromUserId { get; set; }
     public User? Holder { get; set; }
 }
 

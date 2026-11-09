@@ -5,23 +5,29 @@ using AnnabaAsset.Application.Auth;
 using AnnabaAsset.Application.Common;
 using AnnabaAsset.Domain;
 using AnnabaAsset.Domain.Entities;
+using AnnabaAsset.Domain.Security;
 
 namespace AnnabaAsset.Application.Assets;
 
 public sealed record HolderOption(Guid Id, string Name, string Email, string? Department);
 public sealed record CheckOutRequest(Guid? HolderUserId, string? Condition, string? Note, DateOnly? DueDate, int? Version);
+public sealed record TransferRequest(Guid? ToUserId, Guid? LocationId, Guid? CostCenterId, string? Condition, string? Note, int? Version);
 public sealed record CheckInRequest(string? Condition, string? Note, int? Version);
 public sealed record TransitionRequest(string? To, string? Reason, int? Version);
 public sealed record AssignmentItem(Guid Id, Guid HolderUserId, string HolderName, DateTimeOffset AssignedAt, string? AssignedByName, string ConditionOut, string? NoteOut, DateOnly? DueDate,
-    DateTimeOffset? ReturnedAt, string? ReturnedByName, string? ConditionIn, string? NoteIn);
-public sealed record MyAssetItem(Guid Id, string Tag, string Name, string CategoryName, string? LocationName, DateTimeOffset AssignedAt, DateOnly? DueDate, string ConditionOut, DateOnly? WarrantyUntil);
+    DateTimeOffset? ReturnedAt, string? ReturnedByName, string? ConditionIn, string? NoteIn, string? ReceiptNo = null, DateTimeOffset? AcknowledgedAt = null, string? TransferredFromName = null);
+public sealed record MyAssetItem(Guid Id, string Tag, string Name, string CategoryName, string? LocationName, DateTimeOffset AssignedAt, DateOnly? DueDate, string ConditionOut, DateOnly? WarrantyUntil, Guid AssignmentId = default, string? ReceiptNo = null, DateTimeOffset? AcknowledgedAt = null);
+
+/// <summary>Everything the printed handover receipt (berita acara serah terima) shows.</summary>
+public sealed record HandoverReceipt(Guid Id, string? ReceiptNo, string Kind, string AssetTag, string AssetName, string? SerialNo, string CategoryName, string? ModelName, string? LocationName,
+    string ToName, string? ToDepartment, string? FromName, string? GivenByName, DateTimeOffset AssignedAt, string Condition, string? Note, DateOnly? DueDate, DateTimeOffset? AcknowledgedAt, DateTimeOffset? ReturnedAt, bool CanAcknowledge);
 public sealed record StatusOption(string Status, bool NeedsReason);
 
 /// <summary>
 /// PRD CUS-001/002/004/008 and LCY-001…003. Handing an asset to a person and taking it back, plus the other status moves the lifecycle table allows.
 /// One person holds an asset at a time (a partial unique index backs this up); every move writes the timeline and the audit trail in the same transaction.
 /// </summary>
-public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify)
+public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify, ITenantContext tenant, AuthorizationService authz)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -38,10 +44,10 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
     {
         if (!await db.Assets.AnyAsync(a => a.Id == assetId, ct)) throw DomainException.NotFound("Asset");
         var rows = await db.AssetAssignments.AsNoTracking().Where(a => a.AssetId == assetId).OrderByDescending(a => a.AssignedAt).Take(200).ToListAsync(ct);
-        var ids = rows.SelectMany(r => new[] { r.HolderUserId, r.AssignedBy ?? Guid.Empty, r.ReturnedBy ?? Guid.Empty }).Where(i => i != Guid.Empty).Distinct().ToList();
+        var ids = rows.SelectMany(r => new[] { r.HolderUserId, r.AssignedBy ?? Guid.Empty, r.ReturnedBy ?? Guid.Empty, r.TransferredFromUserId ?? Guid.Empty }).Where(i => i != Guid.Empty).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         string? N(Guid? id) => id is { } g && names.TryGetValue(g, out var n) ? n : null;
-        return rows.Select(r => new AssignmentItem(r.Id, r.HolderUserId, N(r.HolderUserId) ?? "—", r.AssignedAt, N(r.AssignedBy), r.ConditionOut.ToString(), r.NoteOut, r.DueDate, r.ReturnedAt, N(r.ReturnedBy), r.ConditionIn?.ToString(), r.NoteIn)).ToList();
+        return rows.Select(r => new AssignmentItem(r.Id, r.HolderUserId, N(r.HolderUserId) ?? "—", r.AssignedAt, N(r.AssignedBy), r.ConditionOut.ToString(), r.NoteOut, r.DueDate, r.ReturnedAt, N(r.ReturnedBy), r.ConditionIn?.ToString(), r.NoteIn, r.ReceiptNo, r.AcknowledgedAt, N(r.TransferredFromUserId))).ToList();
     }
 
     /// <summary>"My assets": what the signed-in person holds right now. No permission needed beyond being signed in; costs are never included.</summary>
@@ -49,7 +55,7 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
         => await db.Assets.AsNoTracking().Where(a => a.HolderUserId == actor.UserId && a.ArchivedAt == null)
             .Join(db.AssetAssignments.Where(x => x.ReturnedAt == null), a => a.Id, x => x.AssetId, (a, x) => new { a, x })
             .OrderBy(r => r.a.Name)
-            .Select(r => new MyAssetItem(r.a.Id, r.a.Tag, r.a.Name, r.a.Category!.Name, r.a.Location != null ? r.a.Location.Name : null, r.x.AssignedAt, r.x.DueDate, r.x.ConditionOut.ToString(), r.a.WarrantyUntil))
+            .Select(r => new MyAssetItem(r.a.Id, r.a.Tag, r.a.Name, r.a.Category!.Name, r.a.Location != null ? r.a.Location.Name : null, r.x.AssignedAt, r.x.DueDate, r.x.ConditionOut.ToString(), r.a.WarrantyUntil, r.x.Id, r.x.ReceiptNo, r.x.AcknowledgedAt))
             .ToListAsync(ct);
 
     public async Task<List<StatusOption>> NextStatusesAsync(Guid assetId, CancellationToken ct = default)
@@ -82,14 +88,14 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
         return await db.InTransactionAsync(async () =>
         {
             var now = clock.UtcNow; var from = a.Status;
-            var x = new AssetAssignment { AssetId = a.Id, HolderUserId = holder.Id, AssignedAt = now, AssignedBy = actor.UserId, ConditionOut = cond, NoteOut = note, DueDate = req.DueDate };
+            var x = new AssetAssignment { AssetId = a.Id, HolderUserId = holder.Id, AssignedAt = now, AssignedBy = actor.UserId, ConditionOut = cond, NoteOut = note, DueDate = req.DueDate, ReceiptNo = await NextReceiptNoAsync(ct) };
             db.AssetAssignments.Add(x);
             a.HolderUserId = holder.Id; a.Status = AssetStatus.InUse; a.Version++; a.UpdatedAt = now; a.UpdatedBy = actor.UserId;
             db.AssetEvents.Add(Event(a.Id, actor, "checked_out", from.ToString(), a.Status.ToString(), null, new { holder = holder.Name, holderId = holder.Id, condition = cond.ToString(), due = req.DueDate }));
             audit.Record("asset.check_out", "asset", a.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag, ["holder"] = holder.Email });
             await notify.HandedOutAsync(holder.Id, actor.UserId, a.Tag, a.Name, req.DueDate, ct);
             await SaveAsync(ct);
-            return new AssignmentItem(x.Id, holder.Id, holder.Name, now, actor.Name, cond.ToString(), note, req.DueDate, null, null, null, null);
+            return new AssignmentItem(x.Id, holder.Id, holder.Name, now, actor.Name, cond.ToString(), note, req.DueDate, null, null, null, null, x.ReceiptNo);
         }, ct);
     }
 
@@ -115,6 +121,90 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
             await SaveAsync(ct);
             return 0;
         }, ct);
+    }
+
+    // ───────── transfer (PRD CUS-003) ─────────
+    /// <summary>
+    /// Passes a held asset straight to another person (and, if wanted, a new location or cost center) in one step: the first person's custody ends and the second's begins
+    /// in the same transaction, so the asset is never "with nobody" in between. Each move gets its own handover receipt.
+    /// </summary>
+    public async Task<AssignmentItem> TransferAsync(Guid assetId, TransferRequest req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var f = new Dictionary<string, string>();
+        var note = Clean(req.Note, 500, "note", f);
+        if (!TryCondition(req.Condition, AssetCondition.Good, out var cond)) f["condition"] = "Choose Good, Fair or Damaged.";
+        if (req.ToUserId is null) f["toUserId"] = "Choose who receives it.";
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+
+        var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == assetId, ct) ?? throw DomainException.NotFound("Asset");
+        if (a.ArchivedAt is not null) throw DomainException.Invariant("Archived assets can't be transferred.");
+        AssetMasterService.CheckVersion(a.Version, req.Version);
+        var open = await db.AssetAssignments.FirstOrDefaultAsync(x => x.AssetId == assetId && x.ReturnedAt == null, ct);
+        if (open is null || a.HolderUserId is null) throw DomainException.Conflict("Nobody holds this asset right now. Hand it out instead.");
+        if (open.HolderUserId == req.ToUserId) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["toUserId"] = "This person already holds the asset." });
+        var to = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == req.ToUserId, ct);
+        if (to is null || to.Status != UserStatus.Active) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["toUserId"] = "Choose an active person." });
+        if (req.LocationId is { } loc && !await db.Locations.AnyAsync(l => l.Id == loc && l.ArchivedAt == null, ct)) f["locationId"] = "Choose an active location.";
+        if (req.CostCenterId is { } cc && !await db.CostCenters.AnyAsync(c => c.Id == cc && c.ArchivedAt == null, ct)) f["costCenterId"] = "Choose an active cost center.";
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+        var fromName = await db.Users.AsNoTracking().Where(u => u.Id == open.HolderUserId).Select(u => u.Name).FirstOrDefaultAsync(ct) ?? "—";
+
+        return await db.InTransactionAsync(async () =>
+        {
+            var now = clock.UtcNow;
+            open.ReturnedAt = now; open.ReturnedBy = actor.UserId; open.ConditionIn = cond; open.NoteIn = $"Transferred to {to.Name}" + (note is null ? "" : $": {note}");
+            await SaveAsync(ct); // the old custody must be closed before the new one opens (one holder per asset is a database rule)
+            var x = new AssetAssignment { AssetId = a.Id, HolderUserId = to.Id, AssignedAt = now, AssignedBy = actor.UserId, ConditionOut = cond, NoteOut = note, ReceiptNo = await NextReceiptNoAsync(ct), TransferredFromUserId = open.HolderUserId };
+            db.AssetAssignments.Add(x);
+            a.HolderUserId = to.Id; a.Version++; a.UpdatedAt = now; a.UpdatedBy = actor.UserId;
+            if (req.LocationId is { } l2) a.LocationId = l2;
+            if (req.CostCenterId is { } c2) a.CostCenterId = c2;
+            db.AssetEvents.Add(Event(a.Id, actor, "transferred", a.Status.ToString(), a.Status.ToString(), note, new { from = fromName, fromId = open.HolderUserId, to = to.Name, toId = to.Id, condition = cond.ToString(), receipt = x.ReceiptNo }));
+            audit.Record("asset.transfer", "asset", a.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag, ["to"] = to.Email, ["receipt"] = x.ReceiptNo ?? "" });
+            await notify.HandedOutAsync(to.Id, actor.UserId, a.Tag, a.Name, null, ct);
+            await SaveAsync(ct);
+            return new AssignmentItem(x.Id, to.Id, to.Name, now, actor.Name, cond.ToString(), note, null, null, null, null, null, x.ReceiptNo, null, fromName);
+        }, ct);
+    }
+
+    // ───────── handover receipt (PRD CUS-005) ─────────
+    /// <summary>The receipt for one hand-over. Readable by whoever received the asset and by anyone who can see the register.</summary>
+    public async Task<HandoverReceipt> ReceiptAsync(Guid assignmentId, SessionPrincipal actor, CancellationToken ct = default)
+    {
+        var x = await db.AssetAssignments.AsNoTracking().FirstOrDefaultAsync(r => r.Id == assignmentId, ct) ?? throw DomainException.NotFound("Receipt");
+        var mine = x.HolderUserId == actor.UserId;
+        if (!mine && !(await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).Contains(Permissions.AssetsRead)) throw DomainException.NotFound("Receipt");
+        var a = await db.Assets.AsNoTracking().Where(s => s.Id == x.AssetId)
+            .Select(s => new { s.Tag, s.Name, s.SerialNo, Cat = s.Category!.Name, Loc = s.Location != null ? s.Location.Name : null, ModelName = db.AssetModels.Where(m => m.Id == s.ModelId).Select(m => m.Brand + " " + m.Name).FirstOrDefault() })
+            .FirstAsync(ct);
+        var ids = new[] { x.HolderUserId, x.AssignedBy ?? Guid.Empty, x.TransferredFromUserId ?? Guid.Empty }.Where(i => i != Guid.Empty).Distinct().ToList();
+        var people = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.Name, Dept = u.Profile != null ? u.Profile.Department : null }).ToDictionaryAsync(u => u.Id, ct);
+        string? N(Guid? id) => id is { } g && people.TryGetValue(g, out var p) ? p.Name : null;
+        people.TryGetValue(x.HolderUserId, out var holder);
+        return new HandoverReceipt(x.Id, x.ReceiptNo, x.TransferredFromUserId is null ? "Handover" : "Transfer", a.Tag, a.Name, a.SerialNo, a.Cat, a.ModelName, a.Loc, holder?.Name ?? "—", holder?.Dept,
+            N(x.TransferredFromUserId), N(x.AssignedBy), x.AssignedAt, x.ConditionOut.ToString(), x.NoteOut, x.DueDate, x.AcknowledgedAt, x.ReturnedAt, mine && x.AcknowledgedAt is null && x.ReturnedAt is null);
+    }
+
+    /// <summary>The person who received the asset confirms they have it. Only they can do this, once, while they still hold it.</summary>
+    public async Task AcknowledgeAsync(Guid assignmentId, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var x = await db.AssetAssignments.FirstOrDefaultAsync(r => r.Id == assignmentId && r.HolderUserId == actor.UserId, ct) ?? throw DomainException.NotFound("Receipt");
+        if (x.AcknowledgedAt is not null) return;
+        if (x.ReturnedAt is not null) throw DomainException.Invariant("You no longer hold this asset.");
+        var tag = await db.Assets.AsNoTracking().Where(s => s.Id == x.AssetId).Select(s => s.Tag).FirstAsync(ct);
+        var now = clock.UtcNow; x.AcknowledgedAt = now;
+        db.AssetEvents.Add(Event(x.AssetId, actor, "receipt_confirmed", null, null, null, new { receipt = x.ReceiptNo }));
+        audit.Record("asset.receipt_confirm", "asset", x.AssetId.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = tag, ["receipt"] = x.ReceiptNo ?? "" });
+        await SaveAsync(ct);
+    }
+
+    private async Task<string> NextReceiptNoAsync(CancellationToken ct)
+    {
+        var year = clock.UtcNow.Year; var tid = tenant.TenantId; const string key = "@BA";
+        await db.ExecuteSqlAsync($"INSERT INTO asset_tag_counters (tenant_id, prefix, year, last) VALUES ({tid}, {key}, {year}, 0) ON CONFLICT DO NOTHING", ct);
+        await db.ExecuteSqlAsync($"UPDATE asset_tag_counters SET last = last + 1 WHERE tenant_id = {tid} AND prefix = {key} AND year = {year}", ct);
+        var last = await db.AssetTagCounters.AsNoTracking().Where(c => c.Prefix == key && c.Year == year).Select(c => c.Last).SingleAsync(ct);
+        return $"BA-{year}-{last:D6}";
     }
 
     // ───────── other status moves ─────────

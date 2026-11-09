@@ -217,6 +217,8 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.Property(x => x.ConditionIn).HasConversion<string>().HasMaxLength(10);
             e.Property(x => x.NoteOut).HasMaxLength(500);
             e.Property(x => x.NoteIn).HasMaxLength(500);
+            e.Property(x => x.ReceiptNo).HasMaxLength(30);
+            e.HasIndex(x => new { x.TenantId, x.ReceiptNo }).IsUnique().HasFilter("receipt_no IS NOT NULL");
             e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(x => x.Holder).WithMany().HasForeignKey(x => x.HolderUserId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => x.AssetId).IsUnique().HasFilter("returned_at IS NULL"); // one holder at a time, enforced by the database

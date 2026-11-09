@@ -57,6 +57,13 @@ public static class AssetEndpoints
         {
             await svc.CheckInAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsAssign);
+        g.MapPost("/{id:guid}/transfer", async (Guid id, TransferRequest body, AssetCustodyService svc, HttpContext ctx)
+            => Results.Ok(await svc.TransferAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        app.MapGet("/api/assignments/{id:guid}/receipt", async (Guid id, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.ReceiptAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
+        app.MapPost("/api/assignments/{id:guid}/acknowledge", async (Guid id, AssetCustodyService svc, HttpContext ctx) =>
+        {
+            await svc.AcknowledgeAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequireAuthorization();
         g.MapPost("/{id:guid}/status", async (Guid id, TransitionRequest body, AssetCustodyService svc, HttpContext ctx) =>
         {
             await svc.TransitionAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();

@@ -51,6 +51,7 @@ public interface IAppDb
     DbSet<MaintenanceSchedule> MaintenanceSchedules { get; }
     DbSet<FinanceSettings> FinanceSettings { get; }
     DbSet<DepreciationEntry> DepreciationEntries { get; }
+    DbSet<DepreciationAdjustment> DepreciationAdjustments { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Disposal> Disposals { get; }
     DbSet<AssetAttachment> AssetAttachments { get; }

@@ -1212,6 +1212,68 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("cost_centers", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationAdjustment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateOnly>("CorrectsPeriod")
+                        .HasColumnType("date")
+                        .HasColumnName("corrects_period");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date")
+                        .HasColumnName("period");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_depreciation_adjustments");
+
+                    b.HasIndex("Period")
+                        .HasDatabaseName("ix_depreciation_adjustments_period");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_depreciation_adjustments_tenant_id");
+
+                    b.HasIndex("AssetId", "Period")
+                        .HasDatabaseName("ix_depreciation_adjustments_asset_id_period");
+
+                    b.ToTable("depreciation_adjustments", (string)null);
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationEntry", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3392,6 +3454,25 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_cost_centers_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationAdjustment", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_depreciation_adjustments_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_depreciation_adjustments_tenants_tenant_id");
+
+                    b.Navigation("Asset");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationEntry", b =>

@@ -150,6 +150,67 @@ public sealed class FinanceTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task A_mistake_in_a_closed_month_is_fixed_with_a_signed_correction_in_the_open_month()
+    {
+        var w = await NewWorld(); var a = await NewAsset(w, 6_000_000m);
+        await SetPolicy(w, a, "StraightLine", 6, 0m, ThisMonth.AddMonths(-2));
+        await Run(w.Fin);
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Fin.Post($"/api/finance/periods/{D(ThisMonth.AddMonths(-2))}/close", new { })).StatusCode);
+        var url = $"/api/assets/{a}/finance/adjustments";
+        object Body(DateOnly? corrects, decimal? amount, string reason = "Wrong useful life used for this month") => new { correctsPeriod = corrects is null ? null : D(corrects.Value), amount, reason };
+
+        // only finance may post one, and only against a closed month in which the asset was depreciated
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Mgr.Post(url, Body(ThisMonth.AddMonths(-2), 1000m))).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-1), 1000m))).StatusCode);      // that month is still open
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-9), 1000m))).StatusCode);      // not a closed month
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(null, 1000m))).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), 0m))).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), 1000m, "short"))).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), -9_000_000m))).StatusCode); // takes back more than was booked
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), 6_000_000m))).StatusCode);  // would depreciate past the cost
+
+        var ok = await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), 250_000m));
+        Assert.True(ok.StatusCode == HttpStatusCode.Created, await ok.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Created, (await w.Fin.Post(url, Body(ThisMonth.AddMonths(-2), -100_000m))).StatusCode);
+
+        // the closed month itself is untouched; the correction is booked in the current month and counts in the totals
+        Assert.Equal(1_000_000m, await _seed.Db(db => db.DepreciationEntries.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && e.AssetId == a && e.Period == ThisMonth.AddMonths(-2)).Select(e => e.Amount).SingleAsync()));
+        var rows = (await Get(w.Fin, "/api/finance/adjustments")).EnumerateArray().ToList();
+        Assert.Equal(2, rows.Count); Assert.All(rows, r => Assert.Equal(D(ThisMonth), r.GetProperty("period").GetString()));
+        Assert.Equal(2, (await Get(w.Fin, url)).GetArrayLength());
+        var fin = await Get(w.Fin, $"/api/assets/{a}/finance");
+        Assert.Equal(150_000m, fin.GetProperty("adjustments").GetDecimal()); Assert.Equal(3_150_000m, fin.GetProperty("accumulated").GetDecimal()); Assert.Equal(2_850_000m, fin.GetProperty("bookValue").GetDecimal());
+        Assert.Equal(3_150_000m, (await Get(w.Fin, "/api/finance/summary")).GetProperty("totals")[0].GetProperty("accumulated").GetDecimal());
+        var csv = await (await w.Fin.Get($"/api/finance/depreciation/export?period={D(ThisMonth)}")).Content.ReadAsStringAsync();
+        Assert.Contains($"Adjustment of {ThisMonth.AddMonths(-2):yyyy-MM}", csv);
+
+        // it leaves a trail, and once posted it can't be edited or removed, even by direct SQL
+        Assert.Contains("depreciation_adjusted", (await Get(w.Mgr, $"/api/assets/{a}/events")).EnumerateArray().Select(e => e.GetProperty("type").GetString()));
+        Assert.Equal(2, await _seed.Db(db => db.AuditEvents.IgnoreQueryFilters().CountAsync(e => e.TenantId == w.Tenant && e.Action == "finance.depreciation_adjust")));
+        foreach (var sql in new[] { "UPDATE depreciation_adjustments SET amount = 0", "DELETE FROM depreciation_adjustments", "TRUNCATE depreciation_adjustments" })
+        {
+            var ex = await Assert.ThrowsAnyAsync<Exception>(() => _seed.Db(async db => await db.Database.ExecuteSqlRawAsync(sql)));
+            Assert.Contains("append-only", ex.ToString());
+        }
+    }
+
+    [Fact]
+    public async Task Later_months_shrink_so_a_correction_never_pushes_total_depreciation_past_cost_less_residual()
+    {
+        var w = await NewWorld(); var a = await NewAsset(w, 3_000_000m);
+        await SetPolicy(w, a, "StraightLine", 3, 0m, ThisMonth.AddMonths(-2));
+        await Run(w.Fin, ThisMonth.AddMonths(-1));                                                       // two of the three months are booked
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Fin.Post($"/api/finance/periods/{D(ThisMonth.AddMonths(-2))}/close", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await w.Fin.Post($"/api/assets/{a}/finance/adjustments", new { correctsPeriod = D(ThisMonth.AddMonths(-2)), amount = 250_000m, reason = "Part of the cost was booked late" })).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Post($"/api/assets/{a}/finance/adjustments", new { correctsPeriod = D(ThisMonth.AddMonths(-2)), amount = 800_000m, reason = "Would pass the cost" })).StatusCode);
+
+        await Run(w.Fin);                                                                                // the last month takes only what is left
+        Assert.Equal(750_000m, await _seed.Db(db => db.DepreciationEntries.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && e.AssetId == a && e.Period == ThisMonth).Select(e => e.Amount).SingleAsync()));
+        var fin = await Get(w.Fin, $"/api/assets/{a}/finance");
+        Assert.Equal(3_000_000m, fin.GetProperty("accumulated").GetDecimal()); Assert.Equal(0m, fin.GetProperty("bookValue").GetDecimal());
+    }
+
+    [Fact]
     public async Task A_disposal_needs_a_second_person_stops_depreciation_and_records_the_gain_or_loss()
     {
         var w = await NewWorld(); var a = await NewAsset(w, 12_000_000m);

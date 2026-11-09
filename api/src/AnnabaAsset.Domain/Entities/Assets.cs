@@ -342,6 +342,27 @@ public class DepreciationEntry : ITenantScoped
     public Asset? Asset { get; set; }
 }
 
+/// <summary>
+/// A correction to depreciation that was already booked in a closed month. The closed month never changes: the correction is a new, signed line booked in the current (open) month,
+/// pointing back at the month it corrects. Positive adds depreciation, negative takes some back. Written once, never edited.
+/// </summary>
+public class DepreciationAdjustment : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    /// <summary>The open month the correction is booked in.</summary>
+    public DateOnly Period { get; set; }
+    /// <summary>The closed month it corrects.</summary>
+    public DateOnly CorrectsPeriod { get; set; }
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "IDR";
+    public string Reason { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public Asset? Asset { get; set; }
+}
+
 public class FiscalPeriod : ITenantScoped
 {
     public Guid TenantId { get; set; } = Tenant.DefaultId;

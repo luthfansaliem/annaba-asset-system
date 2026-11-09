@@ -13,6 +13,7 @@ public static class AssetEndpoints
         MapRequests(app);
         MapStocktakes(app);
         MapMaintenance(app);
+        MapFinance(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -37,6 +38,12 @@ public static class AssetEndpoints
             => Results.Ok(await svc.UpdateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
         // custody and lifecycle (slice 2.x)
         g.MapGet("/holders", async (string? q, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HoldersAsync(q, ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        g.MapGet("/{id:guid}/finance", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapPut("/{id:guid}/finance", async (Guid id, SavePolicy body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SetPolicyAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
+        g.MapPost("/{id:guid}/disposal", async (Guid id, RequestDisposal body, FinanceService svc, HttpContext ctx) =>
+        {
+            var r = await svc.RequestDisposalAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created("/api/disposals", r);
+        }).RequirePermission(Permissions.DisposalRequest);
         g.MapGet("/{id:guid}/assignments", async (Guid id, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HistoryAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/{id:guid}/next-statuses", async (Guid id, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.NextStatusesAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapPost("/{id:guid}/check-out", async (Guid id, CheckOutRequest body, AssetCustodyService svc, HttpContext ctx)
@@ -58,6 +65,28 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapFinance(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/finance");
+        g.MapGet("/settings", async (FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SettingsAsync(ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapPut("/settings", async (SaveFinanceSettings body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SaveSettingsAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
+        g.MapGet("/summary", async (FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapGet("/depreciation", async (DateOnly? period, string? q, int? page, int? pageSize, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.EntriesAsync(period, q, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapGet("/depreciation/export", async (DateOnly? period, FinanceService svc, HttpContext ctx) =>
+        {
+            var csv = await svc.ExportAsync(period, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"depreciation-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }).RequirePermission(Permissions.FinanceRead);
+        g.MapPost("/depreciation/run", async (RunRequest body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.RunAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
+        g.MapGet("/periods", async (FinanceService svc, HttpContext ctx) => Results.Ok(await svc.PeriodsAsync(ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapPost("/periods/{period}/close", async (DateOnly period, FinanceService svc, HttpContext ctx) => { await svc.ClosePeriodAsync(period, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.FinanceManage);
+
+        var d = app.MapGroup("/api/disposals");
+        d.MapGet("/", async (string? status, int? page, int? pageSize, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.DisposalsAsync(status, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        d.MapPost("/{id:guid}/approve", async (Guid id, DecideDisposal? body, FinanceService svc, HttpContext ctx) => { await svc.DecideDisposalAsync(id, true, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.DisposalApprove);
+        d.MapPost("/{id:guid}/reject", async (Guid id, DecideDisposal? body, FinanceService svc, HttpContext ctx) => { await svc.DecideDisposalAsync(id, false, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.DisposalApprove);
     }
 
     private static void MapMaintenance(IEndpointRouteBuilder app)

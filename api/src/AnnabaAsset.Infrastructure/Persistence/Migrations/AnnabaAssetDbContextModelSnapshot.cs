@@ -382,6 +382,18 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("{}")
                         .HasColumnName("custom_fields_json");
 
+                    b.Property<string>("DepreciationMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("depreciation_method");
+
+                    b.Property<DateOnly?>("DepreciationStart")
+                        .HasColumnType("date")
+                        .HasColumnName("depreciation_start");
+
                     b.Property<Guid?>("HolderUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("holder_user_id");
@@ -400,6 +412,12 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
+
+                    b.Property<decimal>("ResidualValue")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("numeric(18,2)")
+                        .HasDefaultValue(0m)
+                        .HasColumnName("residual_value");
 
                     b.Property<string>("SerialNo")
                         .HasMaxLength(120)
@@ -435,6 +453,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedBy")
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
+
+                    b.Property<int?>("UsefulLifeMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("useful_life_months");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -1004,6 +1026,168 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("cost_centers", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AccumulatedAfter")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("accumulated_after");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<decimal>("BookValueAfter")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("book_value_after");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("IDR")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("method");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date")
+                        .HasColumnName("period");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_depreciation_entries");
+
+                    b.HasIndex("AssetId", "Period")
+                        .IsUnique()
+                        .HasDatabaseName("ix_depreciation_entries_asset_id_period");
+
+                    b.HasIndex("TenantId", "Period")
+                        .HasDatabaseName("ix_depreciation_entries_tenant_id_period");
+
+                    b.ToTable("depreciation_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_dep_amount", "amount >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.Disposal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<decimal?>("BookValueAtDisposal")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("book_value_at_disposal");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character(3)")
+                        .HasDefaultValue("IDR")
+                        .HasColumnName("currency")
+                        .IsFixedLength();
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<DateOnly>("DisposalDate")
+                        .HasColumnType("date")
+                        .HasColumnName("disposal_date");
+
+                    b.Property<decimal?>("GainLoss")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("gain_loss");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal>("Proceeds")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("proceeds");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid?>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_disposals");
+
+                    b.HasIndex("AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_disposals_asset_id")
+                        .HasFilter("status = 'Requested'");
+
+                    b.HasIndex("TenantId", "Status", "RequestedAt")
+                        .HasDatabaseName("ix_disposals_tenant_id_status_requested_at");
+
+                    b.ToTable("disposals", (string)null);
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.EmailVerificationToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1085,6 +1269,66 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_external_identities_provider_subject");
 
                     b.ToTable("external_identities", (string)null);
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FinanceSettings", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<decimal>("CapitalizationThreshold")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("capitalization_threshold");
+
+                    b.Property<string>("DefaultMethod")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("default_method");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_finance_settings");
+
+                    b.ToTable("finance_settings", (string)null);
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FiscalPeriod", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateOnly>("Period")
+                        .HasColumnType("date")
+                        .HasColumnName("period");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<Guid?>("ClosedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("closed_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.HasKey("TenantId", "Period")
+                        .HasName("pk_fiscal_periods");
+
+                    b.ToTable("fiscal_periods", (string)null);
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.Invitation", b =>
@@ -2847,6 +3091,44 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_cost_centers_tenants_tenant_id");
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.DepreciationEntry", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_depreciation_entries_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_depreciation_entries_tenants_tenant_id");
+
+                    b.Navigation("Asset");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.Disposal", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_disposals_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_disposals_tenants_tenant_id");
+
+                    b.Navigation("Asset");
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.EmailVerificationToken", b =>
                 {
                     b.HasOne("AnnabaAsset.Domain.Entities.User", null)
@@ -2865,6 +3147,26 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_external_identities_users_user_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FinanceSettings", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_finance_settings_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FiscalPeriod", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fiscal_periods_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.Invitation", b =>

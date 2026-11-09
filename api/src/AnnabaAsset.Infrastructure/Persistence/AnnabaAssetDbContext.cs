@@ -50,6 +50,10 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
     public DbSet<WorkOrderCost> WorkOrderCosts => Set<WorkOrderCost>();
     public DbSet<MaintenanceSchedule> MaintenanceSchedules => Set<MaintenanceSchedule>();
+    public DbSet<FinanceSettings> FinanceSettings => Set<FinanceSettings>();
+    public DbSet<DepreciationEntry> DepreciationEntries => Set<DepreciationEntry>();
+    public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
+    public DbSet<Disposal> Disposals => Set<Disposal>();
 
     /// <summary>Set by the scoped factory registration; null for workers and design time (then nothing is filtered).</summary>
     public ITenantContext? Tenant { get; set; }
@@ -173,6 +177,8 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.Property(x => x.AcquisitionCost).HasColumnType("numeric(18,2)");
             e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().IsRequired().HasDefaultValue("IDR");
             e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.DepreciationMethod).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DepreciationMethod.None);
+            e.Property(x => x.ResidualValue).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
             e.Property(x => x.CustomFieldsJson).HasColumnType("jsonb").HasDefaultValue("{}");
             e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken(); // two saves from the same version can't both win
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
@@ -223,6 +229,44 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
             e.HasIndex(x => x.RequesterId);
             e.HasIndex(x => new { x.AssetId, x.Kind }).IsUnique().HasFilter("status = 'Pending' AND asset_id IS NOT NULL"); // one open report per asset and kind
+        });
+        b.Entity<FinanceSettings>(e =>
+        {
+            e.ToTable("finance_settings"); e.HasKey(x => x.TenantId);
+            e.Property(x => x.CapitalizationThreshold).HasColumnType("numeric(18,2)");
+            e.Property(x => x.DefaultMethod).HasConversion<string>().HasMaxLength(20);
+        });
+        b.Entity<DepreciationEntry>(e =>
+        {
+            e.ToTable("depreciation_entries", t => t.HasCheckConstraint("ck_dep_amount", "amount >= 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Amount).HasColumnType("numeric(18,2)");
+            e.Property(x => x.AccumulatedAfter).HasColumnType("numeric(18,2)");
+            e.Property(x => x.BookValueAfter).HasColumnType("numeric(18,2)");
+            e.Property(x => x.Method).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().HasDefaultValue("IDR");
+            e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AssetId, x.Period }).IsUnique(); // one entry per asset and month
+            e.HasIndex(x => new { x.TenantId, x.Period });
+        });
+        b.Entity<FiscalPeriod>(e =>
+        {
+            e.ToTable("fiscal_periods"); e.HasKey(x => new { x.TenantId, x.Period });
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+        });
+        b.Entity<Disposal>(e =>
+        {
+            e.ToTable("disposals"); e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Proceeds).HasColumnType("numeric(18,2)");
+            e.Property(x => x.BookValueAtDisposal).HasColumnType("numeric(18,2)");
+            e.Property(x => x.GainLoss).HasColumnType("numeric(18,2)");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().HasDefaultValue("IDR");
+            e.Property(x => x.Note).HasMaxLength(500); e.Property(x => x.DecisionNote).HasMaxLength(500);
+            e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.AssetId).IsUnique().HasFilter("status = 'Requested'"); // one open request per asset
+            e.HasIndex(x => new { x.TenantId, x.Status, x.RequestedAt });
         });
         b.Entity<WorkOrder>(e =>
         {
@@ -494,9 +538,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(FiscalPeriod), typeof(Disposal) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

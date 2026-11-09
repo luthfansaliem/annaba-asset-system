@@ -72,6 +72,11 @@ public class Asset : ITenantScoped
     public string Currency { get; set; } = "IDR";
     public DateOnly? WarrantyUntil { get; set; }
     public string? Notes { get; set; }
+    /// <summary>Finance policy (PRD FIN-001). None means the asset is not depreciated.</summary>
+    public DepreciationMethod DepreciationMethod { get; set; } = DepreciationMethod.None;
+    public int? UsefulLifeMonths { get; set; }
+    public decimal ResidualValue { get; set; }
+    public DateOnly? DepreciationStart { get; set; }
     public string CustomFieldsJson { get; set; } = "{}";
     public int Version { get; set; } = 1;
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -291,5 +296,69 @@ public class MaintenanceSchedule : ITenantScoped
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedBy { get; set; }
     public int Version { get; set; } = 1;
+    public Asset? Asset { get; set; }
+}
+
+public enum DepreciationMethod { None, StraightLine, DecliningBalance }
+public enum DisposalKind { Sold, Donated, Scrapped, Lost }
+public enum DisposalStatus { Requested, Approved, Rejected }
+public enum PeriodStatus { Open, Closed }
+
+/// <summary>Finance rules for one organisation: assets costing less than the threshold are tracked but not depreciated.</summary>
+public class FinanceSettings : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public decimal CapitalizationThreshold { get; set; }
+    public DepreciationMethod DefaultMethod { get; set; } = DepreciationMethod.StraightLine;
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Guid? UpdatedBy { get; set; }
+}
+
+/// <summary>One month's depreciation for one asset. Written once; a closed period never changes.</summary>
+public class DepreciationEntry : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    /// <summary>First day of the month it belongs to.</summary>
+    public DateOnly Period { get; set; }
+    public decimal Amount { get; set; }
+    public decimal AccumulatedAfter { get; set; }
+    public decimal BookValueAfter { get; set; }
+    public DepreciationMethod Method { get; set; }
+    public string Currency { get; set; } = "IDR";
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public Asset? Asset { get; set; }
+}
+
+public class FiscalPeriod : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public DateOnly Period { get; set; }
+    public PeriodStatus Status { get; set; } = PeriodStatus.Open;
+    public DateTimeOffset? ClosedAt { get; set; }
+    public Guid? ClosedBy { get; set; }
+}
+
+/// <summary>Taking an asset out of the books. Requested by whoever manages the asset, decided by someone with finance authority (never the same person).</summary>
+public class Disposal : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public DisposalKind Kind { get; set; }
+    public DateOnly DisposalDate { get; set; }
+    public decimal Proceeds { get; set; }
+    public string Currency { get; set; } = "IDR";
+    public string? Note { get; set; }
+    public DisposalStatus Status { get; set; } = DisposalStatus.Requested;
+    public Guid? RequestedBy { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionNote { get; set; }
+    public decimal? BookValueAtDisposal { get; set; }
+    public decimal? GainLoss { get; set; }
     public Asset? Asset { get; set; }
 }

@@ -27,6 +27,10 @@ public static class Permissions
     public const string AssetsUpdate = "assets.update";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsViewCost = "assets.view_cost";
+    public const string FinanceRead = "finance.read";
+    public const string FinanceManage = "finance.manage";
+    public const string DisposalRequest = "disposal.request";
+    public const string DisposalApprove = "disposal.approve";
     public const string MaintenanceRead = "maintenance.read";
     public const string MaintenanceExecute = "maintenance.execute";
     public const string MaintenanceManage = "maintenance.manage";
@@ -70,6 +74,10 @@ public static class Permissions
         new(AssetsViewCost, "Assets", "See what assets cost", true),
         new(AssetsAssign, "Assets", "Hand assets out to people and take them back"),
         new(AssetRequestsApprove, "Assets", "Decide asset requests and damage or loss reports"),
+        new(FinanceRead, "Finance", "View book values, depreciation and disposals"),
+        new(FinanceManage, "Finance", "Set depreciation policy, run depreciation and close periods", true),
+        new(DisposalRequest, "Finance", "Ask for an asset to be taken out of the books"),
+        new(DisposalApprove, "Finance", "Approve or reject disposals", true),
         new(MaintenanceRead, "Maintenance", "View work orders and maintenance schedules"),
         new(MaintenanceExecute, "Maintenance", "Work on assigned work orders and record costs"),
         new(MaintenanceManage, "Maintenance", "Create, assign and close work orders; manage schedules"),
@@ -95,6 +103,7 @@ public static class SystemRoles
     public const string AssetManager = "asset_manager";
     public const string AssetCustodian = "asset_custodian";
     public const string Technician = "technician";
+    public const string FinanceController = "finance_controller";
 
     public sealed record Def(string Key, string Name, string Description, bool Protected, string[] Permissions);
 
@@ -109,7 +118,7 @@ public static class SystemRoles
         new(SecurityAuditor, "Security Auditor", "Read-only access to monitoring and sessions.", false,
         [
             Permissions.UsersRead, Permissions.RolesRead, Permissions.PermissionsRead, Permissions.SessionsReadAll, Permissions.AuditRead, Permissions.SecurityRead,
-            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead, Permissions.StocktakeRead,
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead, Permissions.StocktakeRead, Permissions.FinanceRead,
         ]),
         new(User, "User", "Self-service only. No administrative permissions.", false, []),
         new(AssetManager, "Asset Manager", "Oversees the asset register, master data and costs.", false,
@@ -118,11 +127,16 @@ public static class SystemRoles
             Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
             Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.StocktakeManage,
             Permissions.MaintenanceRead, Permissions.MaintenanceExecute, Permissions.MaintenanceManage,
+            Permissions.FinanceRead, Permissions.DisposalRequest,
         ]),
         new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetMasterRead,
             Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.MaintenanceRead,
+        ]),
+        new(FinanceController, "Finance Controller", "Sets depreciation, runs and closes periods, approves disposals.", false,
+        [
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.FinanceRead, Permissions.FinanceManage, Permissions.DisposalApprove, Permissions.AssetsExport,
         ]),
         new(Technician, "Technician", "Works on assigned maintenance and records costs.", false,
         [

@@ -49,6 +49,10 @@ public interface IAppDb
     DbSet<WorkOrder> WorkOrders { get; }
     DbSet<WorkOrderCost> WorkOrderCosts { get; }
     DbSet<MaintenanceSchedule> MaintenanceSchedules { get; }
+    DbSet<FinanceSettings> FinanceSettings { get; }
+    DbSet<DepreciationEntry> DepreciationEntries { get; }
+    DbSet<FiscalPeriod> FiscalPeriods { get; }
+    DbSet<Disposal> Disposals { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Discards tracked changes. Required after a rolled-back transaction so stale entity state can never be saved later.</summary>
     void ResetTracking();

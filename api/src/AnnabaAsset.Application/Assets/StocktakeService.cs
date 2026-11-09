@@ -9,11 +9,14 @@ using AnnabaAsset.Domain.Entities;
 
 namespace AnnabaAsset.Application.Assets;
 
-public sealed record StartStocktake(string? Name, Guid? LocationId, Guid? CategoryId);
+public sealed record StartStocktake(string? Name, Guid? LocationId, Guid? CategoryId, int? SamplePercent = null);
+public sealed record SaveStocktakeSchedule(string? Name, Guid? LocationId, Guid? CategoryId, int? SamplePercent, int? EveryMonths, DateOnly? FirstDueDate, bool? Active, int? Version);
+public sealed record StocktakeScheduleRow(Guid Id, string Name, Guid? LocationId, string? LocationName, Guid? CategoryId, string? CategoryName, int? SamplePercent, int EveryMonths, DateOnly NextDueDate, bool Active,
+    DateTimeOffset? LastRunAt, Guid? LastStocktakeId, int Version);
 public sealed record CountRequest(string? Tag, string? Result, Guid? LocationId, string? Note);
 public sealed record ResolveRequest(string? Resolution, string? Note);
 public sealed record StocktakeSummary(Guid Id, string Name, string Status, string? ScopeLocationName, string? ScopeCategoryName, DateTimeOffset StartedAt, string? StartedByName, DateTimeOffset? ClosedAt,
-    int Expected, int Found, int Missing, int FoundElsewhere, int Damaged, int Pending, int Unexpected, int Unresolved, double FoundPercent);
+    int Expected, int Found, int Missing, int FoundElsewhere, int Damaged, int Pending, int Unexpected, int Unresolved, double FoundPercent, int? SamplePercent = null, int? ScopeTotal = null, bool Scheduled = false);
 public sealed record StocktakeItemRow(Guid Id, Guid AssetId, string Tag, string Name, string CategoryName, bool Unexpected, string? ExpectedLocation, string Result, string? FoundLocation, DateTimeOffset? CountedAt,
     string? CountedByName, string? Note, string Resolution, string? ResolutionNote, bool NeedsResolution);
 public sealed record CountResult(StocktakeItemRow Item, bool Recount);
@@ -22,7 +25,7 @@ public sealed record CountResult(StocktakeItemRow Item, bool Recount);
 /// PRD STK-001…005. A physical count: the expected list is frozen at the start, people scan what they find, the rest is "missing", and every difference has to be
 /// resolved (location corrected, marked lost, sent to maintenance or explained) before the count can be closed. Only one count is open at a time.
 /// </summary>
-public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit, AssetCustodyService custody)
+public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit, AssetCustodyService custody, ITenantContext tenant, AssetNotifier notify)
 {
     public const int MaxAssets = 20_000;
     private static readonly AssetStatus[] Countable = [AssetStatus.InStock, AssetStatus.InUse, AssetStatus.InMaintenance];
@@ -51,7 +54,7 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         var catName = s.ScopeCategoryId is { } c ? await db.AssetCategories.AsNoTracking().Where(x => x.Id == c).Select(x => x.Name).FirstOrDefaultAsync(ct) : null;
         var starter = s.StartedBy is { } u ? await db.Users.AsNoTracking().Where(x => x.Id == u).Select(x => x.Name).FirstOrDefaultAsync(ct) : null;
         return new StocktakeSummary(s.Id, s.Name, s.Status.ToString(), locName, catName, s.StartedAt, starter, s.ClosedAt, expected, found, N(StocktakeResult.Missing), N(StocktakeResult.FoundElsewhere), N(StocktakeResult.Damaged),
-            N(StocktakeResult.Pending), unexpectedCount, unresolved, expected == 0 ? 0 : Math.Round(100.0 * found / expected, 1));
+            N(StocktakeResult.Pending), unexpectedCount, unresolved, expected == 0 ? 0 : Math.Round(100.0 * found / expected, 1), s.SamplePercent, s.ScopeTotal, s.ScheduleId != null);
     }
 
     public async Task<PagedResult<StocktakeItemRow>> ItemsAsync(Guid id, string? filter, string? q, int page, int pageSize, CancellationToken ct = default)
@@ -101,33 +104,55 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         if (name.Length is < 3 or > 120) f["name"] = "Use 3–120 characters.";
         if (req.LocationId is { } l && !await db.Locations.AnyAsync(x => x.Id == l, ct)) f["locationId"] = "Choose an existing location.";
         if (req.CategoryId is { } c && !await db.AssetCategories.AnyAsync(x => x.Id == c, ct)) f["categoryId"] = "Choose an existing category.";
+        if (req.SamplePercent is { } sp && (sp < 1 || sp > 100)) f["samplePercent"] = "Use 1–100 percent (leave empty to count everything).";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
         if (await db.Stocktakes.AnyAsync(s => s.Status == StocktakeStatus.Open, ct)) throw DomainException.Conflict("A count is already open. Close it before starting another.");
+        var made = await CreateAsync(name, req.LocationId, req.CategoryId, req.SamplePercent, null, actor, client, ct);
+        return await SummaryAsync(made.Id, ct);
+    }
 
+    /// <summary>The assets a count with this scope would cover: active, in a countable status, inside the chosen location and category (and their children).</summary>
+    private async Task<IQueryable<Asset>> ScopeAsync(Guid? locationId, Guid? categoryId, CancellationToken ct)
+    {
         var query = db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && Countable.Contains(a.Status));
-        if (req.LocationId is { } loc)
+        if (locationId is { } loc)
         {
             var all = await db.Locations.AsNoTracking().Select(x => new { x.Id, x.ParentId }).ToListAsync(ct);
             var inside = Descendants(all.ToDictionary(x => x.Id, x => x.ParentId), loc);
             query = query.Where(a => a.LocationId != null && inside.Contains(a.LocationId.Value));
         }
-        if (req.CategoryId is { } cat)
+        if (categoryId is { } cat)
         {
             var all = await db.AssetCategories.AsNoTracking().Select(x => new { x.Id, x.ParentId }).ToListAsync(ct);
             var inside = Descendants(all.ToDictionary(x => x.Id, x => x.ParentId), cat);
             query = query.Where(a => inside.Contains(a.CategoryId));
         }
+        return query;
+    }
+
+    /// <summary>Freezes the expected list (or a random sample of it) and opens the count. Used by "Start" and by the schedule worker (<paramref name="actor"/> is then empty).</summary>
+    private async Task<Stocktake> CreateAsync(string name, Guid? locationId, Guid? categoryId, int? samplePercent, Guid? scheduleId, SessionPrincipal? actor, ClientInfo client, CancellationToken ct)
+    {
+        var query = await ScopeAsync(locationId, categoryId, ct);
         var assets = await query.Select(a => new { a.Id, a.LocationId }).Take(MaxAssets + 1).ToListAsync(ct);
         if (assets.Count > MaxAssets) throw DomainException.Validation("That is too many assets for one count.", new Dictionary<string, string> { ["locationId"] = $"Narrow it down to {MaxAssets} assets or fewer (choose a location or category)." });
         if (assets.Count == 0) throw DomainException.Validation("There is nothing to count there.", new Dictionary<string, string> { ["locationId"] = "No active assets match this scope." });
 
-        var s = new Stocktake { Name = name, ScopeLocationId = req.LocationId, ScopeCategoryId = req.CategoryId, StartedAt = clock.UtcNow, StartedBy = actor.UserId };
+        var total = assets.Count; int? pct = samplePercent is { } p && p < 100 ? p : null;
+        if (pct is { } share)
+        {
+            // a spot check: a fair random pick, never fewer than one asset
+            var take = Math.Max(1, (int)Math.Ceiling(total * share / 100.0));
+            for (var i = 0; i < take; i++) { var j = System.Security.Cryptography.RandomNumberGenerator.GetInt32(i, total); (assets[i], assets[j]) = (assets[j], assets[i]); }
+            assets = assets.Take(take).ToList();
+        }
+        var s = new Stocktake { Name = name, ScopeLocationId = locationId, ScopeCategoryId = categoryId, StartedAt = clock.UtcNow, StartedBy = actor?.UserId, SamplePercent = pct, ScopeTotal = pct is null ? null : total, ScheduleId = scheduleId };
         db.Stocktakes.Add(s);
         db.StocktakeItems.AddRange(assets.Select(a => new StocktakeItem { StocktakeId = s.Id, AssetId = a.Id, ExpectedLocationId = a.LocationId }));
-        audit.Record("stocktake.start", "stocktake", s.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["name"] = name, ["expected"] = assets.Count.ToString() });
+        audit.Record("stocktake.start", "stocktake", s.Id.ToString(), Outcome.Success, client, actor?.UserId, actor?.Email ?? "system (scheduled)", new Dictionary<string, string> { ["name"] = name, ["expected"] = assets.Count.ToString(), ["sample"] = pct?.ToString() ?? "all" });
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { throw DomainException.Conflict("A count is already open. Close it before starting another."); }
-        return await SummaryAsync(s.Id, ct);
+        return s;
     }
 
     public async Task<CountResult> CountAsync(Guid id, CountRequest req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
@@ -152,6 +177,8 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
             ?? throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"No asset has the tag {tag}." });
         var item = await db.StocktakeItems.FirstOrDefaultAsync(i => i.StocktakeId == id && i.AssetId == asset.Id, ct);
         var recount = item is { Result: not StocktakeResult.Pending };
+        if (item is null && s.SamplePercent is not null && await (await ScopeAsync(s.ScopeLocationId, s.ScopeCategoryId, ct)).AnyAsync(a => a.Id == asset.Id, ct))
+            throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"{tag} isn't in this spot check's sample, so it isn't counted this time." });
         if (item is null) { item = new StocktakeItem { StocktakeId = id, AssetId = asset.Id, IsUnexpected = true, ExpectedLocationId = asset.LocationId }; db.StocktakeItems.Add(item); }
         item.FoundLocationId = req.LocationId;
         item.Result = damaged ? StocktakeResult.Damaged : req.LocationId is { } fl && fl != item.ExpectedLocationId ? StocktakeResult.FoundElsewhere : StocktakeResult.Found;
@@ -236,6 +263,99 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         audit.Record("stocktake.export", "stocktake", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["rows"] = rows.Count.ToString() });
         await db.SaveChangesAsync(ct);
         return sb.ToString();
+    }
+
+    // ───────── schedules (PRD STK-006) ─────────
+    public async Task<List<StocktakeScheduleRow>> SchedulesAsync(CancellationToken ct = default)
+    {
+        var rows = await db.StocktakeSchedules.AsNoTracking().OrderBy(s => s.NextDueDate).Take(200).ToListAsync(ct);
+        var locs = await db.Locations.AsNoTracking().ToDictionaryAsync(l => l.Id, l => l.Name, ct);
+        var cats = await db.AssetCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        return rows.Select(s => new StocktakeScheduleRow(s.Id, s.Name, s.LocationId, s.LocationId is { } l && locs.TryGetValue(l, out var ln) ? ln : null, s.CategoryId, s.CategoryId is { } c && cats.TryGetValue(c, out var cn) ? cn : null,
+            s.SamplePercent, s.EveryMonths, s.NextDueDate, s.Active, s.LastRunAt, s.LastStocktakeId, s.Version)).ToList();
+    }
+
+    public async Task<StocktakeScheduleRow> CreateScheduleAsync(SaveStocktakeSchedule req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var s = new StocktakeSchedule { CreatedAt = clock.UtcNow, CreatedBy = actor.UserId };
+        await ApplyScheduleAsync(s, req, ct); db.StocktakeSchedules.Add(s);
+        audit.Record("stocktake_schedule.create", "stocktake_schedule", s.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["name"] = s.Name, ["everyMonths"] = s.EveryMonths.ToString() });
+        await db.SaveChangesAsync(ct);
+        return (await SchedulesAsync(ct)).First(x => x.Id == s.Id);
+    }
+
+    public async Task<StocktakeScheduleRow> UpdateScheduleAsync(Guid id, SaveStocktakeSchedule req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var s = await db.StocktakeSchedules.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Schedule");
+        AssetMasterService.CheckVersion(s.Version, req.Version);
+        await ApplyScheduleAsync(s, req, ct); s.Version++;
+        audit.Record("stocktake_schedule.update", "stocktake_schedule", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email);
+        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw DomainException.Conflict("Someone else changed this just now. Reload to see the latest version."); }
+        return (await SchedulesAsync(ct)).First(x => x.Id == id);
+    }
+
+    public async Task DeleteScheduleAsync(Guid id, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var s = await db.StocktakeSchedules.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Schedule");
+        db.StocktakeSchedules.Remove(s); // counts it already started keep their history; only the repeat goes away
+        audit.Record("stocktake_schedule.delete", "stocktake_schedule", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["name"] = s.Name });
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task ApplyScheduleAsync(StocktakeSchedule s, SaveStocktakeSchedule req, CancellationToken ct)
+    {
+        var f = new Dictionary<string, string>();
+        var name = (req.Name ?? "").Trim(); var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
+        if (name.Length is < 3 or > 120) f["name"] = "Use 3–120 characters.";
+        if (req.EveryMonths is null or < 1 or > 24) f["everyMonths"] = "Use 1–24 months.";
+        if (req.SamplePercent is { } sp && (sp < 1 || sp > 100)) f["samplePercent"] = "Use 1–100 percent (leave empty to count everything).";
+        if (req.LocationId is { } l && !await db.Locations.AnyAsync(x => x.Id == l, ct)) f["locationId"] = "Choose an existing location.";
+        if (req.CategoryId is { } c && !await db.AssetCategories.AnyAsync(x => x.Id == c, ct)) f["categoryId"] = "Choose an existing category.";
+        var first = req.FirstDueDate ?? (s.NextDueDate == default ? null : s.NextDueDate);
+        if (first is null || (req.FirstDueDate is { } fd && fd < today)) f["firstDueDate"] = "Choose today or a later date.";
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+        s.Name = name; s.LocationId = req.LocationId; s.CategoryId = req.CategoryId; s.SamplePercent = req.SamplePercent is { } p && p < 100 ? p : null; s.EveryMonths = req.EveryMonths!.Value; s.NextDueDate = first!.Value;
+        if (req.Active is { } on) s.Active = on;
+    }
+
+    /// <summary>
+    /// Starts the counts whose schedule has come due, then moves each schedule on. A count that is already open is never doubled up: the schedule just waits for the next run.
+    /// Safe to run from several instances (the schedule row is version-checked and only one count can be open) and to run twice.
+    /// </summary>
+    public async Task<int> RunDueAsync(bool allTenants, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime); var started = 0;
+        var query = db.StocktakeSchedules.AsNoTracking().AsQueryable();
+        if (allTenants) query = query.IgnoreQueryFilters();
+        var due = await query.Where(s => s.Active && s.NextDueDate <= today).Select(s => new { s.Id, s.TenantId, s.NextDueDate }).ToListAsync(ct);
+        foreach (var d in due)
+        {
+            if (!await db.Tenants.AsNoTracking().AnyAsync(t => t.Id == d.TenantId && t.Status == TenantStatus.Active, ct)) continue;
+            using var _ = allTenants ? tenant.Switch(d.TenantId) : null;
+            try
+            {
+                db.ResetTracking();
+                var s = await db.StocktakeSchedules.FirstOrDefaultAsync(x => x.Id == d.Id && x.NextDueDate == d.NextDueDate && x.Active, ct);
+                if (s is null) continue; // someone else took it
+                if (await db.Stocktakes.AnyAsync(x => x.Status == StocktakeStatus.Open, ct)) continue; // wait until the open count is closed
+                Stocktake? made = null;
+                await db.InTransactionAsync(async () =>
+                {
+                    try { made = await CreateAsync($"{s.Name} {today:yyyy-MM-dd}", s.LocationId, s.CategoryId, s.SamplePercent, s.Id, null, new ClientInfo(null, null, null), ct); }
+                    catch (DomainException e) when (e.Status == 422) { made = null; } // nothing in scope right now: skip this round rather than retry every run
+                    var next = s.NextDueDate.AddMonths(s.EveryMonths);
+                    while (next <= today) next = next.AddMonths(s.EveryMonths);
+                    s.NextDueDate = next; s.LastRunAt = clock.UtcNow; s.LastStocktakeId = made?.Id; s.Version++;
+                    if (made is not null) await notify.StocktakeStartedAsync(made.Name, await db.StocktakeItems.CountAsync(i => i.StocktakeId == made.Id, ct), made.Id, ct);
+                    await db.SaveChangesAsync(ct);
+                    return 0;
+                }, ct);
+                if (made is not null) started++;
+            }
+            catch (DbUpdateException) { db.ResetTracking(); } // another instance got there first
+            catch (DomainException) { db.ResetTracking(); }
+        }
+        return started;
     }
 
     // ───────── helpers ─────────

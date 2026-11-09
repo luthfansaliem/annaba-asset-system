@@ -215,6 +215,31 @@ public class Stocktake : ITenantScoped
     public Guid? StartedBy { get; set; }
     public DateTimeOffset? ClosedAt { get; set; }
     public Guid? ClosedBy { get; set; }
+    /// <summary>Set when only a random share of the assets in scope were picked for counting (a spot check).</summary>
+    public int? SamplePercent { get; set; }
+    /// <summary>How many assets were in scope before sampling.</summary>
+    public int? ScopeTotal { get; set; }
+    /// <summary>The recurring schedule that started this count, if any.</summary>
+    public Guid? ScheduleId { get; set; }
+}
+
+/// <summary>A count that starts by itself every so many months (PRD STK-006), optionally as a random spot check.</summary>
+public class StocktakeSchedule : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    public Guid? LocationId { get; set; }
+    public Guid? CategoryId { get; set; }
+    public int? SamplePercent { get; set; }
+    public int EveryMonths { get; set; } = 3;
+    public DateOnly NextDueDate { get; set; }
+    public bool Active { get; set; } = true;
+    public DateTimeOffset? LastRunAt { get; set; }
+    public Guid? LastStocktakeId { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
 }
 
 public class StocktakeItem : ITenantScoped

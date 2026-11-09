@@ -196,6 +196,15 @@ public static class AssetEndpoints
         {
             var s = await svc.StartAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/stocktakes/{s.Id}", s);
         }).RequirePermission(Permissions.StocktakeManage);
+        var sch = app.MapGroup("/api/stocktake-schedules");
+        sch.MapGet("/", async (StocktakeService svc, HttpContext ctx) => Results.Ok(await svc.SchedulesAsync(ctx.RequestAborted))).RequirePermission(Permissions.StocktakeRead);
+        sch.MapPost("/", async (SaveStocktakeSchedule body, StocktakeService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateScheduleAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created("/api/stocktake-schedules", r);
+        }).RequirePermission(Permissions.StocktakeManage);
+        sch.MapPut("/{id:guid}", async (Guid id, SaveStocktakeSchedule body, StocktakeService svc, HttpContext ctx) => Results.Ok(await svc.UpdateScheduleAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeManage);
+        sch.MapDelete("/{id:guid}", async (Guid id, StocktakeService svc, HttpContext ctx) => { await svc.DeleteScheduleAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.StocktakeManage);
+        sch.MapPost("/run", async (StocktakeService svc, HttpContext ctx) => Results.Ok(new { started = await svc.RunDueAsync(false, ctx.RequestAborted) })).RequirePermission(Permissions.StocktakeManage);
         g.MapPost("/{id:guid}/count", async (Guid id, CountRequest body, StocktakeService svc, HttpContext ctx)
             => Results.Ok(await svc.CountAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeCount);
         g.MapPost("/{id:guid}/finish-counting", async (Guid id, StocktakeService svc, HttpContext ctx)

@@ -10,6 +10,11 @@ public static partial class EmailTemplates
             new($"{Clip(asset, 80)} was handed to you", $"{tag} · {Clip(asset, 120)} is now with you.{(due is null ? "" : $" Please return it by {due:yyyy-MM-dd}.")}", "See my assets", "If this is a mistake, tell the person who gave it to you."),
             new($"{Clip(asset, 80)} diserahkan kepada Anda", $"{tag} · {Clip(asset, 120)} sekarang ada pada Anda.{(due is null ? "" : $" Mohon kembalikan sebelum {due:yyyy-MM-dd}.")}", "Lihat aset saya", "Jika ini keliru, beri tahu orang yang menyerahkannya."));
 
+    public static EmailMessage StocktakeStarted(string to, string name, string stocktake, int items, string link) =>
+        Bi(to, name, link,
+            new("A stocktake has started", $"{Clip(stocktake, 120)} was started by its schedule. {items} asset(s) are waiting to be counted.", "Open the stocktake", "You receive this because you manage stocktakes."),
+            new("Stock opname dimulai", $"{Clip(stocktake, 120)} dimulai oleh jadwalnya. {items} aset menunggu untuk dihitung.", "Buka stock opname", "Anda menerima ini karena Anda mengelola stock opname."));
+
     public static EmailMessage AssetRequestSubmitted(string to, string name, string requester, string what, string reason, string link) =>
         Bi(to, name, link,
             new("An asset request is waiting for your decision", $"{requester} sent a request: {Clip(what, 120)}. Reason: {Clip(reason, 300)}", "Review the request", "You receive this because you can decide asset requests. Requests from you are decided by someone else."),

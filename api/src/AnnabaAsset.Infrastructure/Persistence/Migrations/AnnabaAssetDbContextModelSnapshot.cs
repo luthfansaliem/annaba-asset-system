@@ -2375,6 +2375,14 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(120)")
                         .HasColumnName("name");
 
+                    b.Property<int?>("SamplePercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sample_percent");
+
+                    b.Property<Guid?>("ScheduleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schedule_id");
+
                     b.Property<Guid?>("ScopeCategoryId")
                         .HasColumnType("uuid")
                         .HasColumnName("scope_category_id");
@@ -2382,6 +2390,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ScopeLocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("scope_location_id");
+
+                    b.Property<int?>("ScopeTotal")
+                        .HasColumnType("integer")
+                        .HasColumnName("scope_total");
 
                     b.Property<DateTimeOffset>("StartedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2501,6 +2513,86 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_stocktake_items_stocktake_id_result");
 
                     b.ToTable("stocktake_items", (string)null);
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.StocktakeSchedule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Active")
+                        .HasColumnType("boolean")
+                        .HasColumnName("active");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("EveryMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("every_months");
+
+                    b.Property<DateTimeOffset?>("LastRunAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_run_at");
+
+                    b.Property<Guid?>("LastStocktakeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("last_stocktake_id");
+
+                    b.Property<Guid?>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<DateOnly>("NextDueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("next_due_date");
+
+                    b.Property<int?>("SamplePercent")
+                        .HasColumnType("integer")
+                        .HasColumnName("sample_percent");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stocktake_schedules");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_stocktake_schedules_category_id");
+
+                    b.HasIndex("LocationId")
+                        .HasDatabaseName("ix_stocktake_schedules_location_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_stocktake_schedules_tenant_id");
+
+                    b.HasIndex("Active", "NextDueDate")
+                        .HasDatabaseName("ix_stocktake_schedules_active_next_due_date");
+
+                    b.ToTable("stocktake_schedules", (string)null);
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.SystemSetting", b =>
@@ -3738,6 +3830,28 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_stocktake_items_tenants_tenant_id");
 
                     b.Navigation("Asset");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.StocktakeSchedule", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.AssetCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stocktake_schedules_asset_categories_category_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Location", null)
+                        .WithMany()
+                        .HasForeignKey("LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stocktake_schedules_locations_location_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stocktake_schedules_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.TenantSetting", b =>

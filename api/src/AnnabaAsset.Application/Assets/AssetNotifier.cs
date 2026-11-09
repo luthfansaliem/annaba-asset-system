@@ -29,6 +29,13 @@ public sealed class AssetNotifier(IAppDb db, IEmailQueue email, IAppLinks links)
         email.Enqueue(EmailTemplates.AssetHandedOut(p.Email, p.Name, tag, asset, due, Link("/my-assets")));
     }
 
+    /// <summary>Tells the people who manage stocktakes that a scheduled count has started.</summary>
+    public async Task StocktakeStartedAsync(string name, int items, Guid id, CancellationToken ct = default)
+    {
+        foreach (var p in await WithPermissionAsync(Permissions.StocktakeManage, Guid.Empty, ct))
+            email.Enqueue(EmailTemplates.StocktakeStarted(p.Email, p.Name, name, items, Link($"/assets/stocktakes/{id}")));
+    }
+
     public async Task RequestSubmittedAsync(Guid requester, string requesterName, string what, string reason, CancellationToken ct = default)
     {
         foreach (var a in await WithPermissionAsync(Permissions.AssetRequestsApprove, requester, ct))

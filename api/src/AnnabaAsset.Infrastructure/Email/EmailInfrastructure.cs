@@ -322,7 +322,7 @@ public sealed class AccessReviewScheduler(IServiceScopeFactory scopes, IOptions<
     }
 }
 
-/// <summary>Raises preventive work orders for maintenance schedules that have come within their lead time. Uses the same switches as the review scheduler (ReviewScheduler__*).</summary>
+/// <summary>Raises preventive work orders for maintenance schedules that have come within their lead time, and starts stocktakes whose schedule is due. Uses the same switches as the review scheduler (ReviewScheduler__*).</summary>
 public sealed class MaintenanceScheduler(IServiceScopeFactory scopes, IOptions<ReviewSchedulerOptions> options, ILogger<MaintenanceScheduler> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -336,6 +336,8 @@ public sealed class MaintenanceScheduler(IServiceScopeFactory scopes, IOptions<R
                 using var scope = scopes.CreateScope();
                 var n = await scope.ServiceProvider.GetRequiredService<AnnabaAsset.Application.Assets.MaintenanceService>().GenerateDueAsync(true, stoppingToken);
                 if (n > 0) log.LogInformation("Preventive work orders created: {Count}", n);
+                var counts = await scope.ServiceProvider.GetRequiredService<AnnabaAsset.Application.Assets.StocktakeService>().RunDueAsync(true, stoppingToken);
+                if (counts > 0) log.LogInformation("Scheduled stocktakes started: {Count}", counts);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception e) { log.LogError(e, "Maintenance schedule run failed"); }

@@ -74,6 +74,10 @@ public static class DependencyInjection
         services.AddScoped<AnnabaAsset.Application.Assets.AttachmentService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetCatalogService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AnalyticsService>();
+        services.Configure<AnnabaAsset.Application.Assets.IntegrationOptions>(config.GetSection("Integrations"));
+        services.AddScoped<AnnabaAsset.Application.Assets.IntegrationService>();
+        services.AddSingleton<AnnabaAsset.Infrastructure.Email.WebhookDispatcher>();
+        services.AddHostedService(sp => sp.GetRequiredService<AnnabaAsset.Infrastructure.Email.WebhookDispatcher>());
         services.AddHostedService<MaintenanceScheduler>();
         services.AddScoped<AccessReviewService>();
         services.AddScoped<TenantService>();

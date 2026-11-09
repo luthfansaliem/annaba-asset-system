@@ -54,6 +54,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<DepreciationEntry> DepreciationEntries => Set<DepreciationEntry>();
     public DbSet<DepreciationAdjustment> DepreciationAdjustments => Set<DepreciationAdjustment>();
     public DbSet<StocktakeSchedule> StocktakeSchedules => Set<StocktakeSchedule>();
+    public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
+    public DbSet<WebhookEndpoint> WebhookEndpoints => Set<WebhookEndpoint>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
     public DbSet<FiscalPeriod> FiscalPeriods => Set<FiscalPeriod>();
     public DbSet<Disposal> Disposals => Set<Disposal>();
     public DbSet<AssetAttachment> AssetAttachments => Set<AssetAttachment>();
@@ -108,6 +111,7 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         await StampTenantAsync(cancellationToken);
+        await QueueWebhooksAsync(cancellationToken);
         var touched = Touched();
         var n = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         Raise(touched); return n;
@@ -119,6 +123,42 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         var touched = Touched();
         var n = base.SaveChanges(acceptAllChangesOnSuccess);
         Raise(touched); return n;
+    }
+
+    /// <summary>
+    /// Transactional outbox for webhooks: every event added to an asset's timeline in this save becomes one delivery per subscribed endpoint, written in the same transaction,
+    /// so an event is never lost and never sent for a change that rolled back. Payloads carry ids, tag and status words only: no costs, no free text beyond the reason.
+    /// </summary>
+    private async Task QueueWebhooksAsync(CancellationToken ct)
+    {
+        var added = ChangeTracker.Entries<AssetEvent>().Where(e => e.State == EntityState.Added).Select(e => e.Entity).ToList();
+        if (added.Count == 0) return;
+        var byTenant = added.GroupBy(e => e.TenantId == default ? Domain.Entities.Tenant.DefaultId : e.TenantId).ToList();
+        foreach (var g in byTenant)
+        {
+            var endpoints = await WebhookEndpoints.IgnoreQueryFilters().AsNoTracking().Where(w => w.TenantId == g.Key && w.Active).Select(w => new { w.Id, w.Events }).ToListAsync(ct);
+            if (endpoints.Count == 0) continue;
+            var assetIds = g.Select(e => e.AssetId).Distinct().ToList();
+            var tags = await Assets.IgnoreQueryFilters().AsNoTracking().Where(a => assetIds.Contains(a.Id)).Select(a => new { a.Id, a.Tag }).ToDictionaryAsync(a => a.Id, a => a.Tag, ct);
+            // an asset created in this very save is not in the database yet
+            foreach (var a in ChangeTracker.Entries<Asset>().Where(x => x.State == EntityState.Added)) tags[a.Entity.Id] = a.Entity.Tag;
+            foreach (var ev in g)
+            {
+                var type = "asset." + ev.Type;
+                if (!IntegrationCatalog.Events.Contains(type)) continue;
+                var id = Guid.CreateVersion7();
+                var payload = System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    id, type, occurredAt = ev.Ts,
+                    data = new { assetId = ev.AssetId, tag = tags.GetValueOrDefault(ev.AssetId), fromStatus = ev.FromStatus, toStatus = ev.ToStatus, reason = ev.Reason },
+                }, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+                foreach (var ep in endpoints)
+                {
+                    if (ep.Events != "*" && !ep.Events.Split(' ', StringSplitOptions.RemoveEmptyEntries).Contains(type)) continue;
+                    WebhookDeliveries.Add(new WebhookDelivery { TenantId = g.Key, EndpointId = ep.Id, EventType = type, PayloadJson = payload, CreatedAt = ev.Ts, NextAttemptAt = ev.Ts });
+                }
+            }
+        }
     }
 
     public void ResetTracking() => ChangeTracker.Clear();
@@ -211,6 +251,26 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.Property(x => x.MetaJson).HasColumnType("jsonb");
             e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AssetId, x.Ts });
+        });
+        b.Entity<ApiKey>(e =>
+        {
+            e.ToTable("api_keys"); e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(120); e.Property(x => x.Prefix).HasMaxLength(16); e.Property(x => x.KeyHash).HasMaxLength(128); e.Property(x => x.Scopes).HasMaxLength(200); e.Property(x => x.LastUsedIp).HasMaxLength(64);
+            e.HasIndex(x => x.Prefix).IsUnique();   // global on purpose: the organisation is not known until the key has been looked up
+        });
+        b.Entity<WebhookEndpoint>(e =>
+        {
+            e.ToTable("webhook_endpoints"); e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(120); e.Property(x => x.Url).HasMaxLength(500); e.Property(x => x.Events).HasMaxLength(1000); e.Property(x => x.DisabledReason).HasMaxLength(200);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+        b.Entity<WebhookDelivery>(e =>
+        {
+            e.ToTable("webhook_deliveries"); e.HasKey(x => x.Id);
+            e.Property(x => x.EventType).HasMaxLength(60); e.Property(x => x.LastError).HasMaxLength(60);
+            e.HasOne<WebhookEndpoint>().WithMany().HasForeignKey(x => x.EndpointId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => new { x.DeliveredAt, x.FailedAt, x.NextAttemptAt });
+            e.HasIndex(x => new { x.EndpointId, x.CreatedAt });
         });
         b.Entity<StocktakeSchedule>(e =>
         {
@@ -601,9 +661,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(Vendor), typeof(AssetModel) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(ApiKey), typeof(WebhookEndpoint), typeof(WebhookDelivery), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(Vendor), typeof(AssetModel) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<Vendor>(b); Filter<AssetModel>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<ApiKey>(b); Filter<WebhookEndpoint>(b); Filter<WebhookDelivery>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<Vendor>(b); Filter<AssetModel>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

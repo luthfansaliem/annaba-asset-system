@@ -53,6 +53,9 @@ public interface IAppDb
     DbSet<DepreciationEntry> DepreciationEntries { get; }
     DbSet<DepreciationAdjustment> DepreciationAdjustments { get; }
     DbSet<StocktakeSchedule> StocktakeSchedules { get; }
+    DbSet<ApiKey> ApiKeys { get; }
+    DbSet<WebhookEndpoint> WebhookEndpoints { get; }
+    DbSet<WebhookDelivery> WebhookDeliveries { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Disposal> Disposals { get; }
     DbSet<AssetAttachment> AssetAttachments { get; }

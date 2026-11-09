@@ -50,12 +50,13 @@ if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.AutoMigrate)
     await Bootstrap.RunAsync(scope.ServiceProvider, app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.BootstrapAdminEmail);
 }
 
-// Order matters: gate → error envelope → headers → authN → session state → CSRF → authZ
+// Order matters: gate → error envelope → headers → authN → session state → API key (integration paths only) → CSRF → authZ
 app.UseMiddleware<ProxyGateMiddleware>();
 app.UseMiddleware<ExceptionEnvelopeMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<SessionStateMiddleware>();
+app.UseMiddleware<ApiKeyMiddleware>();   // after the cookie handler: for /api/integration/v1 the key decides the organisation, not a cookie
 app.UseMiddleware<CsrfMiddleware>();
 app.UseAuthorization();
 
@@ -72,6 +73,7 @@ app.MapAccountClosures();
 app.MapRoles();
 app.MapSelfService();
 app.MapAssets();
+app.MapIntegrations();
 foreach (var module in app.Services.GetServices<IEndpointModule>()) module.Map(app);
 
 app.Run();

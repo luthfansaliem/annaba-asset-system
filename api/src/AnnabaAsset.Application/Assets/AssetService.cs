@@ -37,7 +37,7 @@ public sealed record CostItem(string Currency, decimal Total);
 public sealed record AssetSummary(int Total, int Archived, List<CountItem> ByStatus, List<CountItem> ByCategory, List<CountItem> ByLocation, int WarrantyExpiringSoon, int WarrantyExpired, int WithoutLocation,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostByCurrency);
 
-public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize, Guid? ParentId = null);
+public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize, Guid? ParentId = null, DateTimeOffset? UpdatedSince = null);
 
 /// <summary>PRD AST-001…004, 008, 012, 013. Tag numbering is atomic, edits use optimistic concurrency, nothing is deleted, every change is audited and put on the asset's timeline in the same transaction.</summary>
 public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant)
@@ -55,6 +55,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         if (q.LocationId is { } loc) query = query.Where(a => a.LocationId == loc);
         if (q.CostCenterId is { } cc) query = query.Where(a => a.CostCenterId == cc);
         if (q.ParentId is { } par) query = query.Where(a => a.ParentAssetId == par);
+        if (q.UpdatedSince is { } since) query = query.Where(a => a.UpdatedAt >= since);
         if (!string.IsNullOrWhiteSpace(q.Status) && !q.Status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             if (!Enum.TryParse<AssetStatus>(q.Status, true, out var st)) throw DomainException.Validation("Unknown status.", new Dictionary<string, string> { ["status"] = "Use a valid asset status." });
@@ -91,6 +92,15 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         return await DetailAsync(db.Assets.AsNoTracking().Where(a => a.Tag == t), actor, ct) ?? throw DomainException.NotFound("Asset");
     }
 
+    /// <summary>For the integration API: the same detail as the screens, with the cost included only when the key carries the costs scope.</summary>
+    public async Task<AssetDetail> GetForKeyAsync(Guid id, bool includeCost, CancellationToken ct = default)
+        => await DetailAsync(db.Assets.AsNoTracking().Where(a => a.Id == id), includeCost, ct) ?? throw DomainException.NotFound("Asset");
+    public async Task<AssetDetail> GetByTagForKeyAsync(string tag, bool includeCost, CancellationToken ct = default)
+    {
+        var t = (tag ?? "").Trim().ToUpperInvariant();
+        return await DetailAsync(db.Assets.AsNoTracking().Where(a => a.Tag == t), includeCost, ct) ?? throw DomainException.NotFound("Asset");
+    }
+
     public async Task<List<AssetEventItem>> EventsAsync(Guid id, CancellationToken ct = default)
     {
         if (!await db.Assets.AnyAsync(a => a.Id == id, ct)) throw DomainException.NotFound("Asset");
@@ -98,11 +108,12 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             .Select(e => new AssetEventItem(e.Id, e.Ts, e.ActorLabel, e.Type, e.FromStatus, e.ToStatus, e.Reason)).ToListAsync(ct);
     }
 
-    private async Task<AssetDetail?> DetailAsync(IQueryable<Asset> q, SessionPrincipal actor, CancellationToken ct)
+    private async Task<AssetDetail?> DetailAsync(IQueryable<Asset> q, SessionPrincipal actor, CancellationToken ct) => await DetailAsync(q, await CanSeeCostAsync(actor, ct), ct);
+
+    private async Task<AssetDetail?> DetailAsync(IQueryable<Asset> q, bool canCost, CancellationToken ct)
     {
         var a = await q.Include(x => x.Category).Include(x => x.Location).Include(x => x.CostCenter).Include(x => x.Holder).FirstOrDefaultAsync(ct);
         if (a is null) return null;
-        var canCost = await CanSeeCostAsync(actor, ct);
         var parent = a.ParentAssetId is null ? null : await db.Assets.AsNoTracking().Where(p => p.Id == a.ParentAssetId).Select(p => new { p.Tag, p.Name }).FirstOrDefaultAsync(ct);
         return new AssetDetail(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(), a.LocationId, a.Location?.Name, a.CostCenterId, a.CostCenter?.Name,
             a.AcquisitionDate, a.Currency, a.WarrantyUntil, a.Notes, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(a.CustomFieldsJson, Json) ?? [], a.Version, a.ArchivedAt != null,

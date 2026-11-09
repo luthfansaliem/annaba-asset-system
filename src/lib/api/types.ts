@@ -175,6 +175,11 @@ export type ReportResult = { key: string; title: string; columns: string[]; rows
 export type AssetFile = { id: string; kind: "Photo" | "Document"; fileName: string; contentType: string; size: number; description: string | null; isPrimary: boolean; uploadedAt: string; uploadedByName: string | null };
 export type AssetVendor = { id: string; name: string; contactName: string | null; email: string | null; phone: string | null; taxId: string | null; notes: string | null; archived: boolean; version: number; assetCount: number };
 export type AssetModelRow = { id: string; categoryId: string; categoryName: string; brand: string; name: string; notes: string | null; archived: boolean; version: number; assetCount: number };
+// ── integrations ──
+export type IntegrationCatalog = { scopes: string[]; events: string[] };
+export type ApiKeyRow = { id: string; name: string; prefix: string; scopes: string[]; expiresAt: string | null; createdAt: string; createdByName: string | null; lastUsedAt: string | null; revokedAt: string | null; active: boolean };
+export type WebhookRow = { id: string; name: string; url: string; events: string[]; active: boolean; consecutiveFailures: number; disabledReason: string | null; createdAt: string; version: number; pending: number; lastDeliveredAt: string | null };
+export type DeliveryRow = { id: string; eventType: string; createdAt: string; attempts: number; status: "Waiting" | "Retrying" | "Delivered" | "Failed"; lastStatus: number | null; lastError: string | null; deliveredAt: string | null };
 // ── analytics ──
 export type AnCount = { label: string; value: number };
 export type AnPoint = { label: string; value: number };

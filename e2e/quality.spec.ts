@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { authFile } from "./helpers";
 
 const publicPages = ["/login", "/forgot-password", "/register"];
-const appPages = ["/dashboard", "/users", "/users/all", "/users/invitations", "/roles", "/permissions", "/access-matrix", "/sessions", "/access-requests", "/access-reviews", "/audit", "/security-events", "/profile", "/profile?tab=security", "/settings", "/admin/settings", "/admin/email", "/admin/tenants", "/assets/analytics", "/maintenance/analytics", "/finance/analytics"];
+const appPages = ["/dashboard", "/users", "/users/all", "/users/invitations", "/roles", "/permissions", "/access-matrix", "/sessions", "/access-requests", "/access-reviews", "/audit", "/security-events", "/profile", "/profile?tab=security", "/settings", "/admin/settings", "/admin/email", "/admin/tenants", "/assets/analytics", "/maintenance/analytics", "/finance/analytics", "/admin/integrations"];
 const widths = [1440, 1366, 1024, 768, 390, 375];
 
 async function axe(page: import("@playwright/test").Page, name: string) {

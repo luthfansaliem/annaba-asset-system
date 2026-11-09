@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, MapPin, Wallet, type LucideIcon,
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, MapPin, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
@@ -62,6 +62,7 @@ export const nav: NavNode[] = [
     { label: "System Settings", href: "/admin/settings", icon: SlidersHorizontal, perm: "settings.system" },
     { label: "Security Policy", href: "/admin/security-policy", icon: ShieldCheck, perm: "settings.tenant" },
     { label: "Email Delivery", href: "/admin/email", icon: Mail, perm: "settings.manage" },
+    { label: "Integrations", href: "/admin/integrations", icon: Plug, perm: "integrations.manage" },
     { label: "Tenants", href: "/admin/tenants", icon: Building2, perm: "tenants.manage" },
   ] },
 ];

@@ -29,6 +29,7 @@ public static class Permissions
     public const string AssetsViewCost = "assets.view_cost";
     public const string ReportsRead = "asset_reports.read";
     public const string ReportsExport = "asset_reports.export";
+    public const string IntegrationsManage = "integrations.manage";
     public const string FinanceRead = "finance.read";
     public const string FinanceManage = "finance.manage";
     public const string DisposalRequest = "disposal.request";
@@ -78,6 +79,7 @@ public static class Permissions
         new(AssetRequestsApprove, "Assets", "Decide asset requests and damage or loss reports"),
         new(ReportsRead, "Reports", "View the standard asset reports"),
         new(ReportsExport, "Reports", "Download asset reports as CSV"),
+        new(IntegrationsManage, "Administration", "Manage API keys and webhooks", true),
         new(FinanceRead, "Finance", "View book values, depreciation and disposals"),
         new(FinanceManage, "Finance", "Set depreciation policy, run depreciation and close periods", true),
         new(DisposalRequest, "Finance", "Ask for an asset to be taken out of the books"),

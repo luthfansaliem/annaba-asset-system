@@ -71,6 +71,7 @@ app.MapTenants();
 app.MapAccountClosures();
 app.MapRoles();
 app.MapSelfService();
+app.MapAssets();
 foreach (var module in app.Services.GetServices<IEndpointModule>()) module.Map(app);
 
 app.Run();

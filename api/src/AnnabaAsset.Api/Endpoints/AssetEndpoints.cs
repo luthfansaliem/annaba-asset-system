@@ -1,0 +1,72 @@
+using AnnabaAsset.Api.Http;
+using AnnabaAsset.Application.Assets;
+using AnnabaAsset.Domain.Security;
+
+namespace AnnabaAsset.Api.Endpoints;
+
+/// <summary>Asset register + master data (docs/asset-management/05-design-phase1.md §3). Every route names its permission; deny by default.</summary>
+public static class AssetEndpoints
+{
+    public static void MapAssets(this IEndpointRouteBuilder app)
+    {
+        MapMaster(app);
+
+        var g = app.MapGroup("/api/assets");
+        g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
+            => Results.Ok(await svc.ListAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, sort, page ?? 1, pageSize ?? 25), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/{id:guid}", async (Guid id, AssetService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/by-tag/{tag}", async (string tag, AssetService svc, HttpContext ctx) => Results.Ok(await svc.GetByTagAsync(tag, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/{id:guid}/events", async (Guid id, AssetService svc, HttpContext ctx) => Results.Ok(await svc.EventsAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapPost("/", async (SaveAsset body, AssetService svc, HttpContext ctx) =>
+        {
+            var a = await svc.CreateAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.Created($"/api/assets/{a.Id}", a);
+        }).RequirePermission(Permissions.AssetsCreate);
+        g.MapPut("/{id:guid}", async (Guid id, SaveAsset body, AssetService svc, HttpContext ctx)
+            => Results.Ok(await svc.UpdateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
+        g.MapPost("/{id:guid}/archive", async (Guid id, ArchiveRequest? body, AssetService svc, HttpContext ctx) =>
+        {
+            await svc.SetArchivedAsync(id, true, body?.Reason, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsDelete);
+        g.MapPost("/{id:guid}/restore", async (Guid id, AssetService svc, HttpContext ctx) =>
+        {
+            await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapMaster(IEndpointRouteBuilder app)
+    {
+        var c = app.MapGroup("/api/asset-categories");
+        c.MapGet("/", async (bool? includeArchived, AssetMasterService svc, HttpContext ctx) => Results.Ok(await svc.CategoriesAsync(includeArchived ?? false, ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterRead);
+        c.MapPost("/", async (SaveCategory body, AssetMasterService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateCategoryAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/asset-categories/{r.Id}", r);
+        }).RequirePermission(Permissions.AssetMasterManage);
+        c.MapPut("/{id:guid}", async (Guid id, SaveCategory body, AssetMasterService svc, HttpContext ctx)
+            => Results.Ok(await svc.UpdateCategoryAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterManage);
+        c.MapPost("/{id:guid}/archive", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetCategoryArchivedAsync(id, true, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+        c.MapPost("/{id:guid}/restore", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetCategoryArchivedAsync(id, false, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+
+        var l = app.MapGroup("/api/locations");
+        l.MapGet("/", async (bool? includeArchived, AssetMasterService svc, HttpContext ctx) => Results.Ok(await svc.LocationsAsync(includeArchived ?? false, ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterRead);
+        l.MapPost("/", async (SaveLocation body, AssetMasterService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateLocationAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/locations/{r.Id}", r);
+        }).RequirePermission(Permissions.AssetMasterManage);
+        l.MapPut("/{id:guid}", async (Guid id, SaveLocation body, AssetMasterService svc, HttpContext ctx)
+            => Results.Ok(await svc.UpdateLocationAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterManage);
+        l.MapPost("/{id:guid}/archive", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetLocationArchivedAsync(id, true, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+        l.MapPost("/{id:guid}/restore", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetLocationArchivedAsync(id, false, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+
+        var k = app.MapGroup("/api/cost-centers");
+        k.MapGet("/", async (bool? includeArchived, AssetMasterService svc, HttpContext ctx) => Results.Ok(await svc.CostCentersAsync(includeArchived ?? false, ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterRead);
+        k.MapPost("/", async (SaveCostCenter body, AssetMasterService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateCostCenterAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/cost-centers/{r.Id}", r);
+        }).RequirePermission(Permissions.AssetMasterManage);
+        k.MapPut("/{id:guid}", async (Guid id, SaveCostCenter body, AssetMasterService svc, HttpContext ctx)
+            => Results.Ok(await svc.UpdateCostCenterAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterManage);
+        k.MapPost("/{id:guid}/archive", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetCostCenterArchivedAsync(id, true, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+        k.MapPost("/{id:guid}/restore", async (Guid id, AssetMasterService svc, HttpContext ctx) => { await svc.SetCostCenterArchivedAsync(id, false, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+    }
+}

@@ -36,6 +36,12 @@ public interface IAppDb
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<SecurityEvent> SecurityEvents { get; }
     DbSet<SystemSetting> Settings { get; }
+    DbSet<AssetCategory> AssetCategories { get; }
+    DbSet<Location> Locations { get; }
+    DbSet<CostCenter> CostCenters { get; }
+    DbSet<Asset> Assets { get; }
+    DbSet<AssetEvent> AssetEvents { get; }
+    DbSet<AssetTagCounter> AssetTagCounters { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Discards tracked changes. Required after a rolled-back transaction so stale entity state can never be saved later.</summary>
     void ResetTracking();

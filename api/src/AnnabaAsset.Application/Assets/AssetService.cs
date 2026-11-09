@@ -1,0 +1,272 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.EntityFrameworkCore;
+using AnnabaAsset.Application.Abstractions;
+using AnnabaAsset.Application.Auth;
+using AnnabaAsset.Application.Common;
+using AnnabaAsset.Application.Users;
+using AnnabaAsset.Domain;
+using AnnabaAsset.Domain.Entities;
+using AnnabaAsset.Domain.Security;
+
+namespace AnnabaAsset.Application.Assets;
+
+public sealed record AssetListItem(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
+    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt);
+
+/// <summary><c>AcquisitionCost</c> is omitted from the JSON entirely unless the caller holds <c>assets.view_cost</c> (PRD AST-013).</summary>
+public sealed record AssetDetail(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
+    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? AcquisitionDate, string Currency, DateOnly? WarrantyUntil,
+    string? Notes, Dictionary<string, JsonElement> CustomFields, int Version, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost);
+
+public sealed record SaveAsset(string? Name, Guid? CategoryId, string? SerialNo, string? Status, Guid? LocationId, Guid? CostCenterId, DateOnly? AcquisitionDate,
+    decimal? AcquisitionCost, string? Currency, DateOnly? WarrantyUntil, string? Notes, Dictionary<string, JsonElement>? CustomFields, int? Version);
+
+public sealed record AssetEventItem(long Id, DateTimeOffset Ts, string Actor, string Type, string? FromStatus, string? ToStatus, string? Reason);
+
+public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize);
+
+/// <summary>PRD AST-001…004, 008, 012, 013. Tag numbering is atomic, edits use optimistic concurrency, nothing is deleted, every change is audited and put on the asset's timeline in the same transaction.</summary>
+public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant)
+{
+    public const int PageSizeMax = 100;
+    private static readonly AssetStatus[] Phase1Statuses = [AssetStatus.InStock, AssetStatus.InUse];
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    // ───────── reads ─────────
+    public async Task<PagedResult<AssetListItem>> ListAsync(AssetQuery q, CancellationToken ct = default)
+    {
+        var page = Math.Max(1, q.Page); var size = Math.Clamp(q.PageSize, 1, PageSizeMax);
+        var query = db.Assets.AsNoTracking().Where(a => q.Archived ? a.ArchivedAt != null : a.ArchivedAt == null);
+        if (q.CategoryId is { } cat) query = query.Where(a => a.CategoryId == cat);
+        if (q.LocationId is { } loc) query = query.Where(a => a.LocationId == loc);
+        if (q.CostCenterId is { } cc) query = query.Where(a => a.CostCenterId == cc);
+        if (!string.IsNullOrWhiteSpace(q.Status) && !q.Status.Equals("all", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<AssetStatus>(q.Status, true, out var st)) throw DomainException.Validation("Unknown status.", new Dictionary<string, string> { ["status"] = "Use a valid asset status." });
+            query = query.Where(a => a.Status == st);
+        }
+        if (!string.IsNullOrWhiteSpace(q.Q))
+        {
+            var term = q.Q.Trim().ToLowerInvariant(); // Contains() is translated with wildcard escaping, so %, _ and \ in the text are matched literally
+            query = query.Where(a => a.Tag.ToLower().Contains(term) || a.Name.ToLower().Contains(term) || (a.SerialNo != null && a.SerialNo.ToLower().Contains(term)));
+        }
+        var total = await query.CountAsync(ct);
+        query = (q.Sort ?? "-created").ToLowerInvariant() switch
+        {
+            "tag" => query.OrderBy(a => a.Tag),
+            "-tag" => query.OrderByDescending(a => a.Tag),
+            "name" => query.OrderBy(a => a.Name).ThenBy(a => a.Tag),
+            "-name" => query.OrderByDescending(a => a.Name).ThenBy(a => a.Tag),
+            "created" => query.OrderBy(a => a.CreatedAt).ThenBy(a => a.Tag),
+            "warranty" => query.OrderBy(a => a.WarrantyUntil == null).ThenBy(a => a.WarrantyUntil).ThenBy(a => a.Tag),
+            _ => query.OrderByDescending(a => a.CreatedAt).ThenBy(a => a.Tag),
+        };
+        var rows = await query.Skip((page - 1) * size).Take(size).Select(a => new AssetListItem(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(),
+            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt)).ToListAsync(ct);
+        return new PagedResult<AssetListItem>(rows, page, size, total);
+    }
+
+    public async Task<AssetDetail> GetAsync(Guid id, SessionPrincipal actor, CancellationToken ct = default)
+        => await DetailAsync(db.Assets.AsNoTracking().Where(a => a.Id == id), actor, ct) ?? throw DomainException.NotFound("Asset");
+
+    public async Task<AssetDetail> GetByTagAsync(string tag, SessionPrincipal actor, CancellationToken ct = default)
+    {
+        var t = (tag ?? "").Trim().ToUpperInvariant();
+        return await DetailAsync(db.Assets.AsNoTracking().Where(a => a.Tag == t), actor, ct) ?? throw DomainException.NotFound("Asset");
+    }
+
+    public async Task<List<AssetEventItem>> EventsAsync(Guid id, CancellationToken ct = default)
+    {
+        if (!await db.Assets.AnyAsync(a => a.Id == id, ct)) throw DomainException.NotFound("Asset");
+        return await db.AssetEvents.AsNoTracking().Where(e => e.AssetId == id).OrderByDescending(e => e.Ts).ThenByDescending(e => e.Id).Take(500)
+            .Select(e => new AssetEventItem(e.Id, e.Ts, e.ActorLabel, e.Type, e.FromStatus, e.ToStatus, e.Reason)).ToListAsync(ct);
+    }
+
+    private async Task<AssetDetail?> DetailAsync(IQueryable<Asset> q, SessionPrincipal actor, CancellationToken ct)
+    {
+        var a = await q.Include(x => x.Category).Include(x => x.Location).Include(x => x.CostCenter).FirstOrDefaultAsync(ct);
+        if (a is null) return null;
+        var canCost = await CanSeeCostAsync(actor, ct);
+        return new AssetDetail(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(), a.LocationId, a.Location?.Name, a.CostCenterId, a.CostCenter?.Name,
+            a.AcquisitionDate, a.Currency, a.WarrantyUntil, a.Notes, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(a.CustomFieldsJson, Json) ?? [], a.Version, a.ArchivedAt != null,
+            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null);
+    }
+
+    private async Task<bool> CanSeeCostAsync(SessionPrincipal actor, CancellationToken ct)
+        => (await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).Contains(Permissions.AssetsViewCost);
+
+    // ───────── writes ─────────
+    public async Task<AssetDetail> CreateAsync(SaveAsset req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var canCost = await CanSeeCostAsync(actor, ct);
+        var v = await ValidateAsync(req, null, canCost, ct);
+        var id = await db.InTransactionAsync(async () =>
+        {
+            var year = clock.UtcNow.Year;
+            var tag = await NextTagAsync(v.Category.CodePrefix, year, ct);
+            var now = clock.UtcNow;
+            var a = new Asset
+            {
+                Tag = tag, Name = v.Name, CategoryId = v.Category.Id, SerialNo = v.SerialNo, Stage = AssetStage.Operational, Status = v.Status, LocationId = req.LocationId, CostCenterId = req.CostCenterId,
+                AcquisitionDate = req.AcquisitionDate, AcquisitionCost = canCost ? req.AcquisitionCost : null, Currency = v.Currency, WarrantyUntil = req.WarrantyUntil, Notes = v.Notes,
+                CustomFieldsJson = v.CustomFieldsJson, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
+            };
+            db.Assets.Add(a);
+            db.AssetEvents.Add(Event(a.Id, actor, "created", null, a.Status.ToString(), null, new { tag }));
+            audit.Record("asset.create", "asset", a.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = tag, ["name"] = a.Name });
+            try { await db.SaveChangesAsync(ct); }
+            catch (DbUpdateException) { throw DomainException.Conflict("The asset couldn't be saved because of a clash. Please try again."); }
+            return a.Id;
+        }, ct);
+        return await GetAsync(id, actor, ct);
+    }
+
+    public async Task<AssetDetail> UpdateAsync(Guid id, SaveAsset req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Asset");
+        if (a.ArchivedAt is not null) throw DomainException.Invariant("Archived assets can't be edited. Restore it first.");
+        if (a.Status is not (AssetStatus.InStock or AssetStatus.InUse)) throw DomainException.Invariant("This asset's status is managed by its lifecycle and can't be edited here.");
+        AssetMasterService.CheckVersion(a.Version, req.Version);
+        var canCost = await CanSeeCostAsync(actor, ct);
+        var v = await ValidateAsync(req, a, canCost, ct);
+
+        var diff = new List<AuditDiff>();
+        void D(string f, string? before, string? after) { if ((before ?? "") != (after ?? "")) diff.Add(new(f, before ?? "", after ?? "")); }
+        D("name", a.Name, v.Name); D("categoryId", a.CategoryId.ToString(), v.Category.Id.ToString()); D("serialNo", a.SerialNo, v.SerialNo);
+        D("status", a.Status.ToString(), v.Status.ToString()); D("locationId", a.LocationId?.ToString(), req.LocationId?.ToString()); D("costCenterId", a.CostCenterId?.ToString(), req.CostCenterId?.ToString());
+        D("acquisitionDate", a.AcquisitionDate?.ToString("yyyy-MM-dd"), req.AcquisitionDate?.ToString("yyyy-MM-dd")); D("warrantyUntil", a.WarrantyUntil?.ToString("yyyy-MM-dd"), req.WarrantyUntil?.ToString("yyyy-MM-dd"));
+        D("notes", a.Notes, v.Notes); D("currency", a.Currency, v.Currency); D("customFields", a.CustomFieldsJson, v.CustomFieldsJson);
+        if (canCost && a.AcquisitionCost != req.AcquisitionCost) diff.Add(new("acquisitionCost", "[hidden]", "[hidden]")); // never write amounts into the audit trail
+
+        var from = a.Status;
+        a.Name = v.Name; a.CategoryId = v.Category.Id; a.SerialNo = v.SerialNo; a.Status = v.Status; a.LocationId = req.LocationId; a.CostCenterId = req.CostCenterId;
+        a.AcquisitionDate = req.AcquisitionDate; a.WarrantyUntil = req.WarrantyUntil; a.Notes = v.Notes; a.Currency = v.Currency; a.CustomFieldsJson = v.CustomFieldsJson;
+        if (canCost) a.AcquisitionCost = req.AcquisitionCost;
+        a.Version++; a.UpdatedAt = clock.UtcNow; a.UpdatedBy = actor.UserId;
+
+        if (diff.Count > 0)
+        {
+            db.AssetEvents.Add(Event(a.Id, actor, "updated", from != a.Status ? from.ToString() : null, from != a.Status ? a.Status.ToString() : null, null, new { fields = diff.Select(d => d.Field) }));
+            audit.Record("asset.update", "asset", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag }, diff);
+        }
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateConcurrencyException) { throw DomainException.Conflict("Someone else changed this just now. Reload to see the latest version."); }
+        return await GetAsync(id, actor, ct);
+    }
+
+    public async Task SetArchivedAsync(Guid id, bool archive, string? reason, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        reason = reason?.Trim();
+        if (archive && (string.IsNullOrEmpty(reason) || reason.Length is < 3 or > 500))
+            throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["reason"] = "Say why you are archiving it (3–500 characters)." });
+        var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Asset");
+        if (archive == (a.ArchivedAt is not null)) return;
+        if (!archive)
+        {
+            // the category must still be usable
+            if (await db.AssetCategories.AnyAsync(c => c.Id == a.CategoryId && c.ArchivedAt != null, ct)) throw DomainException.Invariant("Restore the asset's category first.");
+        }
+        a.ArchivedAt = archive ? clock.UtcNow : null; a.Version++; a.UpdatedAt = clock.UtcNow; a.UpdatedBy = actor.UserId;
+        db.AssetEvents.Add(Event(a.Id, actor, archive ? "archived" : "restored", null, null, archive ? reason : null, null));
+        audit.Record(archive ? "asset.archive" : "asset.restore", "asset", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag });
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ───────── internals ─────────
+    private sealed record Valid(string Name, AssetCategory Category, string? SerialNo, AssetStatus Status, string Currency, string? Notes, string CustomFieldsJson);
+
+    private async Task<Valid> ValidateAsync(SaveAsset req, Asset? current, bool canCost, CancellationToken ct)
+    {
+        var f = new Dictionary<string, string>();
+        var name = (req.Name ?? "").Trim();
+        var serial = string.IsNullOrWhiteSpace(req.SerialNo) ? null : req.SerialNo.Trim();
+        var notes = string.IsNullOrWhiteSpace(req.Notes) ? null : req.Notes.Trim();
+        var currency = (req.Currency ?? current?.Currency ?? "IDR").Trim().ToUpperInvariant();
+        if (name.Length is < 2 or > 200) f["name"] = "Use 2–200 characters.";
+        if (serial is { Length: > 120 }) f["serialNo"] = "Use at most 120 characters.";
+        if (notes is { Length: > 2000 }) f["notes"] = "Use at most 2000 characters.";
+        if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)) f["currency"] = "Use a 3-letter currency code such as IDR.";
+        if (canCost && req.AcquisitionCost is < 0 or > 9_999_999_999_999m) f["acquisitionCost"] = "Enter a positive amount.";
+        if (req.AcquisitionDate is { } ad && ad > DateOnly.FromDateTime(clock.UtcNow.UtcDateTime).AddDays(1)) f["acquisitionDate"] = "The acquisition date can't be in the future.";
+        if (req.AcquisitionDate is { } d1 && req.WarrantyUntil is { } d2 && d2 < d1) f["warrantyUntil"] = "Warranty can't end before the acquisition date.";
+
+        var status = AssetStatus.InStock;
+        if (!string.IsNullOrWhiteSpace(req.Status))
+        {
+            if (!Enum.TryParse<AssetStatus>(req.Status, true, out status) || !Phase1Statuses.Contains(status)) f["status"] = "Choose In stock or In use.";
+        }
+        else if (current is not null) status = current.Status;
+
+        AssetCategory? category = null;
+        if (req.CategoryId is null) f["categoryId"] = "Choose a category.";
+        else
+        {
+            category = await db.AssetCategories.AsNoTracking().FirstOrDefaultAsync(c => c.Id == req.CategoryId, ct);
+            if (category is null || (category.ArchivedAt is not null && category.Id != current?.CategoryId)) f["categoryId"] = "Choose an active category.";
+        }
+        var keepLoc = current?.LocationId; var keepCc = current?.CostCenterId; // an archived location/cost center already on the asset may stay
+        if (req.LocationId is { } lid && !await db.Locations.AnyAsync(l => l.Id == lid && (l.ArchivedAt == null || l.Id == keepLoc), ct)) f["locationId"] = "Choose an active location.";
+        if (req.CostCenterId is { } cid && !await db.CostCenters.AnyAsync(c => c.Id == cid && (c.ArchivedAt == null || c.Id == keepCc), ct)) f["costCenterId"] = "Choose an active cost center.";
+
+        var customJson = "{}";
+        if (category is not null)
+        {
+            var (cleaned, errs) = ValidateCustomFields(AssetMasterService.ParseFields(category.CustomFieldDefsJson), req.CustomFields);
+            if (errs.Count > 0) f["customFields"] = string.Join(" ", errs);
+            customJson = JsonSerializer.Serialize(cleaned, Json);
+        }
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+        return new Valid(name, category!, serial, status, currency, notes, customJson);
+    }
+
+    private static (Dictionary<string, object?> Clean, List<string> Errors) ValidateCustomFields(List<CustomFieldDef> defs, Dictionary<string, JsonElement>? input)
+    {
+        var clean = new Dictionary<string, object?>(); var errors = new List<string>();
+        input ??= [];
+        foreach (var key in input.Keys.Where(k => defs.All(d => d.Key != k))) errors.Add($"'{key}' isn't a field of this category.");
+        foreach (var d in defs)
+        {
+            var has = input.TryGetValue(d.Key, out var el) && el.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined)
+                && !(el.ValueKind == JsonValueKind.String && string.IsNullOrWhiteSpace(el.GetString()));
+            if (!has) { if (d.Required) errors.Add($"{d.Label} is required."); continue; }
+            switch (d.Type)
+            {
+                case "text":
+                    var s = el.ValueKind == JsonValueKind.String ? el.GetString()!.Trim() : null;
+                    if (s is null || s.Length > 500) errors.Add($"{d.Label}: use text up to 500 characters."); else clean[d.Key] = s;
+                    break;
+                case "number":
+                    if (el.ValueKind == JsonValueKind.Number && el.TryGetDecimal(out var n)) clean[d.Key] = n; else errors.Add($"{d.Label}: enter a number.");
+                    break;
+                case "date":
+                    if (el.ValueKind == JsonValueKind.String && DateOnly.TryParseExact(el.GetString(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt)) clean[d.Key] = dt.ToString("yyyy-MM-dd");
+                    else errors.Add($"{d.Label}: enter a date (YYYY-MM-DD).");
+                    break;
+                case "select":
+                    var pick = el.ValueKind == JsonValueKind.String ? el.GetString() : null;
+                    if (pick is not null && d.Options is not null && d.Options.Contains(pick)) clean[d.Key] = pick; else errors.Add($"{d.Label}: choose one of the options.");
+                    break;
+                case "bool":
+                    if (el.ValueKind is JsonValueKind.True or JsonValueKind.False) clean[d.Key] = el.GetBoolean(); else errors.Add($"{d.Label}: choose yes or no.");
+                    break;
+            }
+        }
+        return (clean, errors);
+    }
+
+    /// <summary>Takes the next number for (organisation, prefix, year). The UPDATE row-locks the counter until this transaction ends, so two requests can never receive the same number.</summary>
+    private async Task<string> NextTagAsync(string prefix, int year, CancellationToken ct)
+    {
+        var tid = tenant.TenantId;
+        await db.ExecuteSqlAsync($"INSERT INTO asset_tag_counters (tenant_id, prefix, year, last) VALUES ({tid}, {prefix}, {year}, 0) ON CONFLICT DO NOTHING", ct);
+        await db.ExecuteSqlAsync($"UPDATE asset_tag_counters SET last = last + 1 WHERE tenant_id = {tid} AND prefix = {prefix} AND year = {year}", ct);
+        var last = await db.AssetTagCounters.AsNoTracking().Where(c => c.Prefix == prefix && c.Year == year).Select(c => c.Last).SingleAsync(ct);
+        return $"{prefix}-{year}-{last:D6}";
+    }
+
+    private AssetEvent Event(Guid assetId, SessionPrincipal actor, string type, string? from, string? to, string? reason, object? meta)
+        => new() { AssetId = assetId, Ts = clock.UtcNow, ActorId = actor.UserId, ActorLabel = actor.Email, Type = type, FromStatus = from, ToStatus = to, Reason = reason, MetaJson = meta is null ? null : JsonSerializer.Serialize(meta, Json) };
+}

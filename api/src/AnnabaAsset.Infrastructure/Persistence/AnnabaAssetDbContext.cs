@@ -37,6 +37,12 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<AccessReviewSchedule> AccessReviewSchedules => Set<AccessReviewSchedule>();
     public DbSet<TenantSetting> TenantSettings => Set<TenantSetting>();
     public DbSet<AccountClosureRequest> AccountClosureRequests => Set<AccountClosureRequest>();
+    public DbSet<AssetCategory> AssetCategories => Set<AssetCategory>();
+    public DbSet<Location> Locations => Set<Location>();
+    public DbSet<CostCenter> CostCenters => Set<CostCenter>();
+    public DbSet<Asset> Assets => Set<Asset>();
+    public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
+    public DbSet<AssetTagCounter> AssetTagCounters => Set<AssetTagCounter>();
 
     /// <summary>Set by the scoped factory registration; null for workers and design time (then nothing is filtered).</summary>
     public ITenantContext? Tenant { get; set; }
@@ -109,6 +115,86 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         await using IDbContextTransaction tx = await Database.BeginTransactionAsync(ct);
         try { var r = await work(); await tx.CommitAsync(ct); return r; }
         catch { await tx.RollbackAsync(ct); throw; }
+    }
+
+    /// <summary>Asset register tables (docs/asset-management/05-design-phase1.md §2).</summary>
+    private static void ConfigureAssets(ModelBuilder b)
+    {
+        b.Entity<AssetCategory>(e =>
+        {
+            e.ToTable("asset_categories"); e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.Property(x => x.CodePrefix).HasMaxLength(6).IsRequired();
+            e.Property(x => x.CustomFieldDefsJson).HasColumnType("jsonb").HasDefaultValue("[]");
+            e.Property(x => x.Version).HasDefaultValue(1);
+            e.HasOne<AssetCategory>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.CodePrefix }).IsUnique().HasFilter("archived_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.ParentId, x.Name });
+        });
+        b.Entity<Location>(e =>
+        {
+            e.ToTable("locations"); e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Type).HasMaxLength(40);
+            e.Property(x => x.Version).HasDefaultValue(1);
+            e.HasOne<Location>().WithMany().HasForeignKey(x => x.ParentId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.ParentId });
+        });
+        b.Entity<CostCenter>(e =>
+        {
+            e.ToTable("cost_centers"); e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(160).IsRequired();
+            e.Property(x => x.Version).HasDefaultValue(1);
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+        b.Entity<Asset>(e =>
+        {
+            e.ToTable("assets", t =>
+            {
+                t.HasCheckConstraint("ck_assets_cost_nonneg", "acquisition_cost IS NULL OR acquisition_cost >= 0");
+                t.HasCheckConstraint("ck_assets_name_len", "length(trim(name)) >= 2");
+            });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Tag).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.SerialNo).HasMaxLength(120);
+            e.Property(x => x.Stage).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.AcquisitionCost).HasColumnType("numeric(18,2)");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().IsRequired().HasDefaultValue("IDR");
+            e.Property(x => x.Notes).HasMaxLength(2000);
+            e.Property(x => x.CustomFieldsJson).HasColumnType("jsonb").HasDefaultValue("{}");
+            e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken(); // two saves from the same version can't both win
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CostCenter).WithMany().HasForeignKey(x => x.CostCenterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Tag }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Status });
+            e.HasIndex(x => new { x.TenantId, x.CategoryId });
+            e.HasIndex(x => new { x.TenantId, x.LocationId });
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+        });
+        b.Entity<AssetEvent>(e =>
+        {
+            e.ToTable("asset_events"); e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedOnAdd();
+            e.Property(x => x.ActorLabel).HasMaxLength(320).IsRequired();
+            e.Property(x => x.Type).HasMaxLength(60).IsRequired();
+            e.Property(x => x.FromStatus).HasMaxLength(20);
+            e.Property(x => x.ToStatus).HasMaxLength(20);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.MetaJson).HasColumnType("jsonb");
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.AssetId, x.Ts });
+        });
+        b.Entity<AssetTagCounter>(e =>
+        {
+            e.ToTable("asset_tag_counters"); e.HasKey(x => new { x.TenantId, x.Prefix, x.Year });
+            e.Property(x => x.Prefix).HasMaxLength(6);
+        });
     }
 
     protected override void OnModelCreating(ModelBuilder b)
@@ -306,8 +392,11 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             e.HasIndex(x => x.Slug).IsUnique();
         });
-        foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
+        ConfigureAssets(b);
+        foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

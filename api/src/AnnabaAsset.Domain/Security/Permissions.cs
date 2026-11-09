@@ -22,6 +22,13 @@ public static class Permissions
     public const string SettingsManage = "settings.manage";
     public const string TenantsManage = "tenants.manage";
     public const string UsersResetCredentials = "users.reset_credentials";
+    public const string AssetsRead = "assets.read";
+    public const string AssetsCreate = "assets.create";
+    public const string AssetsUpdate = "assets.update";
+    public const string AssetsDelete = "assets.delete";
+    public const string AssetsViewCost = "assets.view_cost";
+    public const string AssetMasterRead = "asset_master.read";
+    public const string AssetMasterManage = "asset_master.manage";
 
     public sealed record Def(string Key, string Module, string Description, bool Critical = false);
 
@@ -46,6 +53,13 @@ public static class Permissions
         new(SecurityRead, "Monitoring", "View and acknowledge security events"),
         new(SettingsManage, "Administration", "Manage system settings", true),
         new(TenantsManage, "Administration", "Create and suspend tenants (platform organisation only)", true),
+        new(AssetsRead, "Assets", "View the asset register"),
+        new(AssetsCreate, "Assets", "Register new assets"),
+        new(AssetsUpdate, "Assets", "Edit assets"),
+        new(AssetsDelete, "Assets", "Archive and restore assets"),
+        new(AssetsViewCost, "Assets", "See what assets cost", true),
+        new(AssetMasterRead, "Assets", "View asset categories, locations and cost centers"),
+        new(AssetMasterManage, "Assets", "Manage asset categories, locations and cost centers"),
     ];
 
     public static IEnumerable<string> All => Catalog.Select(c => c.Key);
@@ -58,6 +72,8 @@ public static class SystemRoles
     public const string UserAdmin = "user_admin";
     public const string SecurityAuditor = "security_auditor";
     public const string User = "user";
+    public const string AssetManager = "asset_manager";
+    public const string AssetCustodian = "asset_custodian";
 
     public sealed record Def(string Key, string Name, string Description, bool Protected, string[] Permissions);
 
@@ -72,7 +88,17 @@ public static class SystemRoles
         new(SecurityAuditor, "Security Auditor", "Read-only access to monitoring and sessions.", false,
         [
             Permissions.UsersRead, Permissions.RolesRead, Permissions.PermissionsRead, Permissions.SessionsReadAll, Permissions.AuditRead, Permissions.SecurityRead,
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead,
         ]),
         new(User, "User", "Self-service only. No administrative permissions.", false, []),
+        new(AssetManager, "Asset Manager", "Oversees the asset register, master data and costs.", false,
+        [
+            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsDelete, Permissions.AssetsViewCost,
+            Permissions.AssetMasterRead, Permissions.AssetMasterManage,
+        ]),
+        new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
+        [
+            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetMasterRead,
+        ]),
     ];
 }

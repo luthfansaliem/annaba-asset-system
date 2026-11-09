@@ -16,7 +16,7 @@ test.describe("maintenance", () => {
     await page.getByRole("button", { name: "New work order" }).first().click();
     const dlg = page.getByRole("dialog", { name: "New work order" });
     await dlg.getByLabel("Find the asset").fill(`Generator ${stamp}`);
-    await expect(dlg.locator("#wo-asset option", { hasText: `Generator ${stamp}` })).toHaveCount(1);
+    await expect(dlg.locator("#wo-asset option:not([disabled])")).toHaveCount(1); // only the filtered match is left
     await dlg.locator("#wo-asset").selectOption({ index: 1 });
     await dlg.getByLabel("What needs doing?").fill(`Generator will not start ${stamp}`);
     await dlg.getByLabel("Priority").selectOption("High");
@@ -71,7 +71,7 @@ test.describe("maintenance", () => {
     await page.getByRole("button", { name: "New schedule" }).first().click();
     const dlg = page.getByRole("dialog", { name: "New schedule" });
     await dlg.getByLabel("Find the asset").fill(`Boiler ${stamp}`);
-    await expect(dlg.locator("#wo-asset option", { hasText: `Boiler ${stamp}` })).toHaveCount(1);
+    await expect(dlg.locator("#wo-asset option:not([disabled])")).toHaveCount(1);
     await dlg.locator("#wo-asset").selectOption({ index: 1 });
     await dlg.getByLabel("Job").fill(`Annual boiler service ${stamp}`);
     await dlg.getByLabel("Repeat every (days)").fill("365");

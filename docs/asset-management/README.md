@@ -10,6 +10,7 @@ Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas templat
 | [05-design-phase1.md](05-design-phase1.md) | Desain Fase 1: RBAC, data, API, layar |
 | [06-design-phase2.md](06-design-phase2.md) | Desain Fase 2: siklus hidup, check-out/in |
 | [07-design-phase3.md](07-design-phase3.md) | Desain Fase 3: stocktake |
+| [08-operations.md](08-operations.md) | Runbook: deploy, tugas terjadwal, peran, backup, performa, batasan |
 | [slice-1-report.md](slice-1-report.md) | Laporan & bukti Fase 1 |
 | [progress-report.md](progress-report.md) | Laporan kemajuan terkini: apa yang jalan, bukti, sisa pekerjaan |
 
@@ -17,10 +18,10 @@ Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas templat
 | Fase | Status |
 |---|---|
 | 0 Fondasi & desain | Selesai |
-| 1 Asset Register | 1.1, 1.2, 1.4, 1.5, 1.6 selesai dan terverifikasi. Sisa: 1.3 lampiran, 1.7 vendor/model/hierarki/bulk create |
-| 2 Custody & Request | Selesai dan terverifikasi: lifecycle, check-out/in, Aset Saya, permintaan, laporan rusak/hilang, approval, fulfilment. Sisa: transfer + berita acara (CUS-003/005), notifikasi email (CUS-006), offboarding (CUS-007) |
-| 3 Verifikasi fisik | Selesai dan terverifikasi (stocktake, scan, rekonsiliasi, laporan CSV). Sisa: jadwal/sampling (STK-006), offline |
-| 4 Maintenance | Belum |
-| 5 Finance | Belum |
-| 6 Laporan & integrasi | Belum |
-| 7 Hardening & rilis | Belum |
+| 1 Asset Register | Selesai dan terverifikasi. Sisa: 1.3 lampiran, 1.7 vendor/model/hierarki/bulk create |
+| 2 Custody & Request | Selesai dan terverifikasi (termasuk email dan offboarding). Sisa: transfer + berita acara |
+| 3 Verifikasi fisik | Selesai dan terverifikasi. Sisa: jadwal/sampling, offline |
+| 4 Maintenance | Selesai dan terverifikasi |
+| 5 Finance | Selesai dan terverifikasi. Sisa: entri penyesuaian, penyusutan fiskal |
+| 6 Laporan | Selesai dan terverifikasi. API key/webhook ditunda (belum ada sistem tujuan) |
+| 7 Hardening & rilis | Sebagian: performa 100k asset, trigger append-only, runbook. Belum: deploy nyata, uji perangkat, uji penetrasi |

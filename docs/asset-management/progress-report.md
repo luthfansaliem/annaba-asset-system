@@ -2,46 +2,48 @@
 
 Tanggal: 2026-11-09 · Branch: `feature/asset-management` (belum di-push) · Basis: template Annaba Identity & Access
 
-## Ringkasan
-Fase 0–3 selesai dan terverifikasi: pondasi, Asset Register, serah terima & permintaan, dan verifikasi fisik (stocktake). Fitur yang belum ada ditandai di bawah.
+## Kesimpulan jujur
+Fase 0–6 selesai dan terverifikasi (kecuali API key, yang sengaja ditunda karena belum ada sistem tujuan). Fase 7 (hardening) sebagian: indeks performa, penjaga data tak-berubah di database, runbook. **Siap untuk staging dan UAT, belum saya sebut production ready**: ada fitur yang belum ada dan beberapa hal belum pernah dicoba di lingkungan nyata (lihat "Belum").
 
 ## Bukti (dijalankan pada PostgreSQL 16.6 lokal, 2026-11-09)
 | Pemeriksaan | Hasil |
 |---|---|
 | `npm run typecheck`, `npm run lint`, `npm test` | Hijau (36 tes unit UI; 0 error lint) |
 | `npm run build` | Hijau |
-| `dotnet build` | Hijau, 0 error |
-| Tes backend penuh (xUnit, PostgreSQL asli) | **372 lulus, 0 gagal** (di dalamnya 33 tes modul asset) |
-| Playwright penuh | **110 lulus, 0 gagal** (di dalamnya 12 tes modul asset, axe WCAG A/AA, responsif 375–1440 px) |
+| `dotnet build` | Hijau |
+| Tes backend penuh (xUnit, PostgreSQL asli) | **398 lulus, 0 gagal** (di dalamnya 14 tes register, 9 custody, 5 request, 5 stocktake, 6 maintenance, 11 finance+penyusutan, 3 laporan, 3 notifikasi, 2 offboarding/append-only, 1 beban) |
+| Playwright spesifikasi template | 100 lulus (2 tes template yang goyah diperbaiki: tombol kirim menunggu daftar role; menunggu toast sebelum membuka menu baris terakhir) |
+| Playwright spesifikasi asset | 17 lulus (register, custody, request, stocktake, maintenance, keuangan, laporan; termasuk axe WCAG A/AA pada halaman register) |
+| Beban 100.000 asset (satu organisasi) | daftar 41–58 ms, pencarian teks 167 ms, ringkasan 297 ms (median, setelah `ANALYZE`); angka lengkap di `08-operations.md` |
 
-## Yang bisa dilakukan sekarang (per peran)
-| Peran | Kemampuan |
-|---|---|
-| Asset Manager | Kelola kategori (kolom kustom), lokasi, cost center; daftar/tambah/ubah/arsip asset; impor & ekspor CSV; cetak label QR; serah-terima; ubah status; setujui permintaan; mulai, rekonsiliasi, dan tutup stocktake; lihat biaya |
-| Asset Custodian | Daftarkan dan ubah asset; impor; serah-terima; setujui permintaan; hitung (scan) di stocktake. Tidak melihat biaya, tidak mengarsipkan |
-| Karyawan | Lihat aset yang dipegang (Aset Saya, tanpa biaya); ajukan permintaan perlengkapan; laporkan rusak/hilang |
-| Auditor | Baca register, biaya, dan hasil stocktake |
+## Yang sudah jadi
+| Fase | Isi | Status |
+|---|---|---|
+| 0 | Keputusan, rebrand, desain, kerangka | Selesai |
+| 1 | Master data, register, tag otomatis, label QR, impor/ekspor CSV, ringkasan | Selesai (sisa: lampiran, vendor/model/hierarki/bulk create) |
+| 2 | Lifecycle, check-out/in, Aset Saya, permintaan, laporan rusak/hilang, approval, fulfilment, email, offboarding | Selesai (sisa: transfer + berita acara) |
+| 3 | Stocktake: bekukan, scan (USB/ketik/kamera), selisih, rekonsiliasi, tutup, ekspor | Selesai (sisa: jadwal/sampling, offline) |
+| 4 | Work order, checklist, biaya, jadwal preventif + worker, KPI | Selesai |
+| 5 | Kebijakan penyusutan, run bulanan idempoten, tutup periode, disposal dengan approver kedua, ekspor | Selesai (sisa: entri penyesuaian, penyusutan fiskal) |
+| 6 | 6 laporan standar + ekspor CSV berizin | Selesai (API key/webhook ditunda) |
+| 7 | Indeks trigram dan parsial, trigger append-only, runbook operasi, README | Sebagian |
 
-## Modul dan berkas
-- **Backend** `api/src/AnnabaAsset.*`: `Domain/Entities/Assets.cs`; `Application/Assets/` (`AssetMasterService`, `AssetService`, `AssetImportService`, `AssetCustodyService`, `AssetRequestService`, `StocktakeService`); `Api/Endpoints/AssetEndpoints.cs`; 5 migrasi EF (`AssetRegister`, `AssetCustody`, `AssetRequests`, `Stocktake`, + migrasi template).
-- **Frontend**: `src/app/(app)/assets/**`, `my-assets`, `asset-requests`, `a/[tag]`; `src/components/assets/**`; terjemahan `src/i18n/id-assets.ts`.
-- **Tes**: `AssetRegisterTests` (14), `AssetCustodyTests` (9), `AssetRequestTests` (5), `StocktakeTests` (5); e2e `assets`, `custody`, `requests`, `stocktake`.
+## Keamanan dan kualitas yang dibuktikan tes
+Isolasi antar organisasi di setiap modul; izin per endpoint (deny by default); biaya/nilai tidak dikirim tanpa izin (daftar, ekspor, ringkasan, laporan, audit, email); satu pemegang aktif, satu hitungan terbuka, satu entri penyusutan per bulan dijamin database; tag tidak pernah ganda di bawah beban paralel; kontrol versi (409); netralisasi formula pada CSV; pemohon tidak bisa memutuskan permintaannya sendiri (akses, aset, pelepasan); periode keuangan tertutup tidak bisa ditulis; `audit_events`, `asset_events`, `depreciation_entries` ditolak diubah/dihapus bahkan lewat SQL langsung; penghapusan akun menunggu semua aset kembali.
 
-## Keamanan dan kualitas yang sudah dibuktikan tes
-Isolasi antar organisasi pada setiap modul (tenant lain mendapat 404/kosong); izin per endpoint (deny by default); nilai/biaya tidak dikirim tanpa `assets.view_cost` (termasuk ekspor, ringkasan, dan audit); satu pemegang aktif dan satu hitungan terbuka dijamin database; 12 pembuatan asset paralel tanpa tag ganda; 5 check-out paralel menghasilkan tepat satu pemegang; kontrol versi (409 untuk data usang); netralisasi formula pada ekspor CSV; pemilik tidak bisa memutuskan permintaannya sendiri.
-
-## Belum dikerjakan
+## Belum (daftar yang saya tahu)
 | Item | Catatan |
 |---|---|
-| 1.3 Lampiran foto/dokumen (AST-006) | Perlu adapter penyimpanan file |
-| 1.7 Vendor, model, hierarki asset, bulk create/duplikasi | |
-| CUS-003/005 Transfer + berita acara serah terima | |
-| CUS-006 Notifikasi email, CUS-007 offboarding | Outbox email template sudah ada, tinggal dipakai |
-| STK-006 Jadwal/sampling, stocktake offline | Offline butuh tinjauan keamanan (service worker) |
-| Fase 4 Maintenance, Fase 5 Finance, Fase 6 Laporan & API key, Fase 7 Hardening | Sesuai PRD |
-| Pemindaian kamera | Kode ada (`BarcodeDetector`); belum diuji di perangkat nyata |
-| Playwright pada Docker/CI | Skrip e2e kini bisa tanpa Docker; workflow CI template belum disesuaikan |
-| Konfigurasi produksi | Nama domain/host staging hasil rename masih nilai bawaan skrip (`staging.annabadigital.io`, `deploy@your-vps-host`) — ganti sebelum deploy |
+| Lampiran foto/dokumen; vendor, model, hierarki asset, bulk create | Fase 1.3/1.7 |
+| Transfer + berita acara serah terima | CUS-003/005 |
+| API key, webhook, integrasi ERP | Ditunda: belum ada sistem tujuan (lihat PRD AD-11) |
+| Jadwal/sampling stocktake, mode offline | STK-006, P2 |
+| Entri penyesuaian penyusutan, penyusutan fiskal | Koreksi periode tertutup belum bisa |
+| Uji di perangkat nyata untuk scan kamera | Kode ada, belum dicoba pada ponsel |
+| Deploy ke server nyata (Coolify), email SMTP nyata, banyak pengguna bersamaan, beberapa instance API, browser selain Chromium, uji penetrasi pihak ketiga | Belum pernah dijalankan |
+| Validasi aturan akuntansi oleh akuntan klien | Konvensi dan rumus ada di `06`/`08`, harus dikonfirmasi sebelum dipakai sebagai pembukuan |
+| Nilai bawaan hasil rename (`staging.annabadigital.io`, `deploy@your-vps-host`) | Ganti sebelum deploy |
+| Toast menutupi tombol menu baris terakhir selama beberapa detik | Masalah UX kecil bawaan template |
 
 ## Catatan lingkungan
-Node 22, .NET 10, dan PostgreSQL portabel dipasang di folder pengguna (`~/.node22`, `~/.dotnet`, `~/.pg16`); detail dan perintahnya di `03-environment.md`. Server PostgreSQL lokal (port 5433) sengaja `trust` tanpa password, hanya untuk dev di localhost. Belum ada yang di-push ke GitHub.
+Node 22, .NET 10, dan PostgreSQL portabel dipasang di folder pengguna (`~/.node22`, `~/.dotnet`, `~/.pg16`); detail di `03-environment.md`. PostgreSQL lokal (port 5433) tanpa password, hanya untuk dev. Belum ada yang di-push ke GitHub.

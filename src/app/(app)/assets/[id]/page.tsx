@@ -75,7 +75,7 @@ function Detail() {
       <p><Link href="/assets" className="link-btn"><ArrowLeft size={14} /> {t("Back to register")}</Link></p>
       {x.photoId && <img src={`/api/files/${x.photoId}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 10, float: "left", marginRight: 14 }} />}
       <PageHeader title={x.name} description={`${x.tag} · ${x.categoryName}`}
-        actions={<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        actions={<div className="row" style={{ gap: 8, flex: "1 1 100%" }}>
           <AssetStatusBadge status={x.status} archived={x.archived} />
           {canHandOut && <Button variant="primary" onClick={() => setDlg("out")}><UserPlus size={15} /> {t("Check out")}</Button>}
           {can("assets.assign") && live && held && <Button onClick={() => setDlg("transfer")}><Repeat size={15} /> {t("Transfer")}</Button>}
@@ -86,7 +86,7 @@ function Detail() {
           <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
           {can("assets.create") && live && <Button onClick={() => setDlg("copy")}><Copy size={15} /> {t("Duplicate")}</Button>}
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
-          {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
+          {can("assets.delete") && <span style={{ marginLeft: "auto" }}>{x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>}</span>}
         </div>} />
       <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "files" as Tab, label: t("Files") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
       {tab === "overview" && (

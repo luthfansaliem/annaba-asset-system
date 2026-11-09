@@ -22,9 +22,9 @@ export function AuthFrame({ children, hero = true, signInLink = false }: { child
       {hero && (
         <section className="login-left">
           <Logo size={44} />
-          <span className="tag">{t("Enterprise Workspace")}</span>
-          <h1>{t("Secure access")}<br />{t("for your whole team")}</h1>
-          <p className="lead">{t("Role-based access, session control and a complete audit trail — in one place.")}</p>
+          <span className="tag">{t("Asset Management")}</span>
+          <h1>{t("Every asset,")}<br />{t("accounted for")}</h1>
+          <p className="lead">{t("Know who has what, what it is worth, and keep a complete audit trail — in one place.")}</p>
           <Building className="building" />
         </section>
       )}

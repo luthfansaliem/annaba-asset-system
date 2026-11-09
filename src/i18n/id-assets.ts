@@ -1,5 +1,8 @@
 /** Indonesian text for the asset-management screens. Merged over the base dictionary in index.ts (entries here win on a clash). */
 const idAssets: Record<string, string> = {
+  // sign-in screens
+  "Asset Management": "Manajemen Aset", "Every asset,": "Setiap aset", "accounted for": "tercatat jelas",
+  "Know who has what, what it is worth, and keep a complete audit trail — in one place.": "Ketahui siapa memegang apa dan berapa nilainya, dengan jejak audit lengkap — dalam satu tempat.",
   // menu and headings
   "Assets": "Aset", "Asset Register": "Daftar Aset", "Categories": "Kategori", "Locations": "Lokasi", "Cost Centers": "Pusat Biaya",
   "Asset Categories": "Kategori Aset", "Every asset, where it is and what state it is in.": "Setiap aset, di mana lokasinya, dan bagaimana kondisinya.",

@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -34,6 +36,7 @@ export function MasterShell<T extends Master>({ perm, title, description, addLab
   const [archived, setArchived] = useState(false); const [drawer, setDrawer] = useState<{ item: T | null } | null>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const q = useQuery(() => get<T[]>(endpoint, { includeArchived: archived || undefined }), [archived]);
   const rows = q.data ?? [];
+  const view = useListView(rows, { text: (r) => Object.values(r as Record<string, unknown>).filter((v) => typeof v === "string" || typeof v === "number").join(" ") });
   const toggle = (r: T) => {
     const go = async () => { if ((await run(() => post(`${endpoint}/${r.id}/${r.archived ? "restore" : "archive"}`), r.archived ? t("{noun} restored.", { noun }) : t("{noun} archived.", { noun }))).ok) q.reload(); };
     if (r.archived) void go();
@@ -43,10 +46,12 @@ export function MasterShell<T extends Master>({ perm, title, description, addLab
     <Require perm={perm}>
       <PageHeader title={title} description={description} actions={canManage && <Button variant="primary" onClick={() => setDrawer({ item: null })}><Plus size={16} /> {addLabel}</Button>} />
       <Panel>
+        {rows.length > 0 && <ListBar view={view} label={t("Search {noun}", { noun: noun.toLowerCase() })} placeholder={t("Search {noun}…", { noun: noun.toLowerCase() })} />}
         <label className="row" style={{ gap: 8, marginBottom: 10 }}><Checkbox checked={archived} onChange={(e) => setArchived(e.target.checked)} /> {t("Show archived")}</label>
         {!q.loading && !q.error && rows.length === 0
           ? <EmptyState title={emptyText} description="" action={canManage ? <Button variant="primary" onClick={() => setDrawer({ item: null })}><Plus size={15} /> {addLabel}</Button> : undefined} />
-          : <DataTable label={title} columns={columns({ edit: (r) => setDrawer({ item: r }), toggle, canManage })} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={title} columns={columns({ edit: (r) => setDrawer({ item: r }), toggle, canManage })} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("items")} />
       </Panel>
       {form({ open: !!drawer, item: drawer?.item ?? null, items: rows, onClose: () => setDrawer(null), onDone: q.reload })}
       <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />

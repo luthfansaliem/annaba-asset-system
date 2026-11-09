@@ -508,3 +508,7 @@ a.hero-chip:hover{filter:brightness(.96)}
 .sum-status{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px;color:var(--ink-mid)}
 .sum-status li{display:inline-flex;align-items:center;gap:7px}.sum-status b{color:var(--navy)}
 @media(max-width:700px){.crud-top .row .btn{height:34px;padding:0 11px}.sum-stats{gap:6px 20px}}
+/* sections stacked straight under the page header keep a gap, and a hint above a table is not glued to it */
+.main>.card+.card,.main>.card+.stack,.main>.stack+.card{margin-top:14px}
+.main>.stack{gap:14px}
+.field-help+.tbl-wrap,.field-help+.card{margin-top:10px}

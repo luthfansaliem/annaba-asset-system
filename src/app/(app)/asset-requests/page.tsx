@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -66,10 +68,13 @@ function Mine({ refreshKey, onChange }: { refreshKey: number; onChange: () => vo
     { key: "a", header: "", cell: (r) => r.status === "Pending" ? <Button size="sm" onClick={async () => { if ((await run(() => post(`/api/asset-requests/${r.id}/cancel`), t("Request cancelled."))).ok) { q.reload(); onChange(); } }}>{t("Cancel")}</Button> : null },
   ];
   const rows = q.data ?? [];
+  const view = useListView(rows, { text: (r) => Object.values(r as Record<string, unknown>).filter((v) => typeof v === "string" || typeof v === "number").join(" "), filters: { status: (r) => String((r as { status?: string }).status ?? "") } });
   return (
     <Panel title={t("My requests")}>
+      {rows.length > 0 && <ListBar view={view} label={t("Search my requests")} filters={{ status: t("Statuses") }} />}
       {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("No requests yet")} description={t("Requests and reports you send appear here.")} />
-        : <DataTable label={t("My asset requests")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        : <DataTable label={t("My asset requests")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      <ListPager view={view} noun={t("requests")} />
     </Panel>
   );
 }
@@ -103,7 +108,9 @@ function FulfilDrawer({ item, onClose, onDone }: { item: AssetRequestItem | null
 
 function Review({ refreshKey, onChange }: { refreshKey: number; onChange: () => void }) {
   const { can } = useAuth(); const run = useRun(); const [status, setStatus] = useState<"Pending" | "Approved" | "all">("Pending");
-  const q = useQuery(() => get<Paged<AssetRequestItem>>("/api/asset-requests", { status, pageSize: 100 }), [status, refreshKey]);
+  const [page, setPage] = useState(1);
+  const q = useQuery(() => get<Paged<AssetRequestItem>>("/api/asset-requests", { status, page, pageSize: 25 }), [status, page, refreshKey]);
+  useClampPage(q.data?.total, 25, page, setPage);
   const [sel, setSel] = useState<{ item: AssetRequestItem; approve: boolean } | null>(null); const [note, setNote] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [fulfil, setFulfil] = useState<AssetRequestItem | null>(null);
   const open = (item: AssetRequestItem, approve: boolean) => { setSel({ item, approve }); setNote(""); setErr(""); };
@@ -126,9 +133,10 @@ function Review({ refreshKey, onChange }: { refreshKey: number; onChange: () => 
   const rows = q.data?.data ?? [];
   return (
     <Panel title={t("Review requests")} description={t("Approving a damage or loss report updates the asset straight away. Approving a request waits for someone to hand an asset over. You can't decide your own request.")}>
-      <Tabs variant="segmented" label={t("Status")} value={status} onChange={setStatus} items={[{ key: "Pending", label: t("Pending") }, { key: "Approved", label: t("To hand over") }, { key: "all", label: t("All") }]} />
+      <Tabs variant="segmented" label={t("Status")} value={status} onChange={(s) => { setStatus(s); setPage(1); }} items={[{ key: "Pending", label: t("Pending") }, { key: "Approved", label: t("To hand over") }, { key: "all", label: t("All") }]} />
       {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("Nothing to review")} description={t("No requests match.")} />
         : <DataTable label={t("Asset requests to review")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      <ServerPager page={page} size={25} total={q.data?.total ?? 0} onPage={setPage} noun={t("requests")} />
       <Overlay open={!!sel} onClose={() => setSel(null)} side="right" title={sel?.approve ? t("Approve request") : t("Reject request")} description={sel ? `${sel.item.requesterName} · ${what(sel.item)}` : undefined}
         footer={<><Button onClick={() => setSel(null)}>{t("Cancel")}</Button><Button variant={sel?.approve ? "primary" : "danger"} disabled={busy} onClick={decide}>{busy ? t("Saving…") : sel?.approve ? t("Approve") : t("Reject")}</Button></>}>
         <div className="stack">

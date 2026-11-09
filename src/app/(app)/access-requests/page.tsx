@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -65,17 +67,22 @@ function Mine({ refreshKey, onChange }: { refreshKey: number; onChange: () => vo
     { key: "a", header: t("Actions"), cell: (r) => r.status === "pending" ? <Button size="sm" onClick={async () => { const x = await run(() => post(`/api/access-requests/${r.id}/cancel`), t("Request cancelled.")); if (x.ok) { q.reload(); onChange(); } }}>{t("Cancel")}</Button> : null },
   ];
   const rows = q.data ?? [];
+  const view = useListView(rows, { text: (r) => Object.values(r as Record<string, unknown>).filter((v) => typeof v === "string" || typeof v === "number").join(" "), filters: { status: (r) => String((r as { status?: string }).status ?? "") } });
   return (
     <Panel title={t("My requests")}>
+      {rows.length > 0 && <ListBar view={view} label={t("Search my requests")} filters={{ status: t("Statuses") }} />}
       {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("No requests yet")} description={t("Requests you send appear here.")} />
-        : <DataTable label={t("My access requests")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        : <DataTable label={t("My access requests")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      <ListPager view={view} noun={t("requests")} />
     </Panel>
   );
 }
 
 function Review({ refreshKey, onChange }: { refreshKey: number; onChange: () => void }) {
   const run = useRun(); const [status, setStatus] = useState<"pending" | "all">("pending");
-  const q = useQuery(() => get<Paged<AccessRequestItem>>("/api/access-requests", { status, pageSize: 100 }), [status, refreshKey]);
+  const [page, setPage] = useState(1);
+  const q = useQuery(() => get<Paged<AccessRequestItem>>("/api/access-requests", { status, page, pageSize: 25 }), [status, page, refreshKey]);
+  useClampPage(q.data?.total, 25, page, setPage);
   const [sel, setSel] = useState<{ item: AccessRequestItem; approve: boolean } | null>(null); const [note, setNote] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const open = (item: AccessRequestItem, approve: boolean) => { setSel({ item, approve }); setNote(""); setErr(""); };
   async function decide() {
@@ -96,9 +103,10 @@ function Review({ refreshKey, onChange }: { refreshKey: number; onChange: () => 
   const rows = q.data?.data ?? [];
   return (
     <Panel title={t("Review requests")} description={t("Approving assigns the role through the normal role-assignment path. You can't decide your own request.")}>
-      <Tabs variant="segmented" label={t("Status")} value={status} onChange={setStatus} items={[{ key: "pending", label: t("Pending") }, { key: "all", label: t("All") }]} />
+      <Tabs variant="segmented" label={t("Status")} value={status} onChange={(s) => { setStatus(s); setPage(1); }} items={[{ key: "pending", label: t("Pending") }, { key: "all", label: t("All") }]} />
       {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("Nothing to review")} description={t("No requests match.")} />
         : <DataTable label={t("Access requests to review")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      <ServerPager page={page} size={25} total={q.data?.total ?? 0} onPage={setPage} noun={t("requests")} />
       <Overlay open={!!sel} onClose={() => setSel(null)} side="right" title={sel?.approve ? t("Approve request") : t("Reject request")}
         description={sel ? `${sel.item.requesterName} → ${sel.item.role.name}` : undefined}
         footer={<><Button onClick={() => setSel(null)}>{t("Cancel")}</Button><Button variant={sel?.approve ? "primary" : "danger"} disabled={busy} onClick={decide}>{busy ? t("Saving…") : sel?.approve ? t("Approve") : t("Reject")}</Button></>}>

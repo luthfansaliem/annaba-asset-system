@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -22,6 +24,7 @@ export default function FiscalPage() {
   const y = Number(year); const valid = Number.isInteger(y) && y >= 2000 && y <= new Date().getFullYear() + 30;
   const q = useQuery(() => (valid ? get<FiscalReport>("/api/finance/fiscal", { year: y }) : Promise.resolve(null as FiscalReport | null)), [y, valid]);
   const rows = q.data?.rows ?? [];
+  const view = useListView(rows, { text: (r) => `${r.tag} ${r.name}`, filters: { group: (r) => t(GROUP[r.group] ?? r.group) } });
   const cols: Column<FiscalRow>[] = [
     { key: "tag", header: t("Tag"), cell: (r) => <b>{r.tag}</b> }, { key: "name", header: t("Asset"), cell: (r) => r.name },
     { key: "g", header: t("Tax group"), className: "hide-md", cell: (r) => <>{t(GROUP[r.group] ?? r.group)}<small className="sub">{r.method === "DecliningBalance" ? t("Declining balance") : t("Straight line")}</small></> },
@@ -41,8 +44,10 @@ export default function FiscalPage() {
         </div>
         {q.data && q.data.totals.length > 0 && <KpiRow>{q.data.totals.map((c) => <Kpi key={c.currency} label={`${t("Tax depreciation")} (${c.currency})`} value={money(c.fiscalForYear, c.currency)} hint={`${t("Commercial")} ${money(c.commercialForYear, c.currency)} · ${t("Difference")} ${money(c.difference, c.currency)}`} />)}</KpiRow>}
         {q.data?.truncated && <div className="form-alert err" role="alert">{t("Only the first 2000 assets are shown. Export or narrow down the tax groups.")}</div>}
+        {rows.length > 0 && <ListBar view={view} label={t("Search assets")} placeholder={t("Search by tag or name…")} filters={{ group: t("Tax groups") }} />}
         {!q.loading && !q.error && valid && rows.length === 0 ? <EmptyState title={t("Nothing for this year")} description={t("No asset has a tax group that is depreciating in this year.")} />
-          : <DataTable label={t("Fiscal depreciation")} columns={cols} rows={rows} rowKey={(r) => r.assetId} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={t("Fiscal depreciation")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(r) => r.assetId} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("assets")} />
       </Panel>
     </Require>
   );

@@ -2,6 +2,10 @@
 const idAssets: Record<string, string> = {
   // sign-in screens
   "Confirm now": "Konfirmasi sekarang",
+  "Search…": "Cari…", "All {name}": "Semua {name}", "Search {noun}": "Cari {noun}", "Search {noun}…": "Cari {noun}…", "Nothing matches your search.": "Tidak ada yang cocok dengan pencarian.",
+  "items": "item", "counts": "hitungan", "schedules": "jadwal", "invitations": "undangan", "disposals": "pelepasan", "Statuses": "Status", "Receipts": "Tanda terima", "Tax groups": "Golongan pajak",
+  "Search my assets": "Cari aset saya", "Search by tag, name or location…": "Cari berdasarkan tag, nama, atau lokasi…", "Search counts": "Cari hitungan", "Search by name or scope…": "Cari berdasarkan nama atau cakupan…", "Search my requests": "Cari permintaan saya", "Search schedules": "Cari jadwal", "Search by job or asset…": "Cari berdasarkan pekerjaan atau aset…", "Search invitations": "Cari undangan", "Search by email or role…": "Cari berdasarkan email atau peran…",
+  "Choose assets": "Pilih aset", "Prepare labels": "Siapkan label", "Choose other assets": "Pilih aset lain", "Choose at most {n} assets.": "Pilih maksimal {n} aset.", "Search, tick the assets and prepare their labels. Up to {n} at a time.": "Cari, centang aset, lalu siapkan labelnya. Maksimal {n} sekaligus.",
   "Asset Management": "Manajemen Aset", "Every asset,": "Setiap aset", "accounted for": "tercatat jelas",
   "Know who has what, what it is worth, and keep a complete audit trail — in one place.": "Ketahui siapa memegang apa dan berapa nilainya, dengan jejak audit lengkap — dalam satu tempat.",
   // menu and headings

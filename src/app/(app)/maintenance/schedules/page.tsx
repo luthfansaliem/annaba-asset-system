@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView, useClampPage } from "@/lib/list-view";
+import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Plus } from "lucide-react";
@@ -25,6 +27,7 @@ export default function SchedulesPage() {
   const q = useQuery(() => get<MaintenanceSchedule[]>("/api/maintenance-schedules"), []);
   const [edit, setEdit] = useState<{ item: MaintenanceSchedule | null } | null>(null);
   const rows = q.data ?? [];
+  const view = useListView(rows, { text: (s) => `${s.title} ${s.assetTag} ${s.assetName} ${s.assignedToName ?? ""}`, filters: { status: (s) => (s.active ? "Active" : "Paused") } });
   const cols: Column<MaintenanceSchedule>[] = [
     { key: "j", header: t("Job"), cell: (s) => <><b>{s.title}</b><small className="sub">{s.assetTag} · {s.assetName}</small></> },
     { key: "e", header: t("Every"), cell: (s) => t("{n} days", { n: s.everyDays }) },
@@ -41,8 +44,10 @@ export default function SchedulesPage() {
       <PageHeader title={t("Maintenance Schedules")} description={t("Routine jobs that raise a work order before each due date.")}
         actions={manage && <div className="row" style={{ gap: 8 }}><Button onClick={generate}>{t("Raise due work now")}</Button><Button variant="primary" onClick={() => setEdit({ item: null })}><Plus size={16} /> {t("New schedule")}</Button></div>} />
       <Panel>
+        {rows.length > 0 && <ListBar view={view} label={t("Search schedules")} placeholder={t("Search by job or asset…")} filters={{ status: t("Statuses") }} />}
         {!q.loading && !q.error && rows.length === 0 ? <EmptyState title={t("No schedules yet")} description={t("Add one so routine upkeep is never forgotten.")} />
-          : <DataTable label={t("Maintenance schedules")} columns={cols} rows={rows} rowKey={(s) => s.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+          : <DataTable label={t("Maintenance schedules")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(s) => s.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+        <ListPager view={view} noun={t("schedules")} />
       </Panel>
       <ScheduleDrawer open={!!edit} item={edit?.item ?? null} onClose={() => setEdit(null)} onDone={q.reload} />
     </Require>

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiPost, authFile, provisionUser, reauthIfAsked, uiLogin } from "./helpers";
+import { apiPost, authFile, csrf, provisionUser, reauthIfAsked, uiLogin, WEB } from "./helpers";
 
 const stamp = (process.env.E2E_FIN_STAMP ??= Date.now().toString(36).toUpperCase());
 const month = new Date().toISOString().slice(0, 7);
@@ -67,6 +67,37 @@ test.describe("finance", () => {
     const disposals = await (await request.get("/api/disposals?status=Approved&pageSize=100")).json();
     const mine = disposals.data.find((d: { assetId: string }) => d.assetId === asset.id);
     expect(mine.bookValue).toBe(11_000_000); expect(mine.gainLoss).toBe(-1_000_000);
+  });
+});
+
+test.describe("finance corrections", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("a mistake in a closed month is fixed with a correction booked in the current month", async ({ page, request }) => {
+    const now = new Date(); const ym = (back: number) => { const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)); return d.toISOString().slice(0, 7); };
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Adj Cat ${stamp}`, codePrefix: `Y${stamp.slice(-4)}` })).json() as { id: string };
+    const asset = await (await apiPost(request, "/api/assets", { name: `Press ${stamp}`, categoryId: cat.id, status: "InStock", acquisitionCost: 6_000_000, acquisitionDate: `${ym(2)}-01` })).json() as { id: string; tag: string };
+    const pol = await request.put(`/api/assets/${asset.id}/finance`, { data: { method: "StraightLine", usefulLifeMonths: 6, residualValue: 0, start: `${ym(2)}-01` }, headers: { "X-CSRF-Token": await csrf(request), Origin: WEB } });
+    expect(pol.status()).toBe(200);
+    expect((await apiPost(request, "/api/finance/depreciation/run", { period: `${ym(0)}-01` })).status()).toBe(200);
+    expect((await apiPost(request, `/api/finance/periods/${ym(2)}-01/close`)).status()).toBe(204);
+
+    await page.goto(`/assets/${asset.id}`);
+    await page.getByRole("tab", { name: "Finance" }).click();
+    await page.getByRole("button", { name: "Post a correction" }).click();
+    const dlg = page.getByRole("dialog", { name: "Post a correction" });
+    await dlg.getByRole("button", { name: "Post correction" }).click();
+    await expect(dlg.getByText("Choose the closed month this corrects.")).toBeVisible();
+    await dlg.getByLabel("Month being corrected").selectOption(`${ym(2)}-01`);
+    await dlg.getByLabel("Amount").fill("250000");
+    await dlg.getByLabel("Reason").fill("Freight cost was booked late");
+    await dlg.getByRole("button", { name: "Post correction" }).click();
+    await expect(page.getByText("Correction posted.").first()).toBeVisible();
+    await expect(page.getByRole("table", { name: "Corrections" })).toContainText("250,000");
+    await expect(page.getByRole("table", { name: "Corrections" })).toContainText("Freight cost was booked late");
+
+    await page.goto("/finance/depreciation");
+    await expect(page.getByRole("table", { name: "Corrections booked this month" })).toContainText(asset.tag);
   });
 });
 

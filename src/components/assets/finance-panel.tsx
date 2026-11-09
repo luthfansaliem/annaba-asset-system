@@ -7,10 +7,10 @@ import { Overlay } from "@/components/ui/overlay";
 import { Field, SelectInput, TextInput } from "@/components/ui/field";
 import { ErrorState, SkeletonRows } from "@/components/ui/states";
 import { get, post, put } from "@/lib/api/client";
-import type { AssetDetail, AssetFinance } from "@/lib/api/types";
+import type { AssetDetail, AssetFinance, DepreciationAdjustment, FinancePeriod } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
@@ -20,12 +20,53 @@ function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
   return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
 }
 
+/**
+ * FIN-004 — a closed month can't be edited, so a mistake in it is fixed with a signed correction booked in the current month.
+ * Positive adds depreciation, negative takes some back. A reason is required and the correction can't be changed afterwards.
+ */
+export function AdjustmentDrawer({ open, onClose, onDone, asset }: { open: boolean; onClose: () => void; onDone: () => void; asset: AssetDetail }) {
+  const run = useRun(); const [month, setMonth] = useState(""); const [amount, setAmount] = useState(""); const [reason, setReason] = useState("");
+  const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
+  const periods = useQuery(() => (open ? get<FinancePeriod[]>("/api/finance/periods") : Promise.resolve([] as FinancePeriod[])), [open]);
+  const closed = (periods.data ?? []).filter((p) => p.status === "Closed");
+  useEffect(() => { if (open) { setMonth(""); setAmount(""); setReason(""); setErr({}); setForm(""); } }, [open]);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setForm("");
+    const n: Record<string, string> = {};
+    if (!month) n.correctsPeriod = t("Choose the closed month this corrects.");
+    if (amount.trim() === "" || !Number.isFinite(Number(amount)) || Number(amount) === 0) n.amount = t("Enter an amount other than zero (negative takes depreciation back).");
+    if (reason.trim().length < 10) n.reason = t("Explain the correction (10–500 characters).");
+    setErr(n); if (Object.keys(n).length) return;
+    setBusy(true);
+    const r = await run(() => post(`/api/assets/${asset.id}/finance/adjustments`, { correctsPeriod: month, amount: Number(amount), reason: reason.trim() }), t("Correction posted."), { silent: true });
+    setBusy(false);
+    if (r.ok) { onClose(); onDone(); return; }
+    const fe = r.fields ?? {}; setErr({ correctsPeriod: fe.correctsPeriod ?? "", amount: fe.amount ?? "", reason: fe.reason ?? "" }); setForm(r.error);
+  }
+  return (
+    <Overlay open={open} onClose={onClose} side="right" title={t("Post a correction")} description={`${asset.tag} · ${asset.name}`}
+      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="adjust-form" disabled={busy}>{busy ? t("Saving…") : t("Post correction")}</Button></>}>
+      <form id="adjust-form" className="stack" noValidate onSubmit={submit}>
+        {form && <div className="form-alert err" role="alert">{form}</div>}
+        <p className="field-help">{t("The closed month stays as it is. This is booked in the current month and points back at the month it corrects.")}</p>
+        <Field label={t("Month being corrected")} htmlFor="aj-month" required error={err.correctsPeriod}>
+          <SelectInput id="aj-month" data-autofocus value={month} invalid={!!err.correctsPeriod} placeholder={t("Choose a closed month…")} options={closed.map((p) => ({ value: p.period, label: p.period.slice(0, 7) }))} onChange={(e) => setMonth(e.target.value)} />
+        </Field>
+        {periods.data && closed.length === 0 && <p className="field-help">{t("No month has been closed yet, so there is nothing to correct. Change an open month by running depreciation again.")}</p>}
+        <Field label={t("Amount")} htmlFor="aj-amount" required error={err.amount}><TextInput id="aj-amount" inputMode="decimal" value={amount} invalid={!!err.amount} placeholder="-100000 / 250000" onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label={t("Reason")} htmlFor="aj-reason" required error={err.reason}><textarea id="aj-reason" rows={3} maxLength={500} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </form>
+    </Overlay>
+  );
+}
+
 /** FIN-001/003 — what the asset is worth on the books, and the rules it is depreciated by (editable until the first month is written). */
 export function FinancePanel({ asset, refreshKey, onChanged }: { asset: AssetDetail; refreshKey: number; onChanged: () => void }) {
   const { can } = useAuth(); const run = useRun(); const manage = can("finance.manage");
   const q = useQuery(() => get<AssetFinance>(`/api/assets/${asset.id}/finance`), [asset.id, refreshKey]);
   const [m, setM] = useState("StraightLine"); const [life, setLife] = useState("36"); const [resid, setResid] = useState("0"); const [start, setStart] = useState(""); const [edit, setEdit] = useState(false);
-  const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false); const [adjust, setAdjust] = useState(false);
+  const adjs = useQuery(() => get<DepreciationAdjustment[]>(`/api/assets/${asset.id}/finance/adjustments`), [asset.id, refreshKey]);
   const f = q.data;
   useEffect(() => {
     if (!f) return;
@@ -46,6 +87,7 @@ export function FinancePanel({ asset, refreshKey, onChanged }: { asset: AssetDet
       <Panel title={t("Book value")}>
         <Pairs rows={[
           [t("Cost"), f.cost === null ? t("Not recorded") : money(f.cost, f.currency)], [t("Accumulated depreciation"), money(f.accumulated, f.currency)], [t("Book value"), f.bookValue === null ? "—" : money(f.bookValue, f.currency)],
+          ...((f.adjustments ?? 0) !== 0 ? [[t("Corrections included"), money(f.adjustments ?? 0, f.currency)] as [string, React.ReactNode]] : []),
           [t("Months written"), f.entries], [t("Next charge"), f.nextAmount === null ? "—" : `${money(f.nextAmount, f.currency)} · ${f.nextPeriod?.slice(0, 7)}`],
         ]} />
       </Panel>
@@ -68,6 +110,17 @@ export function FinancePanel({ asset, refreshKey, onChanged }: { asset: AssetDet
         )}
         {f.policyLocked && f.entries > 0 && <p className="field-help" style={{ marginTop: 8 }}>{t("Depreciation has started, so the policy is locked to keep past figures true.")}</p>}
       </Panel>
+      {(f.entries > 0 || (adjs.data?.length ?? 0) > 0) && (
+        <Panel title={t("Corrections")} description={t("Fixes to months that were already closed. Each is booked in the month it was posted.")}
+          actions={manage && !asset.archived && f.entries > 0 && f.eligible ? <Button size="sm" onClick={() => setAdjust(true)}>{t("Post a correction")}</Button> : undefined}>
+          {adjs.error ? <ErrorState message={adjs.error.message} onRetry={adjs.reload} /> : !adjs.data ? <SkeletonRows rows={2} /> : adjs.data.length === 0 ? <p className="muted">{t("No corrections.")}</p> : (
+            <table className="tbl" aria-label={t("Corrections")}>
+              <thead><tr><th>{t("Corrects")}</th><th>{t("Booked in")}</th><th>{t("Amount")}</th><th>{t("Reason")}</th></tr></thead>
+              <tbody>{adjs.data.map((x) => <tr key={x.id}><td>{x.correctsPeriod.slice(0, 7)}</td><td>{x.period.slice(0, 7)}</td><td>{money(x.amount, x.currency)}</td><td>{x.reason}<small className="sub">{x.createdByName ?? "—"} · {fmtDateTime(x.createdAt)}</small></td></tr>)}</tbody>
+            </table>)}
+        </Panel>
+      )}
+      <AdjustmentDrawer open={adjust} onClose={() => setAdjust(false)} asset={asset} onDone={() => { q.reload(); adjs.reload(); onChanged(); }} />
     </div>
   );
 }

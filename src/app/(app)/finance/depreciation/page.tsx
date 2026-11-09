@@ -13,7 +13,7 @@ import { Pagination } from "@/components/data/pagination";
 import { EmptyState } from "@/components/data/empty-state";
 import { Require } from "@/components/page-guard";
 import { get, post, put } from "@/lib/api/client";
-import type { DepreciationPage, DepreciationRow, FinancePeriod, FinanceSettings, FinanceSummary } from "@/lib/api/types";
+import type { DepreciationAdjustment, DepreciationPage, DepreciationRow, FinancePeriod, FinanceSettings, FinanceSummary } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useDebounced, useQuery } from "@/lib/hooks";
 import { useRun } from "@/lib/use-run";
@@ -56,6 +56,7 @@ export default function DepreciationPageRoute() {
   const sum = useQuery(() => get<FinanceSummary>("/api/finance/summary"), [k]);
   const periods = useQuery(() => get<FinancePeriod[]>("/api/finance/periods"), [k]);
   const list = useQuery(() => get<DepreciationPage>("/api/finance/depreciation", { period, q: dq.trim() || undefined, page, pageSize: 25 }), [period, dq, page, k]);
+  const adjs = useQuery(() => get<DepreciationAdjustment[]>("/api/finance/adjustments", { period }), [period, k]);
   const bump = () => setK((n) => n + 1);
   const rows = list.data?.data ?? []; const total = list.data?.total ?? 0; const pageCount = Math.max(1, Math.ceil(total / 25)); const closed = list.data?.periodStatus === "Closed";
 
@@ -98,6 +99,14 @@ export default function DepreciationPageRoute() {
           : <DataTable label={t("Depreciation entries")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={list.data === undefined && list.loading} error={list.error?.message ?? null} onRetry={list.reload} />}
         {rows.length > 0 && <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} pageSize={25} pageSizeOptions={[25]} summary={`Showing ${(page - 1) * 25 + 1}–${Math.min(page * 25, total)} of ${total} entries`} />}
       </Panel>
+      {adjs.data && adjs.data.length > 0 && (
+        <Panel title={t("Corrections booked this month")} description={t("Fixes to months that were already closed.")}>
+          <table className="tbl" aria-label={t("Corrections booked this month")}>
+            <thead><tr><th>{t("Asset")}</th><th>{t("Corrects")}</th><th>{t("Amount")}</th><th className="hide-sm">{t("Reason")}</th></tr></thead>
+            <tbody>{adjs.data.map((x) => <tr key={x.id}><td><b>{x.tag}</b><small className="sub">{x.name}</small></td><td>{x.correctsPeriod.slice(0, 7)}</td><td>{money(x.amount, x.currency)}</td><td className="hide-sm">{x.reason}</td></tr>)}</tbody>
+          </table>
+        </Panel>
+      )}
       {periods.data && periods.data.length > 0 && (
         <Panel title={t("Months with figures")}>
           <table className="tbl" aria-label={t("Months with figures")}>

@@ -45,6 +45,8 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<AssetTagCounter> AssetTagCounters => Set<AssetTagCounter>();
     public DbSet<AssetAssignment> AssetAssignments => Set<AssetAssignment>();
     public DbSet<AssetRequest> AssetRequests => Set<AssetRequest>();
+    public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
+    public DbSet<StocktakeItem> StocktakeItems => Set<StocktakeItem>();
 
     /// <summary>Set by the scoped factory registration; null for workers and design time (then nothing is filtered).</summary>
     public ITenantContext? Tenant { get; set; }
@@ -218,6 +220,26 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
             e.HasIndex(x => x.RequesterId);
             e.HasIndex(x => new { x.AssetId, x.Kind }).IsUnique().HasFilter("status = 'Pending' AND asset_id IS NOT NULL"); // one open report per asset and kind
+        });
+        b.Entity<Stocktake>(e =>
+        {
+            e.ToTable("stocktakes"); e.HasKey(x => x.Id);
+            e.Property(x => x.Name).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(10);
+            e.HasIndex(x => x.TenantId).IsUnique().HasFilter("status = 'Open'"); // one count at a time per organisation
+            e.HasIndex(x => new { x.TenantId, x.StartedAt });
+        });
+        b.Entity<StocktakeItem>(e =>
+        {
+            e.ToTable("stocktake_items"); e.HasKey(x => x.Id);
+            e.Property(x => x.Result).HasConversion<string>().HasMaxLength(16);
+            e.Property(x => x.Resolution).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.ResolutionNote).HasMaxLength(500);
+            e.HasOne<Stocktake>().WithMany().HasForeignKey(x => x.StocktakeId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.StocktakeId, x.AssetId }).IsUnique(); // an asset appears once per count
+            e.HasIndex(x => new { x.StocktakeId, x.Result });
         });
         b.Entity<Asset>().HasOne(x => x.Holder).WithMany().HasForeignKey(x => x.HolderUserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Asset>().HasIndex(x => new { x.TenantId, x.HolderUserId });
@@ -425,9 +447,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

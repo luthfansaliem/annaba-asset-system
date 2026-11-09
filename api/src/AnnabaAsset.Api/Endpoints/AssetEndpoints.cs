@@ -11,6 +11,7 @@ public static class AssetEndpoints
     {
         MapMaster(app);
         MapRequests(app);
+        MapStocktakes(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -56,6 +57,36 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapStocktakes(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/stocktakes");
+        g.MapGet("/", async (StocktakeService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(ctx.RequestAborted))).RequirePermission(Permissions.StocktakeRead);
+        g.MapGet("/{id:guid}", async (Guid id, StocktakeService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.StocktakeRead);
+        g.MapGet("/{id:guid}/items", async (Guid id, string? filter, string? q, int? page, int? pageSize, StocktakeService svc, HttpContext ctx)
+            => Results.Ok(await svc.ItemsAsync(id, filter, q, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.StocktakeRead);
+        g.MapGet("/{id:guid}/export", async (Guid id, StocktakeService svc, HttpContext ctx) =>
+        {
+            var csv = await svc.ExportAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"stocktake-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }).RequirePermission(Permissions.StocktakeRead);
+        g.MapPost("/", async (StartStocktake body, StocktakeService svc, HttpContext ctx) =>
+        {
+            var s = await svc.StartAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/stocktakes/{s.Id}", s);
+        }).RequirePermission(Permissions.StocktakeManage);
+        g.MapPost("/{id:guid}/count", async (Guid id, CountRequest body, StocktakeService svc, HttpContext ctx)
+            => Results.Ok(await svc.CountAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeCount);
+        g.MapPost("/{id:guid}/finish-counting", async (Guid id, StocktakeService svc, HttpContext ctx)
+            => Results.Ok(new { missing = await svc.MarkRemainingMissingAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted) })).RequirePermission(Permissions.StocktakeManage);
+        g.MapPost("/{id:guid}/items/{itemId:guid}/resolve", async (Guid id, Guid itemId, ResolveRequest body, StocktakeService svc, HttpContext ctx) =>
+        {
+            await svc.ResolveAsync(id, itemId, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.StocktakeManage);
+        g.MapPost("/{id:guid}/close", async (Guid id, StocktakeService svc, HttpContext ctx) =>
+        {
+            await svc.CloseAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.StocktakeManage);
     }
 
     private static void MapRequests(IEndpointRouteBuilder app)

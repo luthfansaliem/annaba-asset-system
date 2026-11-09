@@ -27,6 +27,9 @@ public static class Permissions
     public const string AssetsUpdate = "assets.update";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsViewCost = "assets.view_cost";
+    public const string StocktakeRead = "stocktake.read";
+    public const string StocktakeCount = "stocktake.count";
+    public const string StocktakeManage = "stocktake.manage";
     public const string AssetRequestsApprove = "asset_requests.approve";
     public const string AssetsAssign = "assets.assign";
     public const string AssetsImport = "assets.import";
@@ -64,6 +67,9 @@ public static class Permissions
         new(AssetsViewCost, "Assets", "See what assets cost", true),
         new(AssetsAssign, "Assets", "Hand assets out to people and take them back"),
         new(AssetRequestsApprove, "Assets", "Decide asset requests and damage or loss reports"),
+        new(StocktakeRead, "Stocktake", "View physical counts and their results"),
+        new(StocktakeCount, "Stocktake", "Scan and count assets during a physical count"),
+        new(StocktakeManage, "Stocktake", "Start, reconcile and close physical counts", true),
         new(AssetsImport, "Assets", "Import assets from a CSV file"),
         new(AssetsExport, "Assets", "Export the asset register to CSV"),
         new(AssetMasterRead, "Assets", "View asset categories, locations and cost centers"),
@@ -96,17 +102,19 @@ public static class SystemRoles
         new(SecurityAuditor, "Security Auditor", "Read-only access to monitoring and sessions.", false,
         [
             Permissions.UsersRead, Permissions.RolesRead, Permissions.PermissionsRead, Permissions.SessionsReadAll, Permissions.AuditRead, Permissions.SecurityRead,
-            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead,
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead, Permissions.StocktakeRead,
         ]),
         new(User, "User", "Self-service only. No administrative permissions.", false, []),
         new(AssetManager, "Asset Manager", "Oversees the asset register, master data and costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsDelete, Permissions.AssetsViewCost,
             Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
+            Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.StocktakeManage,
         ]),
         new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetMasterRead,
+            Permissions.StocktakeRead, Permissions.StocktakeCount,
         ]),
     ];
 }

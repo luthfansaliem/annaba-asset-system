@@ -182,3 +182,43 @@ public class AssetRequest : ITenantScoped
     public AssetCategory? Category { get; set; }
     public Asset? Asset { get; set; }
 }
+
+public enum StocktakeStatus { Open, Closed }
+public enum StocktakeResult { Pending, Found, Missing, FoundElsewhere, Damaged }
+public enum StocktakeResolution { None, Corrected, MarkedLost, Maintenance, Explained }
+
+/// <summary>A physical count of the register (or part of it). The list of assets expected is frozen when it starts, so what was counted is judged against what was there at that moment.</summary>
+public class Stocktake : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    public StocktakeStatus Status { get; set; } = StocktakeStatus.Open;
+    public Guid? ScopeLocationId { get; set; }
+    public Guid? ScopeCategoryId { get; set; }
+    public DateTimeOffset StartedAt { get; set; }
+    public Guid? StartedBy { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+    public Guid? ClosedBy { get; set; }
+}
+
+public class StocktakeItem : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid StocktakeId { get; set; }
+    public Guid AssetId { get; set; }
+    /// <summary>True for something scanned that wasn't on the frozen list.</summary>
+    public bool IsUnexpected { get; set; }
+    public Guid? ExpectedLocationId { get; set; }
+    public StocktakeResult Result { get; set; } = StocktakeResult.Pending;
+    public Guid? FoundLocationId { get; set; }
+    public DateTimeOffset? CountedAt { get; set; }
+    public Guid? CountedBy { get; set; }
+    public string? Note { get; set; }
+    public StocktakeResolution Resolution { get; set; } = StocktakeResolution.None;
+    public DateTimeOffset? ResolvedAt { get; set; }
+    public Guid? ResolvedBy { get; set; }
+    public string? ResolutionNote { get; set; }
+    public Asset? Asset { get; set; }
+}

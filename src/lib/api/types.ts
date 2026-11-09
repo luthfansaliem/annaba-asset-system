@@ -118,3 +118,11 @@ export type AssetRequestItem = {
   assetId: string | null; assetTag: string | null; assetName: string | null; reason: string; neededBy: string | null; status: "Pending" | "Approved" | "Rejected" | "Cancelled" | "Fulfilled";
   createdAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; fulfilledAssetTag: string | null;
 };
+export type StocktakeSummary = {
+  id: string; name: string; status: "Open" | "Closed"; scopeLocationName: string | null; scopeCategoryName: string | null; startedAt: string; startedByName: string | null; closedAt: string | null;
+  expected: number; found: number; missing: number; foundElsewhere: number; damaged: number; pending: number; unexpected: number; unresolved: number; foundPercent: number;
+};
+export type StocktakeItemRow = {
+  id: string; assetId: string; tag: string; name: string; categoryName: string; unexpected: boolean; expectedLocation: string | null; result: "Pending" | "Found" | "Missing" | "FoundElsewhere" | "Damaged";
+  foundLocation: string | null; countedAt: string | null; countedByName: string | null; note: string | null; resolution: "None" | "Corrected" | "MarkedLost" | "Maintenance" | "Explained"; resolutionNote: string | null; needsResolution: boolean;
+};

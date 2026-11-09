@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, Tags, MapPin, Wallet, type LucideIcon,
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Tags, MapPin, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
@@ -14,6 +14,7 @@ export const nav: NavNode[] = [
   { title: "Assets", icon: Boxes, children: [
     { label: "Asset Register", href: "/assets", icon: Package, perm: "assets.read" },
     { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
+    { label: "Stocktakes", href: "/assets/stocktakes", icon: ScanLine, perm: "stocktake.read" },
     { label: "Locations", href: "/assets/locations", icon: MapPin, perm: "asset_master.read" },
     { label: "Cost Centers", href: "/assets/cost-centers", icon: Wallet, perm: "asset_master.read" },
   ] },

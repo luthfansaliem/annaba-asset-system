@@ -471,6 +471,22 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("date")
                         .HasColumnName("depreciation_start");
 
+                    b.Property<string>("FiscalGroup")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("fiscal_group");
+
+                    b.Property<string>("FiscalMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("fiscal_method");
+
                     b.Property<Guid?>("HolderUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("holder_user_id");

@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, MapPin, Wallet, type LucideIcon,
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, Scale, MapPin, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
@@ -29,6 +29,7 @@ export const nav: NavNode[] = [
   ] },
   { title: "Finance", icon: Landmark, children: [
     { label: "Depreciation", href: "/finance/depreciation", icon: TrendingDown, perm: "finance.read" },
+    { label: "Fiscal depreciation", href: "/finance/fiscal", icon: Scale, perm: "finance.read" },
     { label: "Disposals", href: "/finance/disposals", icon: Landmark, perm: "finance.read" },
     { label: "Analytics", href: "/finance/analytics", icon: LineChart, perm: "finance.read" },
   ] },

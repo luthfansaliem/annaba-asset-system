@@ -45,6 +45,7 @@ public static class AssetEndpoints
         // custody and lifecycle (slice 2.x)
         g.MapGet("/holders", async (string? q, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HoldersAsync(q, ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
         g.MapGet("/{id:guid}/finance", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapPut("/{id:guid}/finance/fiscal", async (Guid id, SaveFiscal body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SetFiscalAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
         g.MapGet("/{id:guid}/finance/adjustments", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AdjustmentsForAssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
         g.MapPost("/{id:guid}/finance/adjustments", async (Guid id, SaveAdjustment body, FinanceService svc, HttpContext ctx) =>
         {
@@ -153,6 +154,12 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.FinanceRead);
         g.MapPost("/depreciation/run", async (RunRequest body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.RunAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
         g.MapGet("/periods", async (FinanceService svc, HttpContext ctx) => Results.Ok(await svc.PeriodsAsync(ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapGet("/fiscal", async (int? year, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.FiscalReportAsync(year, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
+        g.MapGet("/fiscal/export", async (int? year, FinanceService svc, HttpContext ctx) =>
+        {
+            var csv = await svc.FiscalExportAsync(year, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"fiscal-depreciation-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }).RequirePermission(Permissions.FinanceRead);
         g.MapGet("/adjustments", async (DateOnly? period, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AdjustmentsForPeriodAsync(period, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
         g.MapPost("/periods/{period}/close", async (DateOnly period, FinanceService svc, HttpContext ctx) => { await svc.ClosePeriodAsync(period, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.FinanceManage);
 

@@ -159,8 +159,10 @@ export type MaintenanceSummary = {
 export type FinanceSettings = { capitalizationThreshold: number; defaultMethod: "StraightLine" | "DecliningBalance" };
 export type AssetFinance = {
   assetId: string; tag: string; name: string; status: string; cost: number | null; currency: string; method: "None" | "StraightLine" | "DecliningBalance"; usefulLifeMonths: number | null; residualValue: number; start: string | null;
-  eligible: boolean; reason: string | null; accumulated: number; bookValue: number | null; entries: number; nextAmount: number | null; nextPeriod: string | null; policyLocked: boolean; adjustments?: number;
+  eligible: boolean; reason: string | null; accumulated: number; bookValue: number | null; entries: number; nextAmount: number | null; nextPeriod: string | null; policyLocked: boolean; adjustments?: number; fiscalGroup?: string; fiscalMethod?: string; fiscalAccumulated?: number | null;
 };
+export type FiscalRow = { assetId: string; tag: string; name: string; group: string; method: string; currency: string; cost: number; fiscalForYear: number; fiscalAccumulated: number; fiscalBookValue: number; commercialForYear: number; difference: number };
+export type FiscalReport = { year: number; rows: FiscalRow[]; totals: { currency: string; cost: number; fiscalForYear: number; commercialForYear: number; difference: number; fiscalBookValue: number }[]; truncated: boolean };
 export type DepreciationAdjustment = { id: string; assetId: string; tag: string; name: string; period: string; correctsPeriod: string; amount: number; currency: string; reason: string; createdByName: string | null; createdAt: string };
 export type DepreciationRow = { id: string; assetId: string; tag: string; name: string; period: string; amount: number; accumulatedAfter: number; bookValueAfter: number; method: string; currency: string };
 export type DepreciationPage = { data: DepreciationRow[]; page: number; pageSize: number; total: number; totalAmount: number; periodStatus: "Open" | "Closed"; period: string };

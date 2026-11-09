@@ -8,6 +8,12 @@ import { Field, SelectInput, TextInput } from "@/components/ui/field";
 import { ErrorState, SkeletonRows } from "@/components/ui/states";
 import { get, post, put } from "@/lib/api/client";
 import type { AssetDetail, AssetFinance, DepreciationAdjustment, FinancePeriod } from "@/lib/api/types";
+
+export const FISCAL_GROUPS: { key: string; label: string; years: number; building?: boolean }[] = [
+  { key: "None", label: "Not set", years: 0 }, { key: "Group1", label: "Group 1 (4 years)", years: 4 }, { key: "Group2", label: "Group 2 (8 years)", years: 8 },
+  { key: "Group3", label: "Group 3 (16 years)", years: 16 }, { key: "Group4", label: "Group 4 (20 years)", years: 20 },
+  { key: "BuildingPermanent", label: "Permanent building (20 years)", years: 20, building: true }, { key: "BuildingNonPermanent", label: "Non-permanent building (10 years)", years: 10, building: true },
+];
 import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -57,6 +63,37 @@ export function AdjustmentDrawer({ open, onClose, onDone, asset }: { open: boole
         <Field label={t("Reason")} htmlFor="aj-reason" required error={err.reason}><textarea id="aj-reason" rows={3} maxLength={500} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </form>
     </Overlay>
+  );
+}
+
+/** Tax (fiscal) depreciation group and method for one asset. Calculated, not stored month by month; see the Fiscal depreciation report. */
+function FiscalPolicy({ asset, f, manage, onSaved }: { asset: AssetDetail; f: AssetFinance; manage: boolean; onSaved: () => void }) {
+  const run = useRun(); const [group, setGroup] = useState(f.fiscalGroup ?? "None"); const [method, setMethod] = useState(f.fiscalMethod && f.fiscalMethod !== "None" ? f.fiscalMethod : "StraightLine");
+  const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => { setGroup(f.fiscalGroup ?? "None"); setMethod(f.fiscalMethod && f.fiscalMethod !== "None" ? f.fiscalMethod : "StraightLine"); }, [f.fiscalGroup, f.fiscalMethod]);
+  const building = FISCAL_GROUPS.find((g) => g.key === group)?.building ?? false;
+  const label = FISCAL_GROUPS.find((g) => g.key === (f.fiscalGroup ?? "None"))?.label ?? "Not set";
+  async function save(e: React.FormEvent) {
+    e.preventDefault(); setErr({}); setForm(""); setBusy(true);
+    const r = await run(() => put(`/api/assets/${asset.id}/finance/fiscal`, { group, method: group === "None" ? null : building ? "StraightLine" : method }), t("Tax policy saved."), { silent: true });
+    setBusy(false);
+    if (r.ok) { onSaved(); return; }
+    setErr({ group: r.fields?.group ?? "", method: r.fields?.method ?? "" }); setForm(r.error);
+  }
+  return (
+    <Panel title={t("Tax (fiscal) depreciation")} description={t("Used only for the tax report. It does not change the commercial figures above.")}>
+      {manage ? (
+        <form className="stack" noValidate onSubmit={save} aria-label={t("Tax depreciation")}>
+          {form && <div className="form-alert err" role="alert">{form}</div>}
+          <div className="fgrid">
+            <Field label={t("Tax group")} htmlFor="fx-group" error={err.group}><SelectInput id="fx-group" value={group} options={FISCAL_GROUPS.map((g) => ({ value: g.key, label: t(g.label) }))} onChange={(e) => setGroup(e.target.value)} /></Field>
+            <Field label={t("Tax method")} htmlFor="fx-method" error={err.method}><SelectInput id="fx-method" value={building ? "StraightLine" : method} options={[{ value: "StraightLine", label: t("Straight line") }, ...(building ? [] : [{ value: "DecliningBalance", label: t("Declining balance") }])]} onChange={(e) => setMethod(e.target.value)} /></Field>
+          </div>
+          <div><Button variant="primary" type="submit" disabled={busy}>{busy ? t("Saving…") : t("Save tax policy")}</Button></div>
+        </form>
+      ) : <Pairs rows={[[t("Tax group"), t(label)], [t("Tax method"), f.fiscalMethod && f.fiscalMethod !== "None" ? t(METHOD[f.fiscalMethod]) : "—"]]} />}
+      {f.fiscalAccumulated !== null && f.fiscalAccumulated !== undefined && <p style={{ marginTop: 8 }}>{t("Tax depreciation so far")}: <b>{money(f.fiscalAccumulated, f.currency)}</b></p>}
+    </Panel>
   );
 }
 
@@ -110,6 +147,7 @@ export function FinancePanel({ asset, refreshKey, onChanged }: { asset: AssetDet
         )}
         {f.policyLocked && f.entries > 0 && <p className="field-help" style={{ marginTop: 8 }}>{t("Depreciation has started, so the policy is locked to keep past figures true.")}</p>}
       </Panel>
+      <FiscalPolicy asset={asset} f={f} manage={manage && !asset.archived} onSaved={() => { q.reload(); onChanged(); }} />
       {(f.entries > 0 || (adjs.data?.length ?? 0) > 0) && (
         <Panel title={t("Corrections")} description={t("Fixes to months that were already closed. Each is booked in the month it was posted.")}
           actions={manage && !asset.archived && f.entries > 0 && f.eligible ? <Button size="sm" onClick={() => setAdjust(true)}>{t("Post a correction")}</Button> : undefined}>

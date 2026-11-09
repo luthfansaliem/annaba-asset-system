@@ -211,6 +211,50 @@ public sealed class FinanceTests(PostgresFixture fx)
     }
 
     [Fact]
+    public async Task Fiscal_depreciation_is_set_per_asset_reported_per_year_next_to_the_commercial_figures_and_exported()
+    {
+        var w = await NewWorld(); var a = await NewAsset(w, 48_000_000m, "Server");
+        var put = (object body, TestBrowser? who = null) => (who ?? w.Fin).SendAsync(HttpMethod.Put, $"/api/assets/{a}/finance/fiscal", body);
+        var start = new DateOnly(Today.Year, Today.Month, 1).AddMonths(-2);
+        await SetPolicy(w, a, "StraightLine", 24, 0m, start);                                                  // commercial: 24 months, 2,000,000 a month
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await put(new { group = "Group1", method = "StraightLine" }, w.Mgr)).StatusCode);   // finance managers only
+        Assert.Equal((HttpStatusCode)422, (await put(new { group = "Group9", method = "StraightLine" })).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await put(new { group = "Group1", method = "Bogus" })).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await put(new { group = "BuildingPermanent", method = "DecliningBalance" })).StatusCode);   // buildings are straight line only
+        var noCost = await NewAsset(w, null, "Free");
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.SendAsync(HttpMethod.Put, $"/api/assets/{noCost}/finance/fiscal", new { group = "Group1", method = "StraightLine" })).StatusCode);
+
+        var ok = await put(new { group = "Group1", method = "DecliningBalance" });
+        Assert.True(ok.StatusCode == HttpStatusCode.OK, await ok.Content.ReadAsStringAsync());
+        var fin = await Get(w.Fin, $"/api/assets/{a}/finance");
+        Assert.Equal("Group1", fin.GetProperty("fiscalGroup").GetString()); Assert.Equal("DecliningBalance", fin.GetProperty("fiscalMethod").GetString());
+        Assert.Equal(6_000_000m, fin.GetProperty("fiscalAccumulated").GetDecimal());                          // three months at 2,000,000 (the start month and the two after it)
+
+        await Run(w.Fin);                                                                                       // commercial: three months booked
+        var rep = await Get(w.Fin, $"/api/finance/fiscal?year={start.Year}");
+        var row = rep.GetProperty("rows").EnumerateArray().First(r => r.GetProperty("assetId").GetGuid() == a);
+        var fiscalThisYear = row.GetProperty("fiscalForYear").GetDecimal();
+        Assert.True(fiscalThisYear > 0 && fiscalThisYear % 2_000_000m == 0, fiscalThisYear.ToString());      // whole months at 2,000,000 each
+        Assert.Equal(48_000_000m, row.GetProperty("cost").GetDecimal());
+        Assert.Equal(fiscalThisYear - row.GetProperty("commercialForYear").GetDecimal(), row.GetProperty("difference").GetDecimal());
+        Assert.Equal(48_000_000m - row.GetProperty("fiscalAccumulated").GetDecimal(), row.GetProperty("fiscalBookValue").GetDecimal());
+        Assert.Equal(fiscalThisYear, rep.GetProperty("totals")[0].GetProperty("fiscalForYear").GetDecimal());
+
+        // a year before the asset started has nothing; a bad year is refused; people without finance access cannot read it
+        Assert.DoesNotContain((await Get(w.Fin, $"/api/finance/fiscal?year={start.Year - 3}")).GetProperty("rows").EnumerateArray(), r => r.GetProperty("assetId").GetGuid() == a);
+        Assert.Equal((HttpStatusCode)422, (await w.Fin.Get("/api/finance/fiscal?year=1800")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Plain.Get($"/api/finance/fiscal?year={start.Year}")).StatusCode);
+        var csv = await (await w.Fin.Get($"/api/finance/fiscal/export?year={start.Year}")).Content.ReadAsStringAsync();
+        Assert.Contains("fiscal_depreciation", csv); Assert.Contains("Group1", csv);
+        Assert.NotEmpty(await _seed.Db(db => db.AuditEvents.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && (e.Action == "asset.fiscal_policy" || e.Action == "finance.fiscal_export")).ToListAsync()));
+
+        // taking the group away removes the asset from the report
+        Assert.Equal(HttpStatusCode.OK, (await put(new { group = "None" })).StatusCode);
+        Assert.DoesNotContain((await Get(w.Fin, $"/api/finance/fiscal?year={start.Year}")).GetProperty("rows").EnumerateArray(), r => r.GetProperty("assetId").GetGuid() == a);
+    }
+
+    [Fact]
     public async Task A_disposal_needs_a_second_person_stops_depreciation_and_records_the_gain_or_loss()
     {
         var w = await NewWorld(); var a = await NewAsset(w, 12_000_000m);

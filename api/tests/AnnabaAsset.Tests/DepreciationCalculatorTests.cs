@@ -57,4 +57,42 @@ public sealed class DepreciationCalculatorTests
         Assert.Equal(14, DepreciationCalculator.MonthsBetween(new DateOnly(2025, 1, 1), new DateOnly(2026, 3, 31)));
         Assert.Equal(0, DepreciationCalculator.MonthsBetween(new DateOnly(2026, 3, 1), new DateOnly(2026, 3, 31)));
     }
+
+    [Theory]
+    [InlineData(FiscalGroup.Group1, 48)] [InlineData(FiscalGroup.Group2, 96)] [InlineData(FiscalGroup.Group3, 192)] [InlineData(FiscalGroup.Group4, 240)]
+    [InlineData(FiscalGroup.BuildingPermanent, 240)] [InlineData(FiscalGroup.BuildingNonPermanent, 120)]
+    public void Fiscal_schedules_run_for_the_groups_life_and_add_up_to_the_cost_exactly(FiscalGroup group, int months)
+    {
+        foreach (var cost in new[] { 48_000_000m, 1_000_000.01m, 123.45m })
+        {
+            var sl = DepreciationCalculator.FiscalSchedule(cost, group, DepreciationMethod.StraightLine);
+            Assert.Equal(months, sl.Count); Assert.Equal(cost, sl.Sum()); Assert.All(sl, a => Assert.True(a >= 0));
+            if (!DepreciationCalculator.IsBuilding(group))
+            {
+                var db = DepreciationCalculator.FiscalSchedule(cost, group, DepreciationMethod.DecliningBalance);
+                Assert.Equal(months, db.Count); Assert.Equal(cost, db.Sum()); Assert.All(db, a => Assert.True(a >= 0));
+            }
+        }
+    }
+
+    [Fact]
+    public void Fiscal_declining_balance_charges_double_the_straight_line_rate_on_the_balance_each_year()
+    {
+        var s = DepreciationCalculator.FiscalSchedule(48_000_000m, FiscalGroup.Group1, DepreciationMethod.DecliningBalance);   // 50% a year over 4 years
+        decimal Year(int y) => s.Skip((y - 1) * 12).Take(12).Sum();
+        Assert.Equal(24_000_000m, Year(1)); Assert.Equal(12_000_000m, Year(2)); Assert.Equal(6_000_000m, Year(3)); Assert.Equal(6_000_000m, Year(4));   // the last year takes what is left
+        Assert.All(s.Take(12), a => Assert.Equal(2_000_000m, a));
+        var g2 = DepreciationCalculator.FiscalSchedule(80_000_000m, FiscalGroup.Group2, DepreciationMethod.DecliningBalance);  // 25% a year
+        Assert.Equal(20_000_000m, g2.Take(12).Sum()); Assert.Equal(15_000_000m, g2.Skip(12).Take(12).Sum());
+    }
+
+    [Fact]
+    public void Buildings_are_straight_line_only_and_unusable_inputs_give_no_schedule()
+    {
+        Assert.Empty(DepreciationCalculator.FiscalSchedule(1_000_000m, FiscalGroup.BuildingPermanent, DepreciationMethod.DecliningBalance));
+        Assert.Empty(DepreciationCalculator.FiscalSchedule(1_000_000m, FiscalGroup.None, DepreciationMethod.StraightLine));
+        Assert.Empty(DepreciationCalculator.FiscalSchedule(0m, FiscalGroup.Group1, DepreciationMethod.StraightLine));
+        Assert.Empty(DepreciationCalculator.FiscalSchedule(1_000_000m, FiscalGroup.Group1, DepreciationMethod.None));
+        Assert.Equal(Math.Round(1_000_000m / 120, 2), DepreciationCalculator.FiscalSchedule(1_000_000m, FiscalGroup.BuildingNonPermanent, DepreciationMethod.StraightLine)[0]);
+    }
 }

@@ -16,9 +16,14 @@ public sealed record FinanceSettingsDto(decimal CapitalizationThreshold, string 
 public sealed record SaveFinanceSettings(decimal? CapitalizationThreshold, string? DefaultMethod);
 public sealed record SavePolicy(string? Method, int? UsefulLifeMonths, decimal? ResidualValue, DateOnly? Start);
 public sealed record AssetFinanceDto(Guid AssetId, string Tag, string Name, string Status, decimal? Cost, string Currency, string Method, int? UsefulLifeMonths, decimal ResidualValue, DateOnly? Start,
-    bool Eligible, string? Reason, decimal Accumulated, decimal? BookValue, int Entries, decimal? NextAmount, DateOnly? NextPeriod, bool PolicyLocked, decimal Adjustments = 0m);
+    bool Eligible, string? Reason, decimal Accumulated, decimal? BookValue, int Entries, decimal? NextAmount, DateOnly? NextPeriod, bool PolicyLocked, decimal Adjustments = 0m,
+    string FiscalGroup = "None", string FiscalMethod = "None", decimal? FiscalAccumulated = null);
 public sealed record SaveAdjustment(DateOnly? CorrectsPeriod, decimal? Amount, string? Reason);
 public sealed record AdjustmentRow(Guid Id, Guid AssetId, string Tag, string Name, DateOnly Period, DateOnly CorrectsPeriod, decimal Amount, string Currency, string Reason, string? CreatedByName, DateTimeOffset CreatedAt);
+public sealed record SaveFiscal(string? Group, string? Method);
+public sealed record FiscalRow(Guid AssetId, string Tag, string Name, string Group, string Method, string Currency, decimal Cost, decimal FiscalForYear, decimal FiscalAccumulated, decimal FiscalBookValue, decimal CommercialForYear, decimal Difference);
+public sealed record FiscalCurrency(string Currency, decimal Cost, decimal FiscalForYear, decimal CommercialForYear, decimal Difference, decimal FiscalBookValue);
+public sealed record FiscalReport(int Year, List<FiscalRow> Rows, List<FiscalCurrency> Totals, bool Truncated);
 public sealed record RunRequest(DateOnly? Period);
 public sealed record RunResult(DateOnly Period, int Created, int Assets, int SkippedClosed);
 public sealed record EntryRow(Guid Id, Guid AssetId, string Tag, string Name, DateOnly Period, decimal Amount, decimal AccumulatedAfter, decimal BookValueAfter, string Method, string Currency);
@@ -78,7 +83,8 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
             if (entries.Count < sched.Count) { nextAmount = sched[entries.Count]; nextPeriod = DepreciationCalculator.PeriodOf(st).AddMonths(entries.Count); }
         }
         return new AssetFinanceDto(a.Id, a.Tag, a.Name, a.Status.ToString(), a.AcquisitionCost, a.Currency, a.DepreciationMethod.ToString(), a.UsefulLifeMonths, a.ResidualValue, a.DepreciationStart, eligible, reason, accumulated,
-            a.AcquisitionCost is { } c ? c - accumulated : null, entries.Count, nextAmount, nextPeriod, entries.Count > 0 || a.Status is AssetStatus.Disposed or AssetStatus.WrittenOff, adjusted);
+            a.AcquisitionCost is { } c ? c - accumulated : null, entries.Count, nextAmount, nextPeriod, entries.Count > 0 || a.Status is AssetStatus.Disposed or AssetStatus.WrittenOff, adjusted,
+            a.FiscalGroup.ToString(), a.FiscalMethod.ToString(), FiscalAccumulatedAt(a, Today));
     }
 
     public async Task<AssetFinanceDto> SetPolicyAsync(Guid assetId, SavePolicy req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
@@ -222,6 +228,84 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         var adjs = await db.DepreciationAdjustments.AsNoTracking().Where(e => liveIds.Contains(e.AssetId)).GroupBy(e => e.Currency).Select(g => new { Cur = g.Key, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         var totals = costs.Select(c => { var acc = (accs.FirstOrDefault(x => x.Cur == c.Cur)?.Sum ?? 0m) + (adjs.FirstOrDefault(x => x.Cur == c.Cur)?.Sum ?? 0m); return new CurrencyTotal(c.Cur, c.Cost, acc, c.Cost - acc); }).OrderBy(t => t.Currency).ToList();
         return new FinanceSummary(depreciating, below, noPolicy, totals);
+    }
+
+    // ───────── fiscal (tax) depreciation ─────────
+    private static DateOnly? FiscalStart(Asset a) => a.DepreciationStart is { } s ? DepreciationCalculator.PeriodOf(s) : a.AcquisitionDate is { } d ? DepreciationCalculator.PeriodOf(d) : null;
+
+    /// <summary>Fiscal depreciation accumulated up to and including the month of <paramref name="asOf"/>.</summary>
+    private static decimal? FiscalAccumulatedAt(Asset a, DateOnly asOf)
+    {
+        if (a.FiscalGroup == FiscalGroup.None || a.AcquisitionCost is not { } cost || FiscalStart(a) is not { } start) return null;
+        var sched = DepreciationCalculator.FiscalSchedule(cost, a.FiscalGroup, a.FiscalMethod); if (sched.Count == 0) return null;
+        var upTo = Math.Min(DepreciationCalculator.MonthsBetween(start, DepreciationCalculator.PeriodOf(asOf)), sched.Count - 1);
+        return upTo < 0 ? 0m : sched.Take(upTo + 1).Sum();
+    }
+
+    public async Task<AssetFinanceDto> SetFiscalAsync(Guid assetId, SaveFiscal req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == assetId, ct) ?? throw DomainException.NotFound("Asset");
+        var f = new Dictionary<string, string>();
+        if (!Enum.TryParse<FiscalGroup>(req.Group, true, out var group) || !Enum.IsDefined(group)) f["group"] = "Choose a tax group.";
+        var method = DepreciationMethod.None;
+        if (group != FiscalGroup.None)
+        {
+            if (!Enum.TryParse(req.Method, true, out method) || method is not (DepreciationMethod.StraightLine or DepreciationMethod.DecliningBalance)) f["method"] = "Use StraightLine or DecliningBalance.";
+            else if (method == DepreciationMethod.DecliningBalance && DepreciationCalculator.IsBuilding(group)) f["method"] = "Buildings use straight line only.";
+            if (a.AcquisitionCost is null or <= 0) f["group"] = "Record what the asset cost first.";
+            else if (FiscalStart(a) is null) f["group"] = "Record the acquisition date or the month it was put into use first.";
+        }
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+        var before = a.FiscalGroup.ToString(); a.FiscalGroup = group; a.FiscalMethod = group == FiscalGroup.None ? DepreciationMethod.None : method;
+        a.Version++; a.UpdatedAt = clock.UtcNow; a.UpdatedBy = actor.UserId;
+        audit.Record("asset.fiscal_policy", "asset", assetId.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag }, [new AuditDiff("fiscalGroup", before, group.ToString())]);
+        await db.SaveChangesAsync(ct);
+        return await AssetAsync(assetId, ct);
+    }
+
+    /// <summary>
+    /// Fiscal depreciation for one calendar year next to what was actually booked commercially (entries and corrections booked in that year). The fiscal figures are calculated from the
+    /// group's rules, not stored; the difference is what a tax return reconciles. Indicative: confirm the rules with your tax advisor before filing.
+    /// </summary>
+    public async Task<FiscalReport> FiscalReportAsync(int? year, CancellationToken ct = default)
+    {
+        var y = year ?? Today.Year;
+        if (y < 2000 || y > Today.Year + 30) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["year"] = "Choose a year between 2000 and 30 years from now." });
+        const int Cap = 2000;
+        var assets = await db.Assets.AsNoTracking().Where(a => a.FiscalGroup != FiscalGroup.None && a.AcquisitionCost != null && a.ArchivedAt == null).OrderBy(a => a.Tag).Take(Cap + 1)
+            .Select(a => new { a.Id, a.Tag, a.Name, a.FiscalGroup, a.FiscalMethod, a.Currency, Cost = a.AcquisitionCost!.Value, a.DepreciationStart, a.AcquisitionDate }).ToListAsync(ct);
+        var truncated = assets.Count > Cap; if (truncated) assets = assets.Take(Cap).ToList();
+        var ids = assets.Select(a => a.Id).ToList();
+        var from = new DateOnly(y, 1, 1); var to = new DateOnly(y, 12, 1);
+        var booked = await db.DepreciationEntries.AsNoTracking().Where(e => ids.Contains(e.AssetId) && e.Period >= from && e.Period <= to).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
+        var adj = await db.DepreciationAdjustments.AsNoTracking().Where(e => ids.Contains(e.AssetId) && e.Period >= from && e.Period <= to).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
+        var rows = new List<FiscalRow>();
+        foreach (var a in assets)
+        {
+            var start = a.DepreciationStart is { } s ? DepreciationCalculator.PeriodOf(s) : a.AcquisitionDate is { } d ? DepreciationCalculator.PeriodOf(d) : (DateOnly?)null;
+            if (start is null) continue;
+            var sched = DepreciationCalculator.FiscalSchedule(a.Cost, a.FiscalGroup, a.FiscalMethod); if (sched.Count == 0) continue;
+            var firstIdx = DepreciationCalculator.MonthsBetween(start.Value, from); var lastIdx = DepreciationCalculator.MonthsBetween(start.Value, to);
+            decimal Sum(int fromIdx, int toIdx) { var t = 0m; for (var i = Math.Max(0, fromIdx); i <= Math.Min(toIdx, sched.Count - 1); i++) t += sched[i]; return t; }
+            var forYear = Sum(firstIdx, lastIdx); var acc = Sum(0, lastIdx);
+            var commercial = booked.GetValueOrDefault(a.Id) + adj.GetValueOrDefault(a.Id);
+            if (forYear == 0 && acc == 0 && commercial == 0) continue; // not started yet in that year
+            rows.Add(new FiscalRow(a.Id, a.Tag, a.Name, a.FiscalGroup.ToString(), a.FiscalMethod.ToString(), a.Currency, a.Cost, forYear, acc, a.Cost - acc, commercial, forYear - commercial));
+        }
+        var totals = rows.GroupBy(r => r.Currency).Select(g => new FiscalCurrency(g.Key, g.Sum(r => r.Cost), g.Sum(r => r.FiscalForYear), g.Sum(r => r.CommercialForYear), g.Sum(r => r.Difference), g.Sum(r => r.FiscalBookValue))).OrderBy(t => t.Currency).ToList();
+        return new FiscalReport(y, rows, totals, truncated);
+    }
+
+    public async Task<string> FiscalExportAsync(int? year, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var r = await FiscalReportAsync(year, ct);
+        var sb = new StringBuilder("year,tag,name,group,method,currency,cost,fiscal_depreciation,fiscal_accumulated,fiscal_book_value,commercial_depreciation,difference\r\n");
+        foreach (var x in r.Rows)
+            sb.Append(string.Join(',', new[] { r.Year.ToString(), x.Tag, x.Name, x.Group, x.Method, x.Currency, x.Cost.ToString(CultureInfo.InvariantCulture), x.FiscalForYear.ToString(CultureInfo.InvariantCulture), x.FiscalAccumulated.ToString(CultureInfo.InvariantCulture),
+                x.FiscalBookValue.ToString(CultureInfo.InvariantCulture), x.CommercialForYear.ToString(CultureInfo.InvariantCulture), x.Difference.ToString(CultureInfo.InvariantCulture) }.Select(AssetImportService.Csv))).Append("\r\n");
+        audit.Record("finance.fiscal_export", "finance", r.Year.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["rows"] = r.Rows.Count.ToString() });
+        await db.SaveChangesAsync(ct);
+        return sb.ToString();
     }
 
     // ───────── corrections to closed months (PRD FIN-004) ─────────

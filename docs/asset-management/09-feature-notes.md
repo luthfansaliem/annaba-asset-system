@@ -31,3 +31,9 @@ Foto dan dokumen disimpan di database (bytea) per organisasi; jenis berkas diper
 
 ## Yang sengaja belum dibuat
 API key/webhook/integrasi ERP (belum ada sistem tujuan), mode offline, penyusutan fiskal. Lihat `progress-report.md`.
+
+## Penyusutan fiskal (pajak)
+- Dihitung, **tidak disimpan** bulan demi bulan, dari golongan pajak per asset (`FiscalGroup`) dan metode (`FiscalMethod`) yang diatur di tab Keuangan asset (izin `finance.manage`). Tidak mengubah penyusutan komersial.
+- Aturan (PMK-96/PMK.03/2009, **indikatif**): Golongan 1 = 4 tahun, 2 = 8, 3 = 16, 4 = 20; bangunan permanen 20 tahun, tidak permanen 10 tahun; tanpa nilai residu. Garis lurus membagi biaya rata per bulan. Saldo menurun memakai dua kali tarif garis lurus (50%, 25%, 12,5%, 10%) atas saldo awal tahun, dibagi 12 bulan; tahun terakhir mengambil sisa. Bangunan hanya garis lurus. Total selalu tepat sama dengan biaya (selisih pembulatan di bulan terakhir).
+- Mulai dari bulan mulai-dipakai (kebijakan komersial) atau, bila belum ada, bulan tanggal perolehan.
+- Laporan `/finance/fiscal` (+ CSV): per tahun, penyusutan pajak, nilai buku pajak, penyusutan komersial yang dibukukan pada tahun itu (termasuk koreksi), dan selisihnya per mata uang. **Konfirmasikan dengan konsultan pajak sebelum dipakai untuk pelaporan**; konvensi seperti prorata bulan pertama dan penggantian ke garis lurus tidak dimodelkan.

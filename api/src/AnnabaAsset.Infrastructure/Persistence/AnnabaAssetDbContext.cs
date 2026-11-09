@@ -223,6 +223,8 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().IsRequired().HasDefaultValue("IDR");
             e.Property(x => x.Notes).HasMaxLength(2000);
             e.Property(x => x.DepreciationMethod).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DepreciationMethod.None);
+            e.Property(x => x.FiscalGroup).HasConversion<string>().HasMaxLength(24).HasDefaultValue(FiscalGroup.None);
+            e.Property(x => x.FiscalMethod).HasConversion<string>().HasMaxLength(20).HasDefaultValue(DepreciationMethod.None);
             e.Property(x => x.ResidualValue).HasColumnType("numeric(18,2)").HasDefaultValue(0m);
             e.Property(x => x.CustomFieldsJson).HasColumnType("jsonb").HasDefaultValue("{}");
             e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken(); // two saves from the same version can't both win

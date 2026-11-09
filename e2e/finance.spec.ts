@@ -101,6 +101,31 @@ test.describe("finance corrections", () => {
   });
 });
 
+test.describe("fiscal depreciation", () => {
+  test.use({ storageState: authFile("admin") });
+
+  test("set a tax group on an asset and read it in the fiscal report", async ({ page, request }) => {
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Fis Cat ${stamp}`, codePrefix: `W${stamp.slice(-4)}` })).json() as { id: string };
+    const asset = await (await apiPost(request, "/api/assets", { name: `Lathe ${stamp}`, categoryId: cat.id, status: "InStock", acquisitionCost: 48_000_000, acquisitionDate: `${month}-01` })).json() as { id: string; tag: string };
+
+    await page.goto(`/assets/${asset.id}`);
+    await page.getByRole("tab", { name: "Finance" }).click();
+    await page.getByLabel("Tax group").selectOption("Group1");
+    await page.getByLabel("Tax method").selectOption("DecliningBalance");
+    await page.getByRole("button", { name: "Save tax policy" }).click();
+    await expect(page.getByText("Tax policy saved.").first()).toBeVisible();
+    await expect(page.getByText("Tax depreciation so far")).toBeVisible();
+
+    await page.goto("/finance/fiscal");
+    await expect(page.getByRole("heading", { name: "Fiscal depreciation", level: 1 })).toBeVisible();
+    await expect(page.getByText(/Confirm with your tax advisor/)).toBeVisible();
+    const row = page.getByRole("table", { name: "Fiscal depreciation" }).getByRole("row", { name: new RegExp(asset.tag) });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText("Group 1");
+    await expect(row).toContainText((2_000_000 * (12 - new Date().getUTCMonth())).toLocaleString("en-US"));   // from this month to December, 2,000,000 a month
+  });
+});
+
 test("a plain user cannot reach finance", async ({ browser }) => {
   const ctx = await browser.newContext({ storageState: authFile("member") }); const p = await ctx.newPage();
   await p.goto("/finance/depreciation");

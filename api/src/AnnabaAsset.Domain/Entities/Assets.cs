@@ -81,6 +81,9 @@ public class Asset : ITenantScoped
     public int? UsefulLifeMonths { get; set; }
     public decimal ResidualValue { get; set; }
     public DateOnly? DepreciationStart { get; set; }
+    public FiscalGroup FiscalGroup { get; set; } = FiscalGroup.None;
+    /// <summary>StraightLine or DecliningBalance for the fiscal schedule (buildings: straight line only).</summary>
+    public DepreciationMethod FiscalMethod { get; set; } = DepreciationMethod.None;
     public string CustomFieldsJson { get; set; } = "{}";
     public int Version { get; set; } = 1;
     public DateTimeOffset? ArchivedAt { get; set; }
@@ -335,6 +338,8 @@ public class MaintenanceSchedule : ITenantScoped
 }
 
 public enum DepreciationMethod { None, StraightLine, DecliningBalance }
+/// <summary>Indonesian tax asset groups (PMK-96/PMK.03/2009). Used only for the fiscal (tax) depreciation report; commercial depreciation is separate.</summary>
+public enum FiscalGroup { None, Group1, Group2, Group3, Group4, BuildingPermanent, BuildingNonPermanent }
 public enum DisposalKind { Sold, Donated, Scrapped, Lost }
 public enum DisposalStatus { Requested, Approved, Rejected }
 public enum PeriodStatus { Open, Closed }

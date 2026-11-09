@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { AnPoint, AnTrend } from "@/lib/api/types";
 import { t } from "@/i18n";
@@ -12,9 +13,9 @@ export const compact = (n: number) => new Intl.NumberFormat(undefined, { notatio
 const monthName = (key: string) => { const [y, m] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }); };
 
 /** A headline number. */
-export function Kpi({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "bad" | "good" }) {
+export function Kpi({ label, value, hint, tone, href }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "bad" | "good"; href?: string }) {
   const color = tone === "bad" ? "var(--red, #dc2626)" : tone === "warn" ? "var(--orange, #d97706)" : tone === "good" ? "var(--green, #15803d)" : undefined;
-  return <Card className="stat"><div><small>{label}</small><div className="v" style={{ ...(color ? { color } : {}), overflowWrap: "anywhere", lineHeight: 1.15 }}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
+  return <Card className="stat"><div><small>{label}</small><div className="v" style={{ ...(color ? { color } : {}), overflowWrap: "anywhere", lineHeight: 1.15 }}>{value}</div>{hint && <div className="lbl">{href ? <Link href={href} style={{ color: "var(--blue-ink)", fontWeight: 600 }}>{hint}</Link> : hint}</div>}</div></Card>;
 }
 export function KpiRow({ children }: { children: React.ReactNode }) {
   return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 14 }}>{children}</div>;
@@ -67,7 +68,7 @@ export function Columns({ series, label, format = (n: number) => String(n), heig
         ))}
         <text x={W} y={T + 8} fontSize="10" textAnchor="end" style={{ fill: "var(--muted)" }}>{format(max)}</text>
       </svg>
-      <table className="sr-only" aria-label={label}><thead><tr><th>{t("Month")}</th>{series.map((s) => <th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{labels.map((l, i) => <tr key={l}><td>{l}</td>{series.map((s) => <td key={s.name}>{format(s.points[i]?.value ?? 0)}</td>)}</tr>)}</tbody></table>
+      <div className="sr-only"><table aria-label={label}><thead><tr><th>{t("Month")}</th>{series.map((s) => <th key={s.name}>{s.name}</th>)}</tr></thead><tbody>{labels.map((l, i) => <tr key={l}><td>{l}</td>{series.map((s) => <td key={s.name}>{format(s.points[i]?.value ?? 0)}</td>)}</tr>)}</tbody></table></div>
       {series.length > 1 && <div className="legend">{series.map((s) => <span key={s.name}><i style={{ background: s.color }} />{s.name}</span>)}</div>}
     </>
   );

@@ -21,10 +21,10 @@ import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
 type Master = { id: string; archived: boolean; version: number; assetCount: number };
-type Errors = Record<string, string>;
+export type Errors = Record<string, string>;
 
 /** Shared shell: header, "show archived", table, archive/restore with a confirmation, and the drawer the page supplies for add/edit. */
-function MasterShell<T extends Master>({ perm, title, description, addLabel, endpoint, noun, columns, form, emptyText }: {
+export function MasterShell<T extends Master>({ perm, title, description, addLabel, endpoint, noun, columns, form, emptyText }: {
   perm: string; title: string; description: string; addLabel: string; endpoint: string; noun: string;
   columns: (h: { edit: (r: T) => void; toggle: (r: T) => void; canManage: boolean }) => Column<T>[];
   form: (s: { open: boolean; item: T | null; items: T[]; onClose: () => void; onDone: () => void }) => React.ReactNode;
@@ -54,7 +54,7 @@ function MasterShell<T extends Master>({ perm, title, description, addLabel, end
   );
 }
 
-const actions = <T extends Master>(h: { edit: (r: T) => void; toggle: (r: T) => void; canManage: boolean }, name: (r: T) => string): Column<T> => ({
+export const masterActions = <T extends Master>(h: { edit: (r: T) => void; toggle: (r: T) => void; canManage: boolean }, name: (r: T) => string): Column<T> => ({
   key: "actions", header: "", width: 44,
   cell: (r) => h.canManage ? <RowMenu label={t("Actions for {name}", { name: name(r) })} items={[
     { label: t("Edit"), onSelect: () => h.edit(r), hidden: r.archived },
@@ -62,7 +62,7 @@ const actions = <T extends Master>(h: { edit: (r: T) => void; toggle: (r: T) => 
   ]} /> : null,
 });
 
-function Drawer({ open, onClose, title, formId, busy, children, onSubmit, error }: {
+export function Drawer({ open, onClose, title, formId, busy, children, onSubmit, error }: {
   open: boolean; onClose: () => void; title: string; formId: string; busy: boolean; children: React.ReactNode; onSubmit: (e: React.FormEvent) => void; error: string;
 }) {
   return (
@@ -162,7 +162,7 @@ export function CategoriesPage() {
         { key: "fields", header: t("Custom fields"), className: "hide-sm", cell: (c) => c.customFields.length },
         { key: "n", header: t("Assets"), cell: (c) => c.assetCount },
         { key: "s", header: t("Status"), className: "hide-sm", cell: (c) => c.archived ? <Badge tone="gray">{t("Archived")}</Badge> : <Badge tone="green">{t("Active")}</Badge> },
-        actions(h, (c) => c.name),
+        masterActions(h, (c) => c.name),
       ]}
       form={(s) => <CategoryForm open={s.open} item={s.item} items={s.items} onClose={s.onClose} onDone={s.onDone} />} />
   );
@@ -208,7 +208,7 @@ export function LocationsPage() {
         { key: "type", header: t("Type"), className: "hide-sm", cell: (l) => l.type ?? "—" },
         { key: "n", header: t("Assets"), cell: (l) => l.assetCount },
         { key: "s", header: t("Status"), className: "hide-sm", cell: (l) => l.archived ? <Badge tone="gray">{t("Archived")}</Badge> : <Badge tone="green">{t("Active")}</Badge> },
-        actions(h, (l) => l.name),
+        masterActions(h, (l) => l.name),
       ]}
       form={(s) => <LocationForm open={s.open} item={s.item} items={s.items} onClose={s.onClose} onDone={s.onDone} />} />
   );
@@ -249,7 +249,7 @@ export function CostCentersPage() {
         { key: "name", header: t("Cost center"), cell: (c) => <b>{c.name}</b> },
         { key: "n", header: t("Assets"), cell: (c) => c.assetCount },
         { key: "s", header: t("Status"), className: "hide-sm", cell: (c) => c.archived ? <Badge tone="gray">{t("Archived")}</Badge> : <Badge tone="green">{t("Active")}</Badge> },
-        actions(h, (c) => c.name),
+        masterActions(h, (c) => c.name),
       ]}
       form={(s) => <CostCenterForm open={s.open} item={s.item} onClose={s.onClose} onDone={s.onDone} />} />
   );

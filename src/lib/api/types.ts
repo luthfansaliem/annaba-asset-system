@@ -87,7 +87,7 @@ export type AssetStatusKey = "InStock" | "InUse" | "InMaintenance" | "Retired" |
 export type AssetListItem = {
   id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
   locationId: string | null; locationName: string | null; costCenterId: string | null; costCenterName: string | null; warrantyUntil: string | null; archived: boolean; createdAt: string;
-  holderUserId?: string | null; holderName?: string | null; photoId?: string | null;
+  holderUserId?: string | null; holderName?: string | null; photoId?: string | null; parentAssetId?: string | null; childCount?: number;
 };
 export type AssetDetail = {
   id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
@@ -96,6 +96,8 @@ export type AssetDetail = {
   /** Absent unless the signed-in person holds assets.view_cost. */
   acquisitionCost?: number;
   holderUserId?: string | null; holderName?: string | null; photoId?: string | null;
+  vendorId?: string | null; vendorName?: string | null; modelId?: string | null; modelName?: string | null;
+  parentAssetId?: string | null; parentTag?: string | null; parentName?: string | null; childCount?: number;
 };
 export type AssetEventItem = { id: number; ts: string; actor: string; type: string; fromStatus: string | null; toStatus: string | null; reason: string | null };
 export type AssetCount = { label: string; count: number };
@@ -162,3 +164,6 @@ export type DisposalRow = {
 export type ReportInfo = { key: string; title: string; description: string; needsCost: boolean; filters: string[] };
 export type ReportResult = { key: string; title: string; columns: string[]; rows: (string | null)[][]; truncated: boolean };
 export type AssetFile = { id: string; kind: "Photo" | "Document"; fileName: string; contentType: string; size: number; description: string | null; isPrimary: boolean; uploadedAt: string; uploadedByName: string | null };
+export type AssetVendor = { id: string; name: string; contactName: string | null; email: string | null; phone: string | null; taxId: string | null; notes: string | null; archived: boolean; version: number; assetCount: number };
+export type AssetModelRow = { id: string; categoryId: string; categoryName: string; brand: string; name: string; notes: string | null; archived: boolean; version: number; assetCount: number };
+export type BulkCreated = { id: string; tag: string; name: string; serialNo: string | null };

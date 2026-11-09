@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Pencil, Printer, Undo2, UserPlus, Wrench } from "lucide-react";
+import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, ArrowLeftRight, Copy, Pencil, Plus, Printer, Undo2, UserPlus, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel"
 import { FilesPanel } from "@/components/assets/files-panel";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
-import type { AssetCategory, AssetDetail, AssetEventItem, CustomFieldDef } from "@/lib/api/types";
+import type { AssetCategory, AssetDetail, AssetEventItem, AssetListItem, CustomFieldDef, Paged } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
 import { fmtDate, fmtDateTime } from "@/lib/format";
@@ -35,12 +35,24 @@ function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
   return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
 }
 
+/** The parts and components that belong to this asset (PRD AST-008). */
+function PartsPanel({ asset, refreshKey, onAdd }: { asset: AssetDetail; refreshKey: number; onAdd?: () => void }) {
+  const parts = useQuery(() => get<Paged<AssetListItem>>("/api/assets", { parentId: asset.id, pageSize: 100, sort: "tag" }), [asset.id, refreshKey]);
+  return (
+    <Panel title={t("Parts")} description={t("Components and accessories that belong to this asset.")} actions={onAdd ? <Button size="sm" onClick={onAdd}><Plus size={14} /> {t("Add part")}</Button> : undefined}>
+      {parts.error ? <ErrorState message={parts.error.message} onRetry={parts.reload} /> : !parts.data ? <SkeletonRows rows={2} />
+        : parts.data.data.length === 0 ? <p className="muted">{t("No parts yet.")}</p>
+        : <ul className="plain-list">{parts.data.data.map((p) => <li key={p.id}><Link href={`/assets/${p.id}`}><b>{p.tag}</b> {p.name}</Link> <AssetStatusBadge status={p.status} archived={p.archived} /></li>)}</ul>}
+    </Panel>
+  );
+}
+
 type Tab = "overview" | "custody" | "files" | "finance" | "history";
 
 function Detail() {
-  const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
+  const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun(); const router = useRouter();
   const [tab, setTab] = useState<Tab>("overview"); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [k, setK] = useState(0);
-  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status" | "disposal">(null);
+  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status" | "disposal" | "copy" | "part">(null);
   const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
@@ -71,6 +83,7 @@ function Detail() {
           {can("assets.update") && live && <Button onClick={() => setDlg("status")}><ArrowLeftRight size={15} /> {t("Change status")}</Button>}
           {can("maintenance.manage") && live && <Link href={`/maintenance?new=${x.id}`}><Button><Wrench size={15} /> {t("New work order")}</Button></Link>}
           <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
+          {can("assets.create") && live && <Button onClick={() => setDlg("copy")}><Copy size={15} /> {t("Duplicate")}</Button>}
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
         </div>} />
@@ -80,12 +93,14 @@ function Detail() {
           <Panel title={t("Details")}>
             <Pairs rows={[
               [t("Tag"), x.tag], [t("Category"), x.categoryName], [t("Serial number"), x.serialNo], [t("Status"), <AssetStatusBadge key="s" status={x.status} archived={x.archived} />],
-              [t("Held by"), x.holderName], [t("Location"), x.locationName], [t("Cost center"), x.costCenterName], [t("Acquisition date"), fmtDate(x.acquisitionDate)], [t("Warranty until"), fmtDate(x.warrantyUntil)],
+              [t("Held by"), x.holderName], [t("Vendor"), x.vendorName], [t("Model"), x.modelName],
+              [t("Part of"), x.parentAssetId ? <Link key="p" href={`/assets/${x.parentAssetId}`}>{x.parentTag} {x.parentName}</Link> : null], [t("Location"), x.locationName], [t("Cost center"), x.costCenterName], [t("Acquisition date"), fmtDate(x.acquisitionDate)], [t("Warranty until"), fmtDate(x.warrantyUntil)],
               ...(x.acquisitionCost !== undefined ? [[t("Acquisition cost"), money(x.acquisitionCost, x.currency)] as [string, React.ReactNode]] : []),
               [t("Last updated"), fmtDateTime(x.updatedAt)],
             ]} />
             {x.notes && <p style={{ marginTop: 12 }}>{x.notes}</p>}
           </Panel>
+          {(x.childCount ?? 0) > 0 || (can("assets.create") && live) ? <PartsPanel asset={x} refreshKey={k} onAdd={can("assets.create") && live ? () => setDlg("part") : undefined} /> : null}
           {Object.keys(x.customFields).length > 0 && (
             <Panel title={t("Category details")}>
               <Pairs rows={Object.entries(x.customFields).map(([key, v]): [string, React.ReactNode] => [defs.find((d) => d.key === key)?.label ?? key.replace(/_/g, " "), typeof v === "boolean" ? (v ? t("Yes") : t("No")) : String(v)])} />
@@ -106,6 +121,8 @@ function Detail() {
         </Panel>
       )}
       <AssetFormDrawer open={dlg === "edit"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <AssetFormDrawer open={dlg === "copy"} onClose={() => setDlg(null)} template={x} onDone={(n) => router.push(`/assets/${n.id}`)} />
+      <AssetFormDrawer open={dlg === "part"} onClose={() => setDlg(null)} parent={{ id: x.id, tag: x.tag, name: x.name }} onDone={() => { setTab("overview"); reload(); }} />
       <CheckOutDrawer open={dlg === "out"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <CheckInDrawer open={dlg === "in"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <DisposalDrawer open={dlg === "disposal"} onClose={() => setDlg(null)} asset={x} onDone={reload} />

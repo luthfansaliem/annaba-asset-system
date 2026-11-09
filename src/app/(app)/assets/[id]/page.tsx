@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/data/empty-state";
 import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
 import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer } from "@/components/assets/custody";
+import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, CustomFieldDef } from "@/lib/api/types";
@@ -33,12 +34,12 @@ function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
   return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
 }
 
-type Tab = "overview" | "custody" | "history";
+type Tab = "overview" | "custody" | "finance" | "history";
 
 function Detail() {
   const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
   const [tab, setTab] = useState<Tab>("overview"); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [k, setK] = useState(0);
-  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status">(null);
+  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status" | "disposal">(null);
   const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
@@ -64,13 +65,14 @@ function Detail() {
           <AssetStatusBadge status={x.status} archived={x.archived} />
           {canHandOut && <Button variant="primary" onClick={() => setDlg("out")}><UserPlus size={15} /> {t("Check out")}</Button>}
           {can("assets.assign") && live && held && <Button variant="primary" onClick={() => setDlg("in")}><Undo2 size={15} /> {t("Check in")}</Button>}
+          {can("disposal.request") && live && !held && x.status === "PendingDisposal" && <Button variant="danger-outline" onClick={() => setDlg("disposal")}>{t("Request disposal")}</Button>}
           {can("assets.update") && live && <Button onClick={() => setDlg("status")}><ArrowLeftRight size={15} /> {t("Change status")}</Button>}
           {can("maintenance.manage") && live && <Link href={`/maintenance?new=${x.id}`}><Button><Wrench size={15} /> {t("New work order")}</Button></Link>}
           <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
         </div>} />
-      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "history", label: t("History") }]} />
+      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
       {tab === "overview" && (
         <div className="stack">
           <Panel title={t("Details")}>
@@ -90,6 +92,7 @@ function Detail() {
         </div>
       )}
       {tab === "custody" && <CustodyPanel asset={x} refreshKey={k} />}
+      {tab === "finance" && can("finance.read") && <FinancePanel asset={x} refreshKey={k} onChanged={reload} />}
       {tab === "history" && (
         <Panel title={t("History")} description={t("Everything that happened to this asset, newest first.")}>
           {ev.error ? <ErrorState message={ev.error.message} onRetry={ev.reload} /> : !ev.data ? <SkeletonRows rows={4} /> : ev.data.length === 0
@@ -102,6 +105,7 @@ function Detail() {
       <AssetFormDrawer open={dlg === "edit"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <CheckOutDrawer open={dlg === "out"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <CheckInDrawer open={dlg === "in"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <DisposalDrawer open={dlg === "disposal"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <StatusDrawer open={dlg === "status"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
     </Require>

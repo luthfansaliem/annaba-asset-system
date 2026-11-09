@@ -146,3 +146,16 @@ export type MaintenanceSummary = {
   open: number; inProgress: number; overdue: number; completedLast30Days: number; mttrHours: number | null; correctiveCompleted90: number; pmCompliancePercent: number | null; pmDue90: number;
   costLast90Days?: { currency: string; total: number }[];
 };
+export type FinanceSettings = { capitalizationThreshold: number; defaultMethod: "StraightLine" | "DecliningBalance" };
+export type AssetFinance = {
+  assetId: string; tag: string; name: string; status: string; cost: number | null; currency: string; method: "None" | "StraightLine" | "DecliningBalance"; usefulLifeMonths: number | null; residualValue: number; start: string | null;
+  eligible: boolean; reason: string | null; accumulated: number; bookValue: number | null; entries: number; nextAmount: number | null; nextPeriod: string | null; policyLocked: boolean;
+};
+export type DepreciationRow = { id: string; assetId: string; tag: string; name: string; period: string; amount: number; accumulatedAfter: number; bookValueAfter: number; method: string; currency: string };
+export type DepreciationPage = { data: DepreciationRow[]; page: number; pageSize: number; total: number; totalAmount: number; periodStatus: "Open" | "Closed"; period: string };
+export type FinancePeriod = { period: string; status: "Open" | "Closed"; entries: number; amount: number };
+export type FinanceSummary = { depreciating: number; belowThreshold: number; noPolicy: number; totals: { currency: string; cost: number; accumulated: number; bookValue: number }[] };
+export type DisposalRow = {
+  id: string; assetId: string; tag: string; name: string; kind: string; date: string; proceeds: number; currency: string; note: string | null; status: "Requested" | "Approved" | "Rejected"; requestedByName: string | null;
+  requestedAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; bookValue: number | null; gainLoss: number | null;
+};

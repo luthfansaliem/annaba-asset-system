@@ -77,3 +77,22 @@ export type TenantPolicy = { tenantName: string; items: TenantPolicyItem[] };
 
 export type ClosureView = { id: string; status: "pending" | "approved" | "rejected" | "cancelled" | "completed"; reason: string; requestedAt: string; executeAfter: string | null; decisionNote: string | null };
 export type ClosureItem = { id: string; userId: string; userName: string; userEmail: string; status: ClosureView["status"]; reason: string; requestedAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; executeAfter: string | null };
+
+// ── Asset register (docs/asset-management/05-design-phase1.md §3) ──
+export type CustomFieldDef = { key: string; label: string; type: "text" | "number" | "date" | "select" | "bool"; required: boolean; options?: string[] | null };
+export type AssetCategory = { id: string; parentId: string | null; name: string; codePrefix: string; defaultUsefulLifeMonths: number | null; requiresMaintenance: boolean; customFields: CustomFieldDef[]; archived: boolean; version: number; assetCount: number };
+export type AssetLocation = { id: string; parentId: string | null; code: string; name: string; type: string | null; archived: boolean; version: number; assetCount: number };
+export type AssetCostCenter = { id: string; code: string; name: string; archived: boolean; version: number; assetCount: number };
+export type AssetStatusKey = "InStock" | "InUse" | "InMaintenance" | "Retired" | string;
+export type AssetListItem = {
+  id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
+  locationId: string | null; locationName: string | null; costCenterId: string | null; costCenterName: string | null; warrantyUntil: string | null; archived: boolean; createdAt: string;
+};
+export type AssetDetail = {
+  id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
+  locationId: string | null; locationName: string | null; costCenterId: string | null; costCenterName: string | null; acquisitionDate: string | null; currency: string;
+  warrantyUntil: string | null; notes: string | null; customFields: Record<string, string | number | boolean>; version: number; archived: boolean; createdAt: string; updatedAt: string;
+  /** Absent unless the signed-in person holds assets.view_cost. */
+  acquisitionCost?: number;
+};
+export type AssetEventItem = { id: number; ts: string; actor: string; type: string; fromStatus: string | null; toStatus: string | null; reason: string | null };

@@ -1,0 +1,94 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { ArrowLeft, Pencil, Printer } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Tabs } from "@/components/ui/tabs";
+import { ErrorState, SkeletonRows } from "@/components/ui/states";
+import { ConfirmOverlay, type ConfirmSpec } from "@/components/ui/confirm";
+import { EmptyState } from "@/components/data/empty-state";
+import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
+import { AssetStatusBadge } from "@/components/assets/asset-status";
+import { Require } from "@/components/page-guard";
+import { get, post } from "@/lib/api/client";
+import type { AssetCategory, AssetDetail, AssetEventItem, CustomFieldDef } from "@/lib/api/types";
+import { useAuth } from "@/lib/auth";
+import { useQuery } from "@/lib/hooks";
+import { fmtDate, fmtDateTime } from "@/lib/format";
+import { useRun } from "@/lib/use-run";
+import { t } from "@/i18n";
+
+const EVENT: Record<string, string> = { created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored" };
+const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
+
+/** Label/value pairs in the same two-column grid the audit detail uses. */
+function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
+  return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
+}
+
+function Detail() {
+  const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
+  const [tab, setTab] = useState<"overview" | "history">("overview"); const [edit, setEdit] = useState(false); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
+  const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
+  const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
+
+  if (a.error) return <ErrorState message={a.error.message} onRetry={a.reload} />;
+  if (!a.data) return <SkeletonRows rows={6} />;
+  const x = a.data;
+  const defs: CustomFieldDef[] = cats.data?.find((c) => c.id === x.categoryId)?.customFields ?? []; // labels come from the category; fall back to the key
+  const archive = () => setConfirm({
+    title: t("Archive {name}?", { name: x.name }), danger: true, confirmLabel: t("Archive"), reasonLabel: t("Reason (required)"),
+    body: <>{t("It leaves the active register but its history stays. You can restore it later.")}</>,
+    onConfirm: async (reason) => { if ((await run(() => post(`/api/assets/${x.id}/archive`, { reason }), t("Asset archived."))).ok) a.reload(); },
+  });
+  const restore = async () => { if ((await run(() => post(`/api/assets/${x.id}/restore`), t("Asset restored."))).ok) a.reload(); };
+
+  return (
+    <Require perm="assets.read">
+      <p><Link href="/assets" className="link-btn"><ArrowLeft size={14} /> {t("Back to register")}</Link></p>
+      <PageHeader title={x.name} description={`${x.tag} · ${x.categoryName}`}
+        actions={<div className="row" style={{ gap: 8 }}>
+          <AssetStatusBadge status={x.status} archived={x.archived} />
+          <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
+          {can("assets.update") && !x.archived && <Button onClick={() => setEdit(true)}><Pencil size={15} /> {t("Edit")}</Button>}
+          {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
+        </div>} />
+      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "history", label: t("History") }]} />
+      {tab === "overview" && (
+        <div className="stack">
+          <Panel title={t("Details")}>
+            <Pairs rows={[
+              [t("Tag"), x.tag], [t("Category"), x.categoryName], [t("Serial number"), x.serialNo], [t("Status"), <AssetStatusBadge key="s" status={x.status} archived={x.archived} />],
+              [t("Location"), x.locationName], [t("Cost center"), x.costCenterName], [t("Acquisition date"), fmtDate(x.acquisitionDate)], [t("Warranty until"), fmtDate(x.warrantyUntil)],
+              ...(x.acquisitionCost !== undefined ? [[t("Acquisition cost"), money(x.acquisitionCost, x.currency)] as [string, React.ReactNode]] : []),
+              [t("Last updated"), fmtDateTime(x.updatedAt)],
+            ]} />
+            {x.notes && <p style={{ marginTop: 12 }}>{x.notes}</p>}
+          </Panel>
+          {Object.keys(x.customFields).length > 0 && (
+            <Panel title={t("Category details")}>
+              <Pairs rows={Object.entries(x.customFields).map(([k, v]): [string, React.ReactNode] => [defs.find((d) => d.key === k)?.label ?? k.replace(/_/g, " "), typeof v === "boolean" ? (v ? t("Yes") : t("No")) : String(v)])} />
+            </Panel>
+          )}
+        </div>
+      )}
+      {tab === "history" && (
+        <Panel title={t("History")} description={t("Everything that happened to this asset, newest first.")}>
+          {ev.error ? <ErrorState message={ev.error.message} onRetry={ev.reload} /> : !ev.data ? <SkeletonRows rows={4} /> : ev.data.length === 0
+            ? <EmptyState title={t("No history yet")} description="" />
+            : <ol className="timeline">{ev.data.map((e) => (
+                <li key={e.id}><b>{t(EVENT[e.type] ?? e.type)}</b>{e.toStatus && e.fromStatus ? ` · ${e.fromStatus} → ${e.toStatus}` : ""}
+                  <small className="sub">{e.actor} · {fmtDateTime(e.ts)}{e.reason ? ` · ${e.reason}` : ""}</small></li>))}</ol>}
+        </Panel>
+      )}
+      <AssetFormDrawer open={edit} onClose={() => setEdit(false)} asset={x} onDone={() => a.reload()} />
+      <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
+    </Require>
+  );
+}
+export default function AssetDetailPage() { return <Detail />; }

@@ -1,10 +1,11 @@
 
 import { useSyncExternalStore } from "react";
 import id from "./id";
+import idAssets from "./id-assets";
 
 export type Lang = "en" | "id";
 const KEY = "annaba-asset-lang";
-const dicts: Record<Lang, Record<string, string>> = { en: {}, id };
+const dicts: Record<Lang, Record<string, string>> = { en: {}, id: { ...id, ...idAssets } };
 
 let lang: Lang = "en";
 const subs = new Set<() => void>();

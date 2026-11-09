@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, type LucideIcon,
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, Tags, MapPin, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
@@ -11,6 +11,12 @@ export const isGroup = (n: NavNode): n is NavGroup => "children" in n;
 /** Add User is intentionally NOT here: it is the primary action on All Users (NAV-U1). */
 export const nav: NavNode[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { title: "Assets", icon: Boxes, children: [
+    { label: "Asset Register", href: "/assets", icon: Package, perm: "assets.read" },
+    { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
+    { label: "Locations", href: "/assets/locations", icon: MapPin, perm: "asset_master.read" },
+    { label: "Cost Centers", href: "/assets/cost-centers", icon: Wallet, perm: "asset_master.read" },
+  ] },
   { title: "Identity & Access", icon: Fingerprint, children: [
     { title: "Users", icon: Users, children: [
       { label: "Overview", href: "/users", icon: BarChart3, perm: "users.read" },

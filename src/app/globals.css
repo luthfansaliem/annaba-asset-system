@@ -476,3 +476,11 @@ a.hero-chip:hover{filter:brightness(.96)}
 .lang-switch button{padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;color:var(--ink-mid)}
 .lang-switch button[aria-pressed=true]{background:var(--blue-50);color:var(--blue-ink)}
 .lang-switch button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+
+/* asset history timeline */
+.timeline{list-style:none;margin:0;padding:0;display:grid;gap:0}.timeline li{position:relative;padding:8px 0 12px 20px;border-left:2px solid var(--border,#d7dde5);margin-left:6px}.timeline li::before{content:"";position:absolute;left:-6px;top:12px;width:10px;height:10px;border-radius:50%;background:var(--primary,#2563eb)}.timeline .sub{display:block;color:var(--muted)}
+/* asset labels */
+.label-sheet{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.asset-label{display:flex;gap:10px;align-items:center;margin:0;padding:10px;border:1px dashed var(--border,#aab4c3);border-radius:6px;background:#fff;color:#000;break-inside:avoid}
+.asset-label figcaption{display:grid;gap:2px;min-width:0;font-size:12px}.asset-label figcaption b{font-size:14px}.asset-label figcaption span{overflow-wrap:anywhere}
+@media print{.sidebar,.topbar,.no-print{display:none!important}.main{margin:0!important;padding:0!important}.label-sheet{grid-template-columns:repeat(3,1fr);gap:6px}.asset-label{border:1px solid #000}}

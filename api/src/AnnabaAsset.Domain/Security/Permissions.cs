@@ -27,6 +27,8 @@ public static class Permissions
     public const string AssetsUpdate = "assets.update";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsViewCost = "assets.view_cost";
+    public const string ReportsRead = "asset_reports.read";
+    public const string ReportsExport = "asset_reports.export";
     public const string FinanceRead = "finance.read";
     public const string FinanceManage = "finance.manage";
     public const string DisposalRequest = "disposal.request";
@@ -74,6 +76,8 @@ public static class Permissions
         new(AssetsViewCost, "Assets", "See what assets cost", true),
         new(AssetsAssign, "Assets", "Hand assets out to people and take them back"),
         new(AssetRequestsApprove, "Assets", "Decide asset requests and damage or loss reports"),
+        new(ReportsRead, "Reports", "View the standard asset reports"),
+        new(ReportsExport, "Reports", "Download asset reports as CSV"),
         new(FinanceRead, "Finance", "View book values, depreciation and disposals"),
         new(FinanceManage, "Finance", "Set depreciation policy, run depreciation and close periods", true),
         new(DisposalRequest, "Finance", "Ask for an asset to be taken out of the books"),
@@ -118,7 +122,7 @@ public static class SystemRoles
         new(SecurityAuditor, "Security Auditor", "Read-only access to monitoring and sessions.", false,
         [
             Permissions.UsersRead, Permissions.RolesRead, Permissions.PermissionsRead, Permissions.SessionsReadAll, Permissions.AuditRead, Permissions.SecurityRead,
-            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead, Permissions.StocktakeRead, Permissions.FinanceRead,
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.AssetMasterRead, Permissions.StocktakeRead, Permissions.FinanceRead, Permissions.ReportsRead, Permissions.ReportsExport,
         ]),
         new(User, "User", "Self-service only. No administrative permissions.", false, []),
         new(AssetManager, "Asset Manager", "Oversees the asset register, master data and costs.", false,
@@ -127,16 +131,16 @@ public static class SystemRoles
             Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
             Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.StocktakeManage,
             Permissions.MaintenanceRead, Permissions.MaintenanceExecute, Permissions.MaintenanceManage,
-            Permissions.FinanceRead, Permissions.DisposalRequest,
+            Permissions.FinanceRead, Permissions.DisposalRequest, Permissions.ReportsRead, Permissions.ReportsExport,
         ]),
         new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetMasterRead,
-            Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.MaintenanceRead,
+            Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.MaintenanceRead, Permissions.ReportsRead,
         ]),
         new(FinanceController, "Finance Controller", "Sets depreciation, runs and closes periods, approves disposals.", false,
         [
-            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.FinanceRead, Permissions.FinanceManage, Permissions.DisposalApprove, Permissions.AssetsExport,
+            Permissions.AssetsRead, Permissions.AssetsViewCost, Permissions.FinanceRead, Permissions.FinanceManage, Permissions.DisposalApprove, Permissions.AssetsExport, Permissions.ReportsRead, Permissions.ReportsExport,
         ]),
         new(Technician, "Technician", "Works on assigned maintenance and records costs.", false,
         [

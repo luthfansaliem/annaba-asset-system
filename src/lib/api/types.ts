@@ -159,3 +159,5 @@ export type DisposalRow = {
   id: string; assetId: string; tag: string; name: string; kind: string; date: string; proceeds: number; currency: string; note: string | null; status: "Requested" | "Approved" | "Rejected"; requestedByName: string | null;
   requestedAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; bookValue: number | null; gainLoss: number | null;
 };
+export type ReportInfo = { key: string; title: string; description: string; needsCost: boolean; filters: string[] };
+export type ReportResult = { key: string; title: string; columns: string[]; rows: (string | null)[][]; truncated: boolean };

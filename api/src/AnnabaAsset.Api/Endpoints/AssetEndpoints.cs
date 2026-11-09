@@ -1,5 +1,6 @@
 using AnnabaAsset.Api.Http;
 using AnnabaAsset.Application.Assets;
+using AnnabaAsset.Application.Auth;
 using AnnabaAsset.Domain.Security;
 
 namespace AnnabaAsset.Api.Endpoints;
@@ -14,6 +15,7 @@ public static class AssetEndpoints
         MapStocktakes(app);
         MapMaintenance(app);
         MapFinance(app);
+        MapReports(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -65,6 +67,20 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapReports(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/reports");
+        g.MapGet("/", async (ReportService svc, AuthorizationService authz, HttpContext ctx) =>
+            Results.Ok(svc.List((await authz.GetEffectivePermissionsAsync(ctx.RequirePrincipal().UserId, ctx.RequestAborted)).Contains(Permissions.AssetsViewCost)))).RequirePermission(Permissions.ReportsRead);
+        g.MapGet("/{key}", async (string key, string? days, string? from, string? to, ReportService svc, HttpContext ctx)
+            => Results.Ok(await svc.RunAsync(key, days, from, to, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.ReportsRead);
+        g.MapGet("/{key}/csv", async (string key, string? days, string? from, string? to, ReportService svc, HttpContext ctx) =>
+        {
+            var csv = await svc.CsvAsync(key, days, from, to, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"{key}-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }).RequirePermission(Permissions.ReportsExport);
     }
 
     private static void MapFinance(IEndpointRouteBuilder app)

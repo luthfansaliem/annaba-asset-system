@@ -402,6 +402,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("location_id");
 
+                    b.Property<Guid?>("ModelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("model_id");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -412,6 +416,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)")
                         .HasColumnName("notes");
+
+                    b.Property<Guid?>("ParentAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_asset_id");
 
                     b.Property<decimal>("ResidualValue")
                         .ValueGeneratedOnAdd()
@@ -458,6 +466,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("useful_life_months");
 
+                    b.Property<Guid?>("VendorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_id");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
@@ -483,6 +495,15 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("LocationId")
                         .HasDatabaseName("ix_assets_location_id");
+
+                    b.HasIndex("ModelId")
+                        .HasDatabaseName("ix_assets_model_id");
+
+                    b.HasIndex("ParentAssetId")
+                        .HasDatabaseName("ix_assets_parent_asset_id");
+
+                    b.HasIndex("VendorId")
+                        .HasDatabaseName("ix_assets_vendor_id");
 
                     b.HasIndex("TenantId", "CategoryId")
                         .HasDatabaseName("ix_assets_tenant_id_category_id");
@@ -822,6 +843,64 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_asset_events_asset_id_ts");
 
                     b.ToTable("asset_events", (string)null);
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetModel", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("Brand")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("brand");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_models");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_asset_models_category_id");
+
+                    b.HasIndex("TenantId", "CategoryId")
+                        .HasDatabaseName("ix_asset_models_tenant_id_category_id");
+
+                    b.ToTable("asset_models", (string)null);
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>
@@ -2705,6 +2784,71 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("user_roles", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.Vendor", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ArchivedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("archived_at");
+
+                    b.Property<string>("ContactName")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("contact_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("tax_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_vendors");
+
+                    b.HasIndex("TenantId", "Name")
+                        .HasDatabaseName("ix_vendors_tenant_id_name");
+
+                    b.ToTable("vendors", (string)null);
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.WorkOrder", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3033,12 +3177,30 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_assets_locations_location_id");
 
+                    b.HasOne("AnnabaAsset.Domain.Entities.AssetModel", null)
+                        .WithMany()
+                        .HasForeignKey("ModelId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assets_asset_models_model_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("ParentAssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assets_assets_parent_asset_id");
+
                     b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
                         .WithMany()
                         .HasForeignKey("TenantId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_assets_tenants_tenant_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Vendor", null)
+                        .WithMany()
+                        .HasForeignKey("VendorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assets_vendors_vendor_id");
 
                     b.Navigation("Category");
 
@@ -3123,6 +3285,23 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asset_events_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetModel", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.AssetCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_models_asset_categories_category_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_models_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>
@@ -3536,6 +3715,16 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.Navigation("Role");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.Vendor", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vendors_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.WorkOrder", b =>

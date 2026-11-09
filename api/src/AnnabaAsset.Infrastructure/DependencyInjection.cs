@@ -72,6 +72,7 @@ public static class DependencyInjection
         services.AddScoped<AnnabaAsset.Application.Assets.FinanceService>();
         services.AddScoped<AnnabaAsset.Application.Assets.ReportService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AttachmentService>();
+        services.AddScoped<AnnabaAsset.Application.Assets.AssetCatalogService>();
         services.AddHostedService<MaintenanceScheduler>();
         services.AddScoped<AccessReviewService>();
         services.AddScoped<TenantService>();

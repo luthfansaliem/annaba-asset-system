@@ -13,16 +13,21 @@ using AnnabaAsset.Domain.Security;
 namespace AnnabaAsset.Application.Assets;
 
 public sealed record AssetListItem(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
-    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null);
+    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null, Guid? ParentAssetId = null, int ChildCount = 0);
 
 /// <summary><c>AcquisitionCost</c> is omitted from the JSON entirely unless the caller holds <c>assets.view_cost</c> (PRD AST-013).</summary>
 public sealed record AssetDetail(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
     Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? AcquisitionDate, string Currency, DateOnly? WarrantyUntil,
     string? Notes, Dictionary<string, JsonElement> CustomFields, int Version, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null,
+    Guid? VendorId = null, string? VendorName = null, Guid? ModelId = null, string? ModelName = null, Guid? ParentAssetId = null, string? ParentTag = null, string? ParentName = null, int ChildCount = 0);
 
 public sealed record SaveAsset(string? Name, Guid? CategoryId, string? SerialNo, string? Status, Guid? LocationId, Guid? CostCenterId, DateOnly? AcquisitionDate,
-    decimal? AcquisitionCost, string? Currency, DateOnly? WarrantyUntil, string? Notes, Dictionary<string, JsonElement>? CustomFields, int? Version);
+    decimal? AcquisitionCost, string? Currency, DateOnly? WarrantyUntil, string? Notes, Dictionary<string, JsonElement>? CustomFields, int? Version,
+    Guid? VendorId = null, Guid? ModelId = null, Guid? ParentAssetId = null);
+
+public sealed record BulkCreateAssets(SaveAsset? Template, int? Count, List<string>? SerialNos);
+public sealed record BulkCreated(Guid Id, string Tag, string Name, string? SerialNo);
 
 public sealed record AssetEventItem(long Id, DateTimeOffset Ts, string Actor, string Type, string? FromStatus, string? ToStatus, string? Reason);
 
@@ -32,7 +37,7 @@ public sealed record CostItem(string Currency, decimal Total);
 public sealed record AssetSummary(int Total, int Archived, List<CountItem> ByStatus, List<CountItem> ByCategory, List<CountItem> ByLocation, int WarrantyExpiringSoon, int WarrantyExpired, int WithoutLocation,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostByCurrency);
 
-public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize);
+public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize, Guid? ParentId = null);
 
 /// <summary>PRD AST-001…004, 008, 012, 013. Tag numbering is atomic, edits use optimistic concurrency, nothing is deleted, every change is audited and put on the asset's timeline in the same transaction.</summary>
 public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant)
@@ -49,6 +54,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         if (q.CategoryId is { } cat) query = query.Where(a => a.CategoryId == cat);
         if (q.LocationId is { } loc) query = query.Where(a => a.LocationId == loc);
         if (q.CostCenterId is { } cc) query = query.Where(a => a.CostCenterId == cc);
+        if (q.ParentId is { } par) query = query.Where(a => a.ParentAssetId == par);
         if (!string.IsNullOrWhiteSpace(q.Status) && !q.Status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             if (!Enum.TryParse<AssetStatus>(q.Status, true, out var st)) throw DomainException.Validation("Unknown status.", new Dictionary<string, string> { ["status"] = "Use a valid asset status." });
@@ -72,7 +78,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             _ => query.OrderByDescending(a => a.CreatedAt).ThenBy(a => a.Tag),
         };
         var rows = await query.Skip((page - 1) * size).Take(size).Select(a => new AssetListItem(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(),
-            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt, a.HolderUserId, a.Holder != null ? a.Holder.Name : null, db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefault())).ToListAsync(ct);
+            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt, a.HolderUserId, a.Holder != null ? a.Holder.Name : null, db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefault(), a.ParentAssetId, db.Assets.Count(c => c.ParentAssetId == a.Id && c.ArchivedAt == null))).ToListAsync(ct);
         return new PagedResult<AssetListItem>(rows, page, size, total);
     }
 
@@ -97,9 +103,13 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         var a = await q.Include(x => x.Category).Include(x => x.Location).Include(x => x.CostCenter).Include(x => x.Holder).FirstOrDefaultAsync(ct);
         if (a is null) return null;
         var canCost = await CanSeeCostAsync(actor, ct);
+        var parent = a.ParentAssetId is null ? null : await db.Assets.AsNoTracking().Where(p => p.Id == a.ParentAssetId).Select(p => new { p.Tag, p.Name }).FirstOrDefaultAsync(ct);
         return new AssetDetail(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(), a.LocationId, a.Location?.Name, a.CostCenterId, a.CostCenter?.Name,
             a.AcquisitionDate, a.Currency, a.WarrantyUntil, a.Notes, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(a.CustomFieldsJson, Json) ?? [], a.Version, a.ArchivedAt != null,
-            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null, a.HolderUserId, a.Holder?.Name, await db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct));
+            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null, a.HolderUserId, a.Holder?.Name, await db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct),
+            a.VendorId, a.VendorId == null ? null : await db.Vendors.Where(v => v.Id == a.VendorId).Select(v => v.Name).FirstOrDefaultAsync(ct),
+            a.ModelId, a.ModelId == null ? null : await db.AssetModels.Where(m => m.Id == a.ModelId).Select(m => m.Brand + " " + m.Name).FirstOrDefaultAsync(ct),
+            a.ParentAssetId, parent?.Tag, parent?.Name, await db.Assets.CountAsync(c => c.ParentAssetId == a.Id && c.ArchivedAt == null, ct));
     }
 
     private async Task<bool> CanSeeCostAsync(SessionPrincipal actor, CancellationToken ct)
@@ -120,6 +130,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
                 Tag = tag, Name = v.Name, CategoryId = v.Category.Id, SerialNo = v.SerialNo, Stage = AssetStage.Operational, Status = v.Status, LocationId = req.LocationId, CostCenterId = req.CostCenterId,
                 AcquisitionDate = req.AcquisitionDate, AcquisitionCost = canCost ? req.AcquisitionCost : null, Currency = v.Currency, WarrantyUntil = req.WarrantyUntil, Notes = v.Notes,
                 CustomFieldsJson = v.CustomFieldsJson, CreatedAt = now, CreatedBy = actor.UserId, UpdatedAt = now, UpdatedBy = actor.UserId,
+                VendorId = req.VendorId, ModelId = req.ModelId, ParentAssetId = req.ParentAssetId,
             };
             db.Assets.Add(a);
             db.AssetEvents.Add(Event(a.Id, actor, "created", null, a.Status.ToString(), null, new { tag }));
@@ -145,11 +156,13 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         D("name", a.Name, v.Name); D("categoryId", a.CategoryId.ToString(), v.Category.Id.ToString()); D("serialNo", a.SerialNo, v.SerialNo);
         D("status", a.Status.ToString(), v.Status.ToString()); D("locationId", a.LocationId?.ToString(), req.LocationId?.ToString()); D("costCenterId", a.CostCenterId?.ToString(), req.CostCenterId?.ToString());
         D("acquisitionDate", a.AcquisitionDate?.ToString("yyyy-MM-dd"), req.AcquisitionDate?.ToString("yyyy-MM-dd")); D("warrantyUntil", a.WarrantyUntil?.ToString("yyyy-MM-dd"), req.WarrantyUntil?.ToString("yyyy-MM-dd"));
+        D("vendorId", a.VendorId?.ToString(), req.VendorId?.ToString()); D("modelId", a.ModelId?.ToString(), req.ModelId?.ToString()); D("parentAssetId", a.ParentAssetId?.ToString(), req.ParentAssetId?.ToString());
         D("notes", a.Notes, v.Notes); D("currency", a.Currency, v.Currency); D("customFields", a.CustomFieldsJson, v.CustomFieldsJson);
         if (canCost && a.AcquisitionCost != req.AcquisitionCost) diff.Add(new("acquisitionCost", "[hidden]", "[hidden]")); // never write amounts into the audit trail
 
         var from = a.Status;
         a.Name = v.Name; a.CategoryId = v.Category.Id; a.SerialNo = v.SerialNo; a.Status = v.Status; a.LocationId = req.LocationId; a.CostCenterId = req.CostCenterId;
+        a.VendorId = req.VendorId; a.ModelId = req.ModelId; a.ParentAssetId = req.ParentAssetId;
         a.AcquisitionDate = req.AcquisitionDate; a.WarrantyUntil = req.WarrantyUntil; a.Notes = v.Notes; a.Currency = v.Currency; a.CustomFieldsJson = v.CustomFieldsJson;
         if (canCost) a.AcquisitionCost = req.AcquisitionCost;
         a.Version++; a.UpdatedAt = clock.UtcNow; a.UpdatedBy = actor.UserId;
@@ -171,6 +184,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["reason"] = "Say why you are archiving it (3–500 characters)." });
         var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Asset");
         if (archive == (a.ArchivedAt is not null)) return;
+        if (archive && await db.Assets.AnyAsync(c => c.ParentAssetId == id && c.ArchivedAt == null, ct)) throw DomainException.Invariant("This asset still has parts. Archive or move them first.");
         if (!archive)
         {
             // the category must still be usable
@@ -212,6 +226,46 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
     }
 
     // ───────── internals ─────────
+    public const int MaxDepth = 5;
+
+    /// <summary>How many levels of parts hang below this asset (0 when it has none).</summary>
+    private async Task<int> SubtreeDepthAsync(Guid id, CancellationToken ct)
+    {
+        var level = new List<Guid> { id }; var depth = 0;
+        while (depth < MaxDepth + 2)
+        {
+            level = await db.Assets.AsNoTracking().Where(a => a.ParentAssetId != null && level.Contains(a.ParentAssetId.Value)).Select(a => a.Id).ToListAsync(ct);
+            if (level.Count == 0) break; depth++;
+        }
+        return depth;
+    }
+
+    /// <summary>PRD AST-007: several identical assets in one go. Everything succeeds or nothing is saved; each gets its own tag.</summary>
+    public async Task<List<BulkCreated>> BulkCreateAsync(BulkCreateAssets req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        var f = new Dictionary<string, string>();
+        if (req.Template is null) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["template"] = "Describe the asset to create." });
+        if (req.Count is null or < 2 or > 100) f["count"] = "Create between 2 and 100 assets at a time.";
+        var serials = (req.SerialNos ?? []).Select(s => (s ?? "").Trim()).ToList();
+        if (req.Count is { } c && serials.Count > c) f["serialNos"] = "There are more serial numbers than assets.";
+        else if (serials.Where(s => s.Length > 0).GroupBy(s => s, StringComparer.OrdinalIgnoreCase).Any(g => g.Count() > 1)) f["serialNos"] = "A serial number is listed twice.";
+        if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
+        var made = new List<BulkCreated>();
+        await db.InTransactionAsync(async () =>
+        {
+            for (var i = 0; i < req.Count!.Value; i++)
+            {
+                var serial = i < serials.Count && serials[i].Length > 0 ? serials[i] : null;
+                var d = await CreateAsync(req.Template with { SerialNo = serial }, actor, client, ct);
+                made.Add(new BulkCreated(d.Id, d.Tag, d.Name, d.SerialNo));
+            }
+            audit.Record("asset.bulk_create", "asset", null, Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["count"] = made.Count.ToString(), ["first"] = made[0].Tag, ["last"] = made[^1].Tag });
+            await db.SaveChangesAsync(ct);
+            return 0;
+        }, ct);
+        return made;
+    }
+
     private sealed record Valid(string Name, AssetCategory Category, string? SerialNo, AssetStatus Status, string Currency, string? Notes, string CustomFieldsJson);
 
     private async Task<Valid> ValidateAsync(SaveAsset req, Asset? current, bool canCost, CancellationToken ct)
@@ -248,6 +302,33 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         var keepLoc = current?.LocationId; var keepCc = current?.CostCenterId; // an archived location/cost center already on the asset may stay
         if (req.LocationId is { } lid && !await db.Locations.AnyAsync(l => l.Id == lid && (l.ArchivedAt == null || l.Id == keepLoc), ct)) f["locationId"] = "Choose an active location.";
         if (req.CostCenterId is { } cid && !await db.CostCenters.AnyAsync(c => c.Id == cid && (c.ArchivedAt == null || c.Id == keepCc), ct)) f["costCenterId"] = "Choose an active cost center.";
+
+        // vendor, model and parent (an archived one already on the asset may stay)
+        var keepVendor = current?.VendorId; var keepModel = current?.ModelId; var keepParent = current?.ParentAssetId;
+        if (req.VendorId is { } vid && !await db.Vendors.AnyAsync(x => x.Id == vid && (x.ArchivedAt == null || x.Id == keepVendor), ct)) f["vendorId"] = "Choose an active vendor.";
+        if (req.ModelId is { } mid)
+        {
+            var m = await db.AssetModels.AsNoTracking().FirstOrDefaultAsync(x => x.Id == mid && (x.ArchivedAt == null || x.Id == keepModel), ct);
+            if (m is null) f["modelId"] = "Choose an active model.";
+            else if (category is not null && m.CategoryId != category.Id) f["modelId"] = "That model belongs to another category.";
+        }
+        if (req.ParentAssetId is { } pid)
+        {
+            if (current is not null && pid == current.Id) f["parentAssetId"] = "An asset can't be part of itself.";
+            else
+            {
+                var parent = await db.Assets.AsNoTracking().Where(x => x.Id == pid && (x.ArchivedAt == null || x.Id == keepParent)).Select(x => new { x.Id, x.ParentAssetId }).FirstOrDefaultAsync(ct);
+                if (parent is null) f["parentAssetId"] = "Choose an active asset.";
+                else
+                {
+                    // walk up from the parent: meeting the asset itself would make a loop, and the chain may not get too deep
+                    var depth = 1; var cur = parent.ParentAssetId; var loop = false;
+                    while (cur is { } up && depth < 20) { if (current is not null && up == current.Id) { loop = true; break; } depth++; cur = await db.Assets.AsNoTracking().Where(x => x.Id == up).Select(x => x.ParentAssetId).FirstOrDefaultAsync(ct); }
+                    if (loop) f["parentAssetId"] = "That would make the asset part of its own part.";
+                    else if (depth + 1 + (current is null ? 0 : await SubtreeDepthAsync(current.Id, ct)) > MaxDepth) f["parentAssetId"] = $"Parts can be nested at most {MaxDepth} levels deep.";
+                }
+            }
+        }
 
         var customJson = "{}";
         if (category is not null)

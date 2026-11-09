@@ -65,6 +65,10 @@ public class Asset : ITenantScoped
     public AssetStatus Status { get; set; } = AssetStatus.InStock;
     public Guid? LocationId { get; set; }
     public Guid? CostCenterId { get; set; }
+    public Guid? VendorId { get; set; }
+    public Guid? ModelId { get; set; }
+    /// <summary>The asset this one is a part of (a disk in a server). At most five levels deep, never a loop.</summary>
+    public Guid? ParentAssetId { get; set; }
     /// <summary>Who has it right now (null when it is on a shelf). Kept in step with the open <see cref="AssetAssignment"/> inside the same transaction.</summary>
     public Guid? HolderUserId { get; set; }
     public DateOnly? AcquisitionDate { get; set; }
@@ -382,4 +386,34 @@ public class AssetAttachment : ITenantScoped
     public string Sha256 { get; set; } = "";
     public DateTimeOffset UploadedAt { get; set; }
     public Guid? UploadedBy { get; set; }
+}
+
+/// <summary>Who an asset was bought from or is serviced by.</summary>
+public class Vendor : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public string Name { get; set; } = "";
+    public string? ContactName { get; set; }
+    public string? Email { get; set; }
+    public string? Phone { get; set; }
+    public string? TaxId { get; set; }
+    public string? Notes { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>A make and model within a category (e.g. Laptop → Dell Latitude 5440), so similar assets are entered the same way.</summary>
+public class AssetModel : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid CategoryId { get; set; }
+    public string Brand { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string? Notes { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
 }

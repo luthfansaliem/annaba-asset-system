@@ -33,7 +33,7 @@ public sealed partial class AssetIdentifierService(IAppDb db, IClock clock, Audi
         return s.Length % 2 == 0 && Hex().IsMatch(s) ? s : null;
     }
 
-    private static DomainException BadCode(string? raw) => DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["epc"] = string.IsNullOrWhiteSpace(raw) ? "Read or type the tag's code." : "A tag code is 8 to 64 hexadecimal characters (0-9 and A-F)." });
+    private static DomainException BadCode(string? raw) => DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["epc"] = string.IsNullOrWhiteSpace(raw) ? "Read or type the tag's code." : "A tag code is 8 to 64 hexadecimal characters (0-9 and A-F), for example E2801160600002040E1C2A3B." });
 
     public async Task<List<IdentifierItem>> ListAsync(Guid assetId, CancellationToken ct = default)
     {
@@ -111,7 +111,7 @@ public sealed partial class AssetIdentifierService(IAppDb db, IClock clock, Audi
             if (tag.Length == 0) why = "Missing asset tag.";
             else if (!assets.TryGetValue(tag, out var asset)) why = $"No asset has the tag {tag}.";
             else if (asset.ArchivedAt is not null) why = "The asset is archived.";
-            else if (value is null) why = "A tag code is 8 to 64 hexadecimal characters (0-9 and A-F).";
+            else if (value is null) why = "A tag code is 8 to 64 hexadecimal characters (0-9 and A-F), for example E2801160600002040E1C2A3B.";
             else if (!seenCodes.Add(value)) why = "This code appears twice in the file.";
             else if (!seenAssets.Add(tag)) why = "This asset appears twice in the file.";
             else

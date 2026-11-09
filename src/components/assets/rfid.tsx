@@ -63,7 +63,7 @@ function PairDrawer({ open, asset, replacing, onClose, onDone }: { open: boolean
     e.preventDefault(); setErr(""); setBusy(true);
     const r = await run(() => post(`/api/assets/${asset.id}/identifiers`, { epc }), t("Tag paired."), { silent: true });
     setBusy(false);
-    if (r.ok) { onClose(); onDone(); } else setErr(r.error);
+    if (r.ok) { onClose(); onDone(); } else setErr(r.fields?.epc ?? r.error); // a validation error carries the real reason in its field, the message itself is generic
   }
   return (
     <Overlay open={open} onClose={onClose} side="right" title={replacing ? t("Replace tag") : t("Pair tag")} description={`${asset.tag} · ${asset.name}`}
@@ -94,7 +94,7 @@ export function ImportTagsDrawer({ open, onClose, onDone }: { open: boolean; onC
     setBusy(true);
     const res = await run(() => post<PairImportResult>("/api/assets/identifiers/import", { rows: r, dryRun }), undefined, { silent: true });
     setBusy(false);
-    if (!res.ok) { setErr(res.error); return; }
+    if (!res.ok) { setErr(res.fields?.rows ?? res.error); return; }
     if (dryRun) setCheck(res.data); else { onDone(); onClose(); }
   }
   const bad = check?.rows.filter((x) => x.result === "error") ?? [];
@@ -134,7 +134,7 @@ export function BulkReadPanel({ stocktakeId, locations, onDone }: { stocktakeId:
     setBusy(true);
     const r = await run(() => post<CountBatchResult>(`/api/stocktakes/${stocktakeId}/count-batch`, { reads, locationId: where || null }), undefined, { silent: true });
     setBusy(false);
-    if (!r.ok) { setErr(r.error); return; }
+    if (!r.ok) { setErr(r.fields?.reads ?? r.error); return; }
     setRes(r.data); setText(""); onDone();
   }
   return (

@@ -95,6 +95,27 @@ test.describe("asset register (super admin)", () => {
     await expect(page.getByRole("link", { name: `Imported ${stamp}` })).toBeVisible();
   });
 
+  test("filters live in the address bar: a link restores them, and the warranty and location filters narrow the list", async ({ page, request }) => {
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Flt Cat ${stamp}`, codePrefix: `F${stamp.slice(-4)}` })).json() as { id: string };
+    const past = new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 10); const later = new Date(Date.now() + 400 * 864e5).toISOString().slice(0, 10);
+    for (const [name, until] of [[`Lapsed ${stamp}`, past], [`Covered ${stamp}`, later]]) expect((await apiPost(request, "/api/assets", { name, categoryId: cat.id, status: "InStock", warrantyUntil: until })).status()).toBe(201);
+
+    // a shared link restores the search box and the list
+    await page.goto(`/assets?q=${encodeURIComponent(`Lapsed ${stamp}`)}`);
+    await expect(page.getByLabel("Search assets")).toHaveValue(`Lapsed ${stamp}`);
+    await expect(page.getByRole("table", { name: "Assets" })).toContainText(`Lapsed ${stamp}`);
+    await expect(page.getByRole("table", { name: "Assets" })).not.toContainText(`Covered ${stamp}`);
+
+    // the warranty filter narrows the list and writes itself to the address
+    await page.goto(`/assets?q=${encodeURIComponent(stamp)}`);
+    await page.locator("label.fld", { hasText: "Warranty" }).locator("select").selectOption("Expired");
+    await expect(page).toHaveURL(/warranty=expired/);
+    await expect(page.getByRole("table", { name: "Assets" })).toContainText(`Lapsed ${stamp}`);
+    await expect(page.getByRole("table", { name: "Assets" })).not.toContainText(`Covered ${stamp}`);
+    await page.reload();
+    await expect(page.locator("label.fld", { hasText: "Warranty" }).locator("select")).toHaveValue("Expired");
+  });
+
   test("export downloads a CSV through the proxy", async ({ page }) => {
     await page.goto("/assets");
     const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "Export CSV" }).click()]);

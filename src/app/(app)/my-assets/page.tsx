@@ -50,6 +50,8 @@ export default function MyAssetsPage() {
   const [report, setReport] = useState<MyAssetItem | null>(null);
   const rows = q.data ?? []; const run = useRun();
   const view = useListView(rows, { text: (a) => `${a.tag} ${a.name} ${a.categoryName} ${a.locationName ?? ""} ${a.receiptNo ?? ""}`, filters: { category: (a) => a.categoryName, receipt: (a) => (a.acknowledgedAt ? "Confirmed" : "Not confirmed") } });
+  const todo = rows.filter((a) => !a.acknowledgedAt && a.receiptNo);
+  const confirmAll = async () => { if ((await run(async () => { for (const a of todo) await post(`/api/assignments/${a.assignmentId}/acknowledge`); return true; }, t("{n} receipts confirmed.", { n: todo.length }))).ok) q.reload(); };
   const confirm = async (a: MyAssetItem) => { if ((await run(() => post(`/api/assignments/${a.assignmentId}/acknowledge`), t("Thank you. Receipt confirmed."))).ok) q.reload(); };
   const cols: Column<MyAssetItem>[] = [
     { key: "tag", header: t("Tag"), cell: (a) => <b>{a.tag}</b> },
@@ -63,7 +65,7 @@ export default function MyAssetsPage() {
   ];
   return (
     <>
-      <PageHeader title={t("My Assets")} description={t("Equipment that is with you right now.")} />
+      <PageHeader title={t("My Assets")} description={t("Equipment that is with you right now.")} actions={todo.length > 1 ? <Button variant="primary" onClick={confirmAll}>{t("Confirm all {n} receipts", { n: todo.length })}</Button> : undefined} />
       <Panel>
         {rows.length > 0 && <ListBar view={view} label={t("Search my assets")} placeholder={t("Search by tag, name or location…")} filters={{ category: t("Categories"), receipt: t("Receipts") }} />}
         {!q.loading && !q.error && rows.length === 0

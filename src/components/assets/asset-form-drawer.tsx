@@ -28,7 +28,7 @@ const fromAsset = (a: AssetDetail): Form => ({
 });
 
 /** Path label for a tree ("Head office › Floor 2 › Room 3"), so same-named rooms stay distinguishable in a flat select. */
-function paths<T extends { id: string; parentId: string | null; name: string }>(items: T[]) {
+export function paths<T extends { id: string; parentId: string | null; name: string }>(items: T[]) {
   const by = new Map(items.map((i) => [i.id, i]));
   const label = (i: T, depth = 0): string => (i.parentId && by.has(i.parentId) && depth < 8 ? `${label(by.get(i.parentId)!, depth + 1)} › ${i.name}` : i.name);
   return items.map((i) => ({ value: i.id, label: label(i) })).sort((a, b) => a.label.localeCompare(b.label));
@@ -117,7 +117,7 @@ export function AssetFormDrawer({ open, onClose, onDone, asset, template, parent
         <Field label={t("Name")} htmlFor="as-name" required error={err.name}><TextInput id="as-name" data-autofocus value={f.name} invalid={!!err.name} maxLength={200} onChange={(e) => set("name", e.target.value)} /></Field>
         <div className="fgrid">
           <Field label={t("Category")} htmlFor="as-cat" required error={err.categoryId}>
-            <SelectInput id="as-cat" value={f.categoryId} invalid={!!err.categoryId} placeholder={t("Choose a category…")} options={catOptions} onChange={(e) => setF((p) => ({ ...p, categoryId: e.target.value, custom: {} }))} />
+            <SelectInput id="as-cat" value={f.categoryId} invalid={!!err.categoryId} placeholder={t("Choose a category…")} options={catOptions} onChange={(e) => setF((p) => ({ ...p, categoryId: e.target.value, custom: {}, modelId: models.some((m) => m.id === p.modelId && m.categoryId === e.target.value) ? p.modelId : "" }))} />
           </Field>
           <Field label={t("Status")} htmlFor="as-status" error={err.status}>
             <SelectInput id="as-status" value={f.status} options={STATUS_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }))} onChange={(e) => set("status", e.target.value)} />

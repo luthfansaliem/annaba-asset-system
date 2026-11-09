@@ -2,6 +2,8 @@
 const idAssets: Record<string, string> = {
   // sign-in screens
   "Confirm now": "Konfirmasi sekarang",
+  "All locations": "Semua lokasi", "All people": "Semua orang", "Any warranty": "Semua garansi", "Ending within 30 days": "Berakhir dalam 30 hari", "No warranty date": "Tanpa tanggal garansi",
+  "{n} receipts confirmed.": "{n} tanda terima dikonfirmasi.", "Confirm all {n} receipts": "Konfirmasi semua {n} tanda terima",
   "Show {n} more": "Tampilkan {n} lagi", "{n} left": "sisa {n}", "Modules": "Modul", "permissions": "izin", "roles": "peran", "tenants": "tenant", "rows": "baris", "keys": "kunci", "hand-overs": "serah terima", "deliveries": "pengiriman", "webhooks": "webhook",
   "Search roles": "Cari peran", "Search roles…": "Cari peran…", "Search tenants": "Cari tenant", "Search by name or slug…": "Cari berdasarkan nama atau slug…", "Search rows": "Cari baris", "Search rows…": "Cari baris…",
   "Search sessions": "Cari sesi", "Search by user, device or IP…": "Cari berdasarkan pengguna, perangkat, atau IP…", "Search events": "Cari kejadian", "Search events…": "Cari kejadian…", "Search e-mail": "Cari email", "Search by recipient or subject…": "Cari berdasarkan penerima atau subjek…",

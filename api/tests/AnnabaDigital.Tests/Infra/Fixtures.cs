@@ -76,20 +76,19 @@ public sealed class FakeBreachChecker : IBreachedPasswordChecker
 
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build();
+    /// <summary>Set TEST_PG_ADMIN to a PostgreSQL connection string (a role that may CREATE DATABASE) to run without Docker; otherwise Testcontainers starts postgres:16-alpine.</summary>
+    private static readonly string? ExternalServer = Environment.GetEnvironmentVariable("TEST_PG_ADMIN");
+    private readonly PostgreSqlContainer? _pg = ExternalServer is null ? new PostgreSqlBuilder().WithImage("postgres:16-alpine").Build() : null;
+    private string _serverCs = "";
+    private string _mainCs = "";
     public ApiFactory Factory { get; private set; } = null!;
-    public string AdminConnectionString => _pg.GetConnectionString();
+    public string AdminConnectionString => _mainCs;
 
     /// <summary>A brand-new database (migrated + seeded) with its own API host and clock — for tests that need to control *every* Super Admin.</summary>
     public async Task<(ApiFactory Factory, TestClock Clock, string ConnectionString)> NewIsolatedAsync()
     {
         var name = "iso_" + Guid.NewGuid().ToString("N");
-        await using (var admin = new Npgsql.NpgsqlConnection(_pg.GetConnectionString()))
-        {
-            await admin.OpenAsync();
-            await using var cmd = admin.CreateCommand(); cmd.CommandText = $"CREATE DATABASE {name}"; await cmd.ExecuteNonQueryAsync();
-        }
-        var cs = new Npgsql.NpgsqlConnectionStringBuilder(_pg.GetConnectionString()) { Database = name }.ConnectionString;
+        var cs = await CreateDatabaseAsync(name);
         var clock = new TestClock(); var f = new ApiFactory(cs, clock);
         using var scope = f.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AnnabaDigitalDbContext>();
@@ -99,17 +98,28 @@ public sealed class PostgresFixture : IAsyncLifetime
     }
     public TestClock Clock { get; } = new();
 
+    private async Task<string> CreateDatabaseAsync(string name)
+    {
+        await using (var admin = new Npgsql.NpgsqlConnection(_serverCs))
+        {
+            await admin.OpenAsync();
+            await using var cmd = admin.CreateCommand(); cmd.CommandText = $"CREATE DATABASE {name}"; await cmd.ExecuteNonQueryAsync();
+        }
+        return new Npgsql.NpgsqlConnectionStringBuilder(_serverCs) { Database = name }.ConnectionString;
+    }
+
     public async Task InitializeAsync()
     {
-        await _pg.StartAsync();
-        Factory = new ApiFactory(_pg.GetConnectionString(), Clock);
+        if (_pg is not null) { await _pg.StartAsync(); _serverCs = _pg.GetConnectionString(); _mainCs = _serverCs; }
+        else { _serverCs = ExternalServer!; _mainCs = await CreateDatabaseAsync("main_" + Guid.NewGuid().ToString("N")); }
+        Factory = new ApiFactory(_mainCs, Clock);
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AnnabaDigitalDbContext>();
         await db.Database.MigrateAsync();
         await Seeder.SeedReferenceDataAsync(db, Clock.UtcNow);
     }
 
-    public async Task DisposeAsync() { await Factory.DisposeAsync(); await _pg.DisposeAsync(); }
+    public async Task DisposeAsync() { await Factory.DisposeAsync(); if (_pg is not null) await _pg.DisposeAsync(); }
 }
 
 [CollectionDefinition("db")] public sealed class DbCollection : ICollectionFixture<PostgresFixture>;

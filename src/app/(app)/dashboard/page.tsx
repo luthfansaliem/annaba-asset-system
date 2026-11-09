@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
+import { GreetingHero, type HeroHighlight } from "@/components/greeting-hero";
 import { Card } from "@/components/ui/card";
-import { BarList, ChartCard, ChartGrid, Columns, Kpi, KpiRow, PALETTE, money } from "@/components/charts/analytics";
+import { BarList, ChartCard, ChartGrid, Columns, Kpi, KpiRow, PALETTE, moneyShort } from "@/components/charts/analytics";
 import { DonutChart, DonutLegend } from "@/components/charts/donut-chart";
 import { QueryBoundary } from "@/components/query-boundary";
 import { EmptyState } from "@/components/data/empty-state";
 import { get } from "@/lib/api/client";
 import type { AnalyticsOverview } from "@/lib/api/types";
+import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
 import { t } from "@/i18n";
 
@@ -21,10 +22,25 @@ const Section = ({ title, href, children }: { title: string; href: string; child
 
 /** The dashboard is about assets only: what the signed-in person holds, then a headline view of each module they may read. Full detail is on each module's analytics page. */
 export default function DashboardPage() {
+  const { user } = useAuth();
   const q = useQuery(() => get<AnalyticsOverview>("/api/analytics/overview"), []);
+  const first = user?.name.split(" ")[0] ?? "";
+  // what needs attention, from the same numbers the cards below show
+  const chips: HeroHighlight[] = [];
+  const d = q.data;
+  if (d) {
+    if (d.mine.overdue) chips.push({ label: t("{n} overdue return(s)", { n: d.mine.overdue }), href: "/my-assets", tone: "warn" });
+    if (d.mine.unconfirmed) chips.push({ label: t("{n} receipt(s) to confirm", { n: d.mine.unconfirmed }), href: "/my-assets", tone: "warn" });
+    if (d.custody?.overdueNow) chips.push({ label: t("{n} overdue return(s) across the company", { n: d.custody.overdueNow }), href: "/assets/analytics", tone: "warn" });
+    if (d.maintenance?.overdue) chips.push({ label: t("{n} overdue work order(s)", { n: d.maintenance.overdue }), href: "/maintenance", tone: "warn" });
+    if (d.register?.warrantyWithin30) chips.push({ label: t("{n} warranty(ies) ending within 30 days", { n: d.register.warrantyWithin30 }), href: "/assets", tone: "info" });
+    if (d.custody?.requestsPending) chips.push({ label: t("{n} request(s) waiting", { n: d.custody.requestsPending }), href: "/asset-requests", tone: "info" });
+    if (d.stocktake?.open) chips.push({ label: t("A stocktake is open"), href: "/assets/stocktakes", tone: "info" });
+    if (!chips.length) chips.push({ label: t("All clear — nothing needs attention"), tone: "ok" });
+  }
   return (
     <>
-      <PageHeader title={t("Dashboard")} description={t("Your assets and how the asset programme is doing.")} />
+      <GreetingHero name={first} subtitle={t("Here's how your assets and the asset programme are doing today.")} highlights={chips} />
       <QueryBoundary q={q} rows={6}>{(d) => {
         const m = d.mine; const any = d.register || d.custody || d.stocktake || d.maintenance || d.finance;
         const seg = (d.register?.byStatus ?? []).map((s, i) => ({ label: t(STATUS[s.label] ?? s.label), value: s.value, color: PALETTE[i % PALETTE.length] }));
@@ -45,7 +61,7 @@ export default function DashboardPage() {
                   <Kpi label={t("Active assets")} value={d.register.total} />
                   <Kpi label={t("In use")} value={`${d.register.utilizationPercent}%`} />
                   <Kpi label={t("Warranty ends within 30 days")} value={d.register.warrantyWithin30} tone={d.register.warrantyWithin30 > 0 ? "warn" : undefined} />
-                  {d.register.costByCurrency?.map((c) => <Kpi key={c.currency} label={t("Acquisition cost ({cur})", { cur: c.currency })} value={money(c.value, c.currency)} />)}
+                  {d.register.costByCurrency?.map((c) => <Kpi key={c.currency} label={t("Acquisition cost ({cur})", { cur: c.currency })} value={moneyShort(c.value, c.currency)} />)}
                 </KpiRow>
                 <ChartGrid>
                   <ChartCard title={t("By status")}>{seg.length ? <div className="donut-wrap"><DonutChart segments={seg} centerLabel={t("assets")} label={t("Assets by status")} /><DonutLegend segments={seg} /></div> : <p className="muted">{t("Nothing to show yet.")}</p>}</ChartCard>
@@ -72,7 +88,7 @@ export default function DashboardPage() {
             )}
             {d.finance && (
               <Section title={t("Finance")} href="/finance/analytics">
-                <KpiRow>{d.finance.currencies.map((c) => <Kpi key={c.currency} label={t("Book value ({cur})", { cur: c.currency })} value={money(c.bookValue, c.currency)} hint={`${t("Cost")} ${money(c.cost, c.currency)}`} />)}<Kpi label={t("Without a policy")} value={d.finance.noPolicy} tone={d.finance.noPolicy > 0 ? "warn" : undefined} /></KpiRow>
+                <KpiRow>{d.finance.currencies.map((c) => <Kpi key={c.currency} label={t("Book value ({cur})", { cur: c.currency })} value={moneyShort(c.bookValue, c.currency)} hint={`${t("Cost")} ${moneyShort(c.cost, c.currency)}`} />)}<Kpi label={t("Without a policy")} value={d.finance.noPolicy} tone={d.finance.noPolicy > 0 ? "warn" : undefined} /></KpiRow>
               </Section>
             )}
           </>

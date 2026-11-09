@@ -2,16 +2,16 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Annaba Asset Identity & Access",
+    name: "Annaba Asset – Enterprise Asset Management",
     short_name: "Annaba Asset",
-    description: "Enterprise authentication and user management workspace",
+    description: "Enterprise asset management workspace",
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",
     orientation: "any",
     background_color: "#f5f8fe",
     theme_color: "#0b62e6",
-    categories: ["business", "productivity", "security"],
+    categories: ["business", "productivity"],
     icons: [
       { src: "/icons/192", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/512", sizes: "512x512", type: "image/png", purpose: "any" },

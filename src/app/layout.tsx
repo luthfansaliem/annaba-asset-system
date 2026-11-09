@@ -10,8 +10,8 @@ import { ServiceWorkerRegister } from "@/components/sw-register";
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
 export const metadata: Metadata = {
-  title: "Annaba Asset – Identity & Access",
-  description: "Enterprise authentication and user management",
+  title: "Annaba Asset – Enterprise Asset Management",
+  description: "Register, track, maintain and depreciate company assets: custody, stocktake, maintenance, finance and analytics",
   applicationName: "Annaba Asset",
   appleWebApp: { capable: true, title: "Annaba Asset", statusBarStyle: "default" },
   formatDetection: { telephone: false },

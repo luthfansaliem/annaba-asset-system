@@ -1,0 +1,72 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { PageHeader } from "@/components/page-header";
+import { Panel } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Overlay } from "@/components/ui/overlay";
+import { Field, SelectInput } from "@/components/ui/field";
+import { DataTable, type Column } from "@/components/data/data-table";
+import { EmptyState } from "@/components/data/empty-state";
+import { get, post } from "@/lib/api/client";
+import type { MyAssetItem } from "@/lib/api/types";
+import { useQuery } from "@/lib/hooks";
+import { fmtDate } from "@/lib/format";
+import { useRun } from "@/lib/use-run";
+import { t } from "@/i18n";
+
+function ReportDrawer({ asset, onClose }: { asset: MyAssetItem | null; onClose: () => void }) {
+  const run = useRun(); const [kind, setKind] = useState("ReportDamaged"); const [reason, setReason] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr("");
+    if (!asset) return;
+    if (reason.trim().length < 10) { setErr(t("Explain what happened (at least 10 characters).")); return; }
+    setBusy(true);
+    const r = await run(() => post("/api/asset-requests", { kind, assetId: asset.id, reason }), t("Report sent. Someone will review it."), { silent: true });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setReason(""); setKind("ReportDamaged"); onClose();
+  }
+  return (
+    <Overlay open={!!asset} onClose={onClose} side="right" title={t("Report a problem")} description={asset ? `${asset.tag} · ${asset.name}` : undefined}
+      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="report-form" disabled={busy}>{busy ? t("Sending…") : t("Send report")}</Button></>}>
+      <form id="report-form" className="stack" noValidate onSubmit={submit}>
+        {err && <div className="form-alert err" role="alert">{err}</div>}
+        <Field label={t("What happened?")} htmlFor="rp-kind">
+          <SelectInput id="rp-kind" data-autofocus value={kind} options={[{ value: "ReportDamaged", label: t("It is damaged") }, { value: "ReportLost", label: t("It is lost or stolen") }]} onChange={(e) => setKind(e.target.value)} />
+        </Field>
+        <Field label={t("Tell us more")} htmlFor="rp-reason" required><textarea id="rp-reason" rows={4} maxLength={500} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </form>
+    </Overlay>
+  );
+}
+
+/** CUS-008 — what the signed-in person holds right now. Everyone can open this page; it only ever shows their own assets and never costs. */
+export default function MyAssetsPage() {
+  const q = useQuery(() => get<MyAssetItem[]>("/api/me/assets"), []);
+  const [report, setReport] = useState<MyAssetItem | null>(null);
+  const rows = q.data ?? []; const run = useRun();
+  const confirm = async (a: MyAssetItem) => { if ((await run(() => post(`/api/assignments/${a.assignmentId}/acknowledge`), t("Thank you. Receipt confirmed."))).ok) q.reload(); };
+  const cols: Column<MyAssetItem>[] = [
+    { key: "tag", header: t("Tag"), cell: (a) => <b>{a.tag}</b> },
+    { key: "name", header: t("Asset"), cell: (a) => <>{a.name}<small className="sub">{a.categoryName}</small></> },
+    { key: "loc", header: t("Location"), className: "hide-sm", cell: (a) => a.locationName ?? "—" },
+    { key: "since", header: t("With you since"), cell: (a) => fmtDate(a.assignedAt) },
+    { key: "due", header: t("Return by"), className: "hide-sm", cell: (a) => (a.dueDate ? fmtDate(a.dueDate) : "—") },
+    { key: "cond", header: t("Condition"), className: "hide-md", cell: (a) => t(a.conditionOut) },
+    { key: "rc", header: t("Receipt"), className: "hide-sm", cell: (a) => a.receiptNo ? <><Link href={`/assets/receipt/${a.assignmentId}`}>{a.receiptNo}</Link>{a.acknowledgedAt ? <small className="sub">{t("Confirmed {date}", { date: fmtDate(a.acknowledgedAt) })}</small> : <small className="sub">{t("Not confirmed yet")}</small>}</> : "—" },
+    { key: "act", header: "", cell: (a) => <span className="row" style={{ gap: 6 }}>{!a.acknowledgedAt && a.receiptNo && <Button size="sm" variant="primary" onClick={() => confirm(a)}>{t("Confirm receipt")}</Button>}<Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button></span> },
+  ];
+  return (
+    <>
+      <PageHeader title={t("My Assets")} description={t("Equipment that is with you right now.")} />
+      <Panel>
+        {!q.loading && !q.error && rows.length === 0
+          ? <EmptyState title={t("Nothing with you")} description={t("Assets handed to you appear here.")} />
+          : <DataTable label={t("My assets")} columns={cols} rows={rows} rowKey={(a) => a.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
+      </Panel>
+      <ReportDrawer asset={report} onClose={() => setReport(null)} />
+    </>
+  );
+}

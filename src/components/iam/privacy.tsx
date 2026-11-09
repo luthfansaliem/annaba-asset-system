@@ -25,7 +25,7 @@ export function PrivacyTab() {
     setBusy(false);
     if (!r.ok) return;
     const url = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: "application/json" }));
-    const a = document.createElement("a"); a.href = url; a.download = `annaba-digital-my-data-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
+    const a = document.createElement("a"); a.href = url; a.download = `annaba-asset-my-data-${new Date().toISOString().slice(0, 10)}.json`; a.click(); URL.revokeObjectURL(url);
   }
 
   const ask = () => setConfirm({

@@ -73,9 +73,9 @@ describe("service worker caching policy (never cache personalised data)", () => 
     let p: Promise<unknown> = Promise.resolve();
     sw.listeners.message({ data: "CLEAR_CACHES", waitUntil: (x: Promise<unknown>) => { p = x; } }); await p;
     expect(sw.stores.size).toBe(0);
-    sw.stores.set("annaba-digital-static-v0", new Map());
-    await sw.sandbox.caches.open("annaba-digital-static-v1");
+    sw.stores.set("annaba-asset-static-v0", new Map());
+    await sw.sandbox.caches.open("annaba-asset-static-v1");
     sw.listeners.activate({ waitUntil: (x: Promise<unknown>) => { p = x; } }); await p;
-    expect([...sw.stores.keys()]).toEqual(["annaba-digital-static-v1"]);
+    expect([...sw.stores.keys()]).toEqual(["annaba-asset-static-v1"]);
   });
 });

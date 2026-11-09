@@ -1,5 +1,5 @@
 {
-  "name": "annaba-application-template",
+  "name": "annaba-asset",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -11,9 +11,9 @@
     "test": "vitest run",
     "db:up": "docker compose -f docker-compose.dev.yml up -d",
     "db:down": "docker compose -f docker-compose.dev.yml down",
-    "api:run": "dotnet run --project api/src/AnnabaDigital.Api --no-launch-profile",
-    "api:test": "dotnet test api/AnnabaDigital.sln",
-    "api:build": "dotnet build api/AnnabaDigital.sln",
+    "api:run": "dotnet run --project api/src/AnnabaAsset.Api --no-launch-profile",
+    "api:test": "dotnet test api/AnnabaAsset.sln",
+    "api:build": "dotnet build api/AnnabaAsset.sln",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium"
   },

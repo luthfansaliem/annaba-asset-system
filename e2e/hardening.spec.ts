@@ -75,12 +75,14 @@ test("role: duplicate then archive moves it out of the active list", async ({ pa
   await dlg.locator("input[type=checkbox]").first().check();
   await dlg.getByRole("button", { name: /save role/i }).click();
   await reauthIfAsked(page);
-  await expect(page.getByText(name).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: `Actions for ${name}` })).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 }); // a toast sits over the last row's menu button at the bottom right until it fades
 
   await page.getByRole("button", { name: `Actions for ${name}` }).click();
   await page.getByRole("menuitem", { name: "Duplicate" }).click();
   await reauthIfAsked(page);
   await expect(page.getByText(`${name} duplicated.`)).toBeVisible();
+  await expect(page.locator(".toast")).toHaveCount(0, { timeout: 15_000 });
 
   await page.getByRole("button", { name: `Actions for ${name}` }).first().click();
   await page.getByRole("menuitem", { name: "Archive" }).click();

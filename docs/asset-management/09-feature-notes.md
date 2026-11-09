@@ -1,0 +1,51 @@
+# Catatan fitur tambahan (selesai setelah Fase 6)
+
+Aturan perilaku fitur yang ditambahkan sesudah fase utama. Dibaca bersama PRD §6 (kebutuhan) dan `08-operations.md` (operasi).
+
+## Lampiran (AST lampiran)
+Foto dan dokumen disimpan di database (bytea) per organisasi; jenis berkas diperiksa dari isi (header), bukan dari nama/ekstensi. Satu foto sampul per asset (dijamin indeks parsial). Foto sampul tampil di daftar register. Batas ukuran dan jenis ada di `ImageInspector`/`AttachmentService`.
+
+## Vendor, model, komponen, duplikat, bulk create (MST-004/005, AST-007/008)
+- Vendor dan model: milik organisasi, diarsipkan (bukan dihapus), nama unik yang masih aktif; model terikat ke kategori dan kategorinya tidak bisa diganti setelah dipakai.
+- Komponen: `ParentAssetId`, maksimal 5 tingkat, tidak boleh melingkar; asset induk tidak bisa dibuat menjadi turunannya sendiri.
+- Duplikat: form asset terisi dari asset lain **tanpa nomor seri** dan status kembali "In stock".
+- Bulk create: 2–100 asset sekaligus, semua berhasil atau tidak ada yang tersimpan, tiap asset dapat tag sendiri; nomor seri opsional (satu per baris, tidak boleh ganda).
+
+## Transfer dan berita acara serah terima (CUS-003/005)
+- Transfer memindahkan asset yang sedang dipegang langsung ke orang lain (dan opsional ke lokasi/pusat biaya baru) dalam **satu transaksi**: custody pertama ditutup lalu custody baru dibuka, jadi asset tidak pernah "tanpa pemegang". Izin: `assets.assign`. Tidak ada alur persetujuan tambahan; yang berwenang menyerahkan asset juga berwenang memindahkannya. Pemegang lama dan baru tercatat di riwayat, linimasa asset, dan audit.
+- Setiap serah (check-out maupun transfer) mendapat nomor berita acara `BA-{tahun}-{nomor 6 digit}` dari penghitung atomik per organisasi (unik per organisasi lewat indeks). Serah yang dibuat sebelum fitur ini tidak punya nomor.
+- Halaman berita acara (`/assets/receipt/{id}`) bisa dicetak dengan kolom tanda tangan. Yang boleh membaca: penerima, dan siapa pun yang punya `assets.read`. Orang lain mendapat 404.
+- Penerima menekan "Konfirmasi penerimaan" sekali (idempoten), hanya selama masih memegang asset; tercatat di linimasa dan audit. Konfirmasi belum menjadi syarat apa pun (hanya bukti), dan ini bukan tanda tangan elektronik berkekuatan hukum.
+
+## Koreksi untuk bulan yang sudah ditutup (FIN-004)
+- Bulan yang sudah ditutup tidak pernah diubah. Kesalahan diperbaiki dengan **koreksi bertanda** (positif = menambah penyusutan, negatif = menarik kembali) yang dicatat di bulan berjalan dan merujuk ke bulan yang dikoreksi. Wajib ada alasan (10–500 karakter). Izin: `finance.manage`.
+- Hanya untuk bulan yang sudah ditutup dan memang ada penyusutan asset itu di bulan tersebut. Total akumulasi setelah koreksi harus tetap di antara 0 dan (biaya − nilai residu).
+- Koreksi tidak bisa diubah/dihapus (trigger append-only, seperti `depreciation_entries`). Akumulasi dan nilai buku asset, ringkasan keuangan, dan nilai buku saat disposal sudah memperhitungkan koreksi; ekspor CSV bulan berjalan memuat barisnya ("Adjustment of yyyy-MM").
+- Run bulanan berikutnya menyesuaikan diri: bulan-bulan sisa dikecilkan agar total tidak melewati biaya − residu, dan bulan terakhir mengambil sisanya.
+- Jumlah koreksi tidak ditulis di linimasa/audit (sama seperti biaya lain).
+
+## Pemeriksaan acak dan jadwal stock opname (STK-006)
+- **Sampling**: saat memulai hitungan, isi persentase 1–100. Sebagian asset dalam cakupan dipilih acak (pengacak kriptografis, minimal satu asset) dan hanya itu yang dihitung; ringkasan mencatat persentase dan jumlah asset dalam cakupan. 100 atau kosong = hitung semua. Asset dalam cakupan yang tidak terpilih **ditolak** saat dipindai (supaya tidak menjadi "tak terduga"); asset di luar cakupan tetap menjadi temuan tak terduga seperti biasa.
+- **Jadwal**: ulangi tiap 1–24 bulan, dengan cakupan lokasi/kategori dan persentase sampling opsional. `MaintenanceScheduler` memulai hitungan yang jadwalnya jatuh tempo (nama "{jadwal} {tanggal}"), memajukan tanggal berikutnya (melewati periode yang terlewat), dan mengirim email ke yang punya `stocktake.manage`. Bila masih ada hitungan terbuka, jadwal menunggu (tidak menggandakan). Bila tidak ada asset dalam cakupan, jadwal maju tanpa membuat hitungan. Aman dijalankan dari beberapa instance (versi baris + satu hitungan terbuka dijamin indeks). Tombol manual: `POST /api/stocktake-schedules/run`.
+- Mode offline tetap belum ada.
+
+## Yang sengaja belum dibuat
+API key/webhook/integrasi ERP (belum ada sistem tujuan), mode offline, penyusutan fiskal. Lihat `progress-report.md`.
+
+## Penyusutan fiskal (pajak)
+- Dihitung, **tidak disimpan** bulan demi bulan, dari golongan pajak per asset (`FiscalGroup`) dan metode (`FiscalMethod`) yang diatur di tab Keuangan asset (izin `finance.manage`). Tidak mengubah penyusutan komersial.
+- Aturan (PMK-96/PMK.03/2009, **indikatif**): Golongan 1 = 4 tahun, 2 = 8, 3 = 16, 4 = 20; bangunan permanen 20 tahun, tidak permanen 10 tahun; tanpa nilai residu. Garis lurus membagi biaya rata per bulan. Saldo menurun memakai dua kali tarif garis lurus (50%, 25%, 12,5%, 10%) atas saldo awal tahun, dibagi 12 bulan; tahun terakhir mengambil sisa. Bangunan hanya garis lurus. Total selalu tepat sama dengan biaya (selisih pembulatan di bulan terakhir).
+- Mulai dari bulan mulai-dipakai (kebijakan komersial) atau, bila belum ada, bulan tanggal perolehan.
+- Laporan `/finance/fiscal` (+ CSV): per tahun, penyusutan pajak, nilai buku pajak, penyusutan komersial yang dibukukan pada tahun itu (termasuk koreksi), dan selisihnya per mata uang. **Konfirmasikan dengan konsultan pajak sebelum dipakai untuk pelaporan**; konvensi seperti prorata bulan pertama dan penggantian ke garis lurus tidak dimodelkan.
+
+## Analitik per modul dan dasbor
+- Endpoint `/api/analytics/{register|custody|stocktake|maintenance|finance}` (izin modul masing-masing) dan `/api/analytics/overview` (semua orang yang masuk; hanya bagian yang boleh dibaca ditampilkan, ditambah "milik saya"). Halaman: **Analitik aset** (tab Register/Custody/Stocktake), **Analitik pemeliharaan**, **Analitik keuangan**, masing-masing di menu grupnya.
+- Semua angka dihitung langsung dari data (tidak disimpan), 12 bulan terakhir. Biaya hanya muncul bila pemanggil punya \`assets.view_cost\` (register, pemeliharaan). **Keuangan**: seluruh endpoint keuangan (analitik, laporan fiskal, penyusutan) dibuka oleh \`finance.read\` dan menampilkan biaya; semua peran bawaan yang punya \`finance.read\` juga punya \`assets.view_cost\`. Bila peran khusus perlu \`finance.read\` tanpa biaya, kebijakan ini harus diubah dulu.
+- Dasbor tidak menampilkan informasi pengguna/keamanan; analitik pengguna tetap di Identity & Access → Overview.
+
+## Pemindaian offline (stocktake)
+- Halaman hitungan yang sudah terbuka tetap bisa memindai tanpa jaringan: pindaian disimpan di perangkat (kunci per pengguna dan per hitungan; hanya tag, hasil, lokasi, catatan), dikirim berurutan saat koneksi kembali (otomatis, tiap 15 dtk, atau "Kirim sekarang"). Pindaian yang ditolak server tersimpan dengan alasannya. Server memakai waktu pindai asli (dibatasi antara mulai hitungan dan sekarang) dan **tidak menimpa** hitungan yang lebih baru; "hilang" bawaan dari *finish counting* bukan pengamatan nyata sehingga pindaian susulan tetap menjadikannya ditemukan; pengiriman ulang yang sama tidak menghapus resolusi.
+- Tidak ada cache halaman (kebijakan service worker: tidak menyimpan HTML/API). Memuat ulang halaman saat offline tidak berfungsi.
+
+## Hasil tinjauan keamanan internal (2026-11-09) dan perbaikannya
+Satu tinjauan terpisah atas kode baru menemukan dan memperbaiki: luapan angka pada analitik biaya (500), cakupan API key yang melebihi izin pembuatnya, pengalihan webhook tanpa konfirmasi kata sandi, pindaian susulan yang hilang setelah *finish counting*, retry yang menghapus resolusi, pemindahan lokasi/pusat biaya lewat transfer tanpa \`assets.update\`, laporan fiskal untuk asset yang sudah dilepas, tren nilai buku yang memasukkan asset non-aktif, koreksi ganda serentak, pengaktifan ulang endpoint webhook oleh pengirim, peristiwa hilang saat endpoint dijeda, dan rentang alamat cadangan (NAT64/6to4/Teredo, dokumentasi) pada filter SSRF. Semua punya tes regresi. Belum diperbaiki (diketahui): run penyusutan yang bersamaan persis dengan koreksi bisa melewati batas biaya−residu (jendela sangat sempit; periksa angka setelah koreksi besar).

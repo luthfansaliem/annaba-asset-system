@@ -27,9 +27,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with: { dotnet-version: 10.0.x }
-      - run: dotnet test api/AnnabaDigital.sln -c Release
+      - run: dotnet test api/AnnabaAsset.sln -c Release
       - name: Production image builds
-        run: docker build -t annaba-digital-api:ci ./api
+        run: docker build -t annaba-asset-api:ci ./api
 
   e2e:
     runs-on: ubuntu-latest
@@ -37,10 +37,10 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_USER: annaba_digital, POSTGRES_PASSWORD: annaba_digital_dev, POSTGRES_DB: annaba_digital }
+        env: { POSTGRES_USER: annaba_asset, POSTGRES_PASSWORD: annaba_asset_dev, POSTGRES_DB: annaba_asset }
         ports: ["5432:5432"]
         options: >-
-          --name annaba-digital-dev-db --health-cmd "pg_isready -U annaba_digital" --health-interval 5s --health-timeout 5s --health-retries 10
+          --name annaba-asset-dev-db --health-cmd "pg_isready -U annaba_asset" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

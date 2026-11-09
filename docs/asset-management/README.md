@@ -15,6 +15,7 @@ Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas templat
 | [10-integration-api.md](10-integration-api.md) | API key baca-saja dan webhook bertanda tangan: cakupan, endpoint, keamanan, pengulangan |
 | [11-deploy-coolify.md](11-deploy-coolify.md) | Deploy ke Coolify (asset.annabadigital.io): langkah, rahasia, verifikasi |
 | [12-demo-and-positioning.md](12-demo-and-positioning.md) | Data demo, alur presentasi ±40 menit, kekuatan vs alternatif, manfaat per peran, batasan jujur |
+| [13-ai-design.md](13-ai-design.md) | Usulan rancangan AI per tenant (belum disetujui, belum ada kode): prinsip, konfigurasi tiga lapis, privasi, empat fitur, ancaman, pengujian, tahapan, keputusan terbuka |
 | [slice-1-report.md](slice-1-report.md) | Laporan & bukti Fase 1 |
 | [progress-report.md](progress-report.md) | Laporan kemajuan terkini: apa yang jalan, bukti, sisa pekerjaan |
 

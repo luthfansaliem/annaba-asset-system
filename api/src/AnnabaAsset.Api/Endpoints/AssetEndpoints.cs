@@ -1,6 +1,7 @@
 using AnnabaAsset.Api.Http;
 using AnnabaAsset.Application.Assets;
 using AnnabaAsset.Application.Auth;
+using AnnabaAsset.Domain;
 using AnnabaAsset.Domain.Security;
 
 namespace AnnabaAsset.Api.Endpoints;
@@ -16,6 +17,7 @@ public static class AssetEndpoints
         MapMaintenance(app);
         MapFinance(app);
         MapReports(app);
+        MapFiles(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -67,6 +69,35 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapFiles(IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/assets/{id:guid}/files", async (Guid id, AttachmentService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        app.MapPost("/api/assets/{id:guid}/files", async (Guid id, string? name, string? description, AttachmentService svc, HttpContext ctx) =>
+        {
+            // cap at the socket before anything is buffered; the loop enforces the same limit on every host
+            var max = AttachmentService.DocumentMaxBytes;
+            if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } cap) cap.MaxRequestBodySize = max + 1;
+            using var ms = new MemoryStream(); var buf = new byte[32 * 1024]; int n;
+            while ((n = await ctx.Request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
+            {
+                if (ms.Length + n > max) throw DomainException.Validation("The file is too large.", new Dictionary<string, string> { ["file"] = "The file must be 10 MB or smaller." });
+                ms.Write(buf, 0, n);
+            }
+            var r = await svc.UploadAsync(id, name, description, ms.ToArray(), ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.Created($"/api/files/{r.Id}", r);
+        }).RequirePermission(Permissions.AssetsUpdate);
+        // always an exact type, never sniffed or rendered as a page; documents download instead of opening
+        app.MapGet("/api/files/{id:guid}", async (Guid id, AttachmentService svc, HttpContext ctx) =>
+        {
+            var f = await svc.GetAsync(id, ctx.RequestAborted);
+            ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox"; ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers.ETag = f.ETag; ctx.Response.Headers.CacheControl = "private, max-age=300";
+            return f.Inline ? Results.File(f.Bytes, f.ContentType) : Results.File(f.Bytes, f.ContentType, f.FileName);
+        }).RequirePermission(Permissions.AssetsRead);
+        app.MapPost("/api/files/{id:guid}/cover", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.SetPrimaryAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
+        app.MapDelete("/api/files/{id:guid}", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.DeleteAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
     }
 
     private static void MapReports(IEndpointRouteBuilder app)

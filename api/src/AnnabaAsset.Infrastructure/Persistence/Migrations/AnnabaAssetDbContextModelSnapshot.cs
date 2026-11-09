@@ -604,6 +604,85 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("asset_assignments", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<byte[]>("Bytes")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("bytes");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("file_name");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_primary");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Sha256")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("sha256");
+
+                    b.Property<long>("Size")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.Property<Guid?>("UploadedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("uploaded_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_attachments");
+
+                    b.HasIndex("AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_asset_attachments_primary")
+                        .HasFilter("is_primary");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_asset_attachments_tenant_id");
+
+                    b.ToTable("asset_attachments", (string)null);
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetCategory", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2994,6 +3073,23 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asset_assignments_tenants_tenant_id");
 
                     b.Navigation("Holder");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetAttachment", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_attachments_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_attachments_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetCategory", b =>

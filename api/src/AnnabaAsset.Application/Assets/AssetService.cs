@@ -13,13 +13,13 @@ using AnnabaAsset.Domain.Security;
 namespace AnnabaAsset.Application.Assets;
 
 public sealed record AssetListItem(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
-    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt, Guid? HolderUserId = null, string? HolderName = null);
+    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null);
 
 /// <summary><c>AcquisitionCost</c> is omitted from the JSON entirely unless the caller holds <c>assets.view_cost</c> (PRD AST-013).</summary>
 public sealed record AssetDetail(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
     Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? AcquisitionDate, string Currency, DateOnly? WarrantyUntil,
     string? Notes, Dictionary<string, JsonElement> CustomFields, int Version, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost, Guid? HolderUserId = null, string? HolderName = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost, Guid? HolderUserId = null, string? HolderName = null, Guid? PhotoId = null);
 
 public sealed record SaveAsset(string? Name, Guid? CategoryId, string? SerialNo, string? Status, Guid? LocationId, Guid? CostCenterId, DateOnly? AcquisitionDate,
     decimal? AcquisitionCost, string? Currency, DateOnly? WarrantyUntil, string? Notes, Dictionary<string, JsonElement>? CustomFields, int? Version);
@@ -72,7 +72,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             _ => query.OrderByDescending(a => a.CreatedAt).ThenBy(a => a.Tag),
         };
         var rows = await query.Skip((page - 1) * size).Take(size).Select(a => new AssetListItem(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(),
-            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt, a.HolderUserId, a.Holder != null ? a.Holder.Name : null)).ToListAsync(ct);
+            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt, a.HolderUserId, a.Holder != null ? a.Holder.Name : null, db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefault())).ToListAsync(ct);
         return new PagedResult<AssetListItem>(rows, page, size, total);
     }
 
@@ -99,7 +99,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         var canCost = await CanSeeCostAsync(actor, ct);
         return new AssetDetail(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(), a.LocationId, a.Location?.Name, a.CostCenterId, a.CostCenter?.Name,
             a.AcquisitionDate, a.Currency, a.WarrantyUntil, a.Notes, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(a.CustomFieldsJson, Json) ?? [], a.Version, a.ArchivedAt != null,
-            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null, a.HolderUserId, a.Holder?.Name);
+            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null, a.HolderUserId, a.Holder?.Name, await db.AssetAttachments.Where(x => x.AssetId == a.Id && x.IsPrimary).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct));
     }
 
     private async Task<bool> CanSeeCostAsync(SessionPrincipal actor, CancellationToken ct)

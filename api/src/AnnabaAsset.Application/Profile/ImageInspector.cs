@@ -24,6 +24,16 @@ public static class ImageInspector
         return info;
     }
 
+    /// <summary>The same header checks for asset photos: bigger files and pictures are fine, but the bytes must really be a PNG, JPEG or WebP.</summary>
+    public static ImageInfo InspectPhoto(byte[] b, int maxBytes, int maxSide = 12_000)
+    {
+        if (b.Length == 0) throw Bad("Choose a file to upload.");
+        if (b.Length > maxBytes) throw Bad($"The file must be {maxBytes / (1024 * 1024)} MB or smaller.");
+        var info = Png(b) ?? Jpeg(b) ?? WebP(b) ?? throw Bad("Use a PNG, JPEG or WebP image.");
+        if (info.Width < 16 || info.Height < 16 || info.Width > maxSide || info.Height > maxSide) throw Bad($"The image must be between 16×16 and {maxSide}×{maxSide} pixels.");
+        return info;
+    }
+
     private static DomainException Bad(string msg) => DomainException.Validation(msg, new Dictionary<string, string> { ["file"] = msg });
     private static int BE32(byte[] b, int o) => (b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3];
 

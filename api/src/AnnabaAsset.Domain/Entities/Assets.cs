@@ -362,3 +362,24 @@ public class Disposal : ITenantScoped
     public decimal? GainLoss { get; set; }
     public Asset? Asset { get; set; }
 }
+
+public enum AttachmentKind { Photo, Document }
+
+/// <summary>A picture or paper that belongs to an asset (invoice, warranty, manual). Stored with the asset's data; always served back as an exact type, never sniffed.</summary>
+public class AssetAttachment : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public AttachmentKind Kind { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "";
+    public long Size { get; set; }
+    public string? Description { get; set; }
+    /// <summary>The photo shown next to the asset in lists (at most one per asset).</summary>
+    public bool IsPrimary { get; set; }
+    public byte[] Bytes { get; set; } = [];
+    public string Sha256 { get; set; } = "";
+    public DateTimeOffset UploadedAt { get; set; }
+    public Guid? UploadedBy { get; set; }
+}

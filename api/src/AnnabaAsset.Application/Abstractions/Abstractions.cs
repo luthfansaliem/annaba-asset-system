@@ -53,6 +53,7 @@ public interface IAppDb
     DbSet<DepreciationEntry> DepreciationEntries { get; }
     DbSet<FiscalPeriod> FiscalPeriods { get; }
     DbSet<Disposal> Disposals { get; }
+    DbSet<AssetAttachment> AssetAttachments { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Discards tracked changes. Required after a rolled-back transaction so stale entity state can never be saved later.</summary>
     void ResetTracking();

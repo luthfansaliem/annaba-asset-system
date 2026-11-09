@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { DonutChart, DonutLegend, type DonutSegment } from "@/components/charts/donut-chart";
-import { BarList, ChartCard, ChartGrid, Columns, Gauge, Kpi, KpiRow, NoData, PALETTE, Trendline, TrendColumns, compact, money } from "@/components/charts/analytics";
+import { BarList, ChartCard, ChartGrid, Columns, Gauge, Kpi, KpiRow, NoData, PALETTE, Trendline, TrendColumns, compact, money, moneyShort } from "@/components/charts/analytics";
 import { QueryBoundary } from "@/components/query-boundary";
 import { get } from "@/lib/api/client";
 import type { CustodyAnalytics, FinanceAnalytics, MaintenanceAnalytics, RegisterAnalytics, StocktakeAnalytics } from "@/lib/api/types";
@@ -30,7 +30,7 @@ export function RegisterView({ d }: { d: RegisterAnalytics }) {
         <Kpi label={t("In use")} value={pct(d.utilizationPercent)} hint={t("of assets that can be used")} />
         <Kpi label={t("Warranty ends within 30 days")} value={d.warrantyWithin30} tone={d.warrantyWithin30 > 0 ? "warn" : undefined} hint={t("{n} within 90 days", { n: d.warrantyWithin90 })} />
         <Kpi label={t("Warranty expired")} value={d.warrantyExpired} tone={d.warrantyExpired > 0 ? "bad" : undefined} hint={t("{n} without a warranty date", { n: d.withoutWarranty })} />
-        {d.costByCurrency?.map((c) => <Kpi key={c.currency} label={t("Acquisition cost ({cur})", { cur: c.currency })} value={money(c.value, c.currency)} />)}
+        {d.costByCurrency?.map((c) => <Kpi key={c.currency} label={t("Acquisition cost ({cur})", { cur: c.currency })} value={moneyShort(c.value, c.currency)} />)}
       </KpiRow>
       <ChartGrid>
         <DonutCard title={t("By status")} rows={d.byStatus} center={t("assets")} />
@@ -128,7 +128,7 @@ export function FinanceView({ d }: { d: FinanceAnalytics }) {
         <Kpi label={t("Below threshold")} value={d.belowThreshold} />
         <Kpi label={t("Months open / closed")} value={`${d.openMonths} / ${d.closedMonths}`} />
         <Kpi label={t("Corrections")} value={d.corrections} hint={d.correctionTotals.map((c) => money(c.value, c.currency)).join(" · ") || undefined} />
-        {d.currencies.map((c) => <Kpi key={c.currency} label={t("Book value ({cur})", { cur: c.currency })} value={money(c.bookValue, c.currency)} hint={`${t("Cost")} ${money(c.cost, c.currency)} · ${t("Accumulated")} ${money(c.accumulated, c.currency)}`} />)}
+        {d.currencies.map((c) => <Kpi key={c.currency} label={t("Book value ({cur})", { cur: c.currency })} value={moneyShort(c.bookValue, c.currency)} hint={`${t("Cost")} ${moneyShort(c.cost, c.currency)} · ${t("Accumulated")} ${moneyShort(c.accumulated, c.currency)}`} />)}
       </KpiRow>
       {d.currencies.map((c) => (
         <ChartGrid key={c.currency}>

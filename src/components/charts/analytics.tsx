@@ -7,13 +7,14 @@ import { t } from "@/i18n";
 export const PALETTE = ["#2563eb", "#16a34a", "#f59e0b", "#8b5cf6", "#ef4444", "#14b8a6", "#64748b", "#ec4899"];
 
 export const money = (n: number, cur = "IDR") => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n); } catch { return `${cur} ${n}`; } };
+export const moneyShort = (n: number, cur = "IDR") => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, notation: "compact", maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${compact(n)}`; } };
 export const compact = (n: number) => new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const monthName = (key: string) => { const [y, m] = key.split("-").map(Number); return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" }); };
 
 /** A headline number. */
 export function Kpi({ label, value, hint, tone }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "bad" | "good" }) {
   const color = tone === "bad" ? "var(--red, #dc2626)" : tone === "warn" ? "var(--orange, #d97706)" : tone === "good" ? "var(--green, #15803d)" : undefined;
-  return <Card className="stat"><div><small>{label}</small><div className="v" style={color ? { color } : undefined}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
+  return <Card className="stat"><div><small>{label}</small><div className="v" style={{ ...(color ? { color } : {}), overflowWrap: "anywhere", lineHeight: 1.15 }}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
 }
 export function KpiRow({ children }: { children: React.ReactNode }) {
   return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 14 }}>{children}</div>;
@@ -37,7 +38,7 @@ export function BarList({ items, label, format = (n: number) => String(n), color
     <ul role="list" aria-label={label} style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
       {rows.map((r, i) => (
         <li key={r.label} style={{ display: "grid", gap: 2 }}>
-          <div className="row" style={{ justifyContent: "space-between", gap: 8, fontSize: 13 }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.label}</span><b>{format(r.value)}</b></div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, fontSize: 13 }}><span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{r.label}</span><b style={{ flex: "none" }}>{format(r.value)}</b></div>
           <div style={{ height: 8, borderRadius: 4, background: "var(--line, #e5e7eb)" }} aria-hidden><div style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, height: "100%", borderRadius: 4, background: (colors ?? PALETTE)[i % (colors ?? PALETTE).length] }} /></div>
         </li>
       ))}
@@ -85,9 +86,9 @@ export function Trendline({ points, label, color = PALETTE[0], format = (n: numb
         <path d={`${line} L${x(points.length - 1)} ${height - B} L${x(0)} ${height - B} Z`} fill={color} opacity={0.12} />
         <path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
         {points.map((p, i) => <circle key={p.label} cx={x(i)} cy={y(p.value)} r={3} fill={color}><title>{`${noDates ? p.label : monthName(p.label)}: ${format(p.value)}`}</title></circle>)}
-        {points.map((p, i) => (i % 2 === 0 || i === points.length - 1) && <text key={p.label} x={x(i)} y={height - 6} fontSize="10" textAnchor="middle" style={{ fill: "var(--ink-strong)" }}>{nm(p.label)}</text>)}
+        {points.map((p, i) => (i % 2 === 0 || i === points.length - 1) && <text key={p.label} x={x(i)} y={height - 6} fontSize="10" textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} style={{ fill: "var(--ink-strong)" }}>{nm(p.label)}</text>)}
       </svg>
-      <div className="row" style={{ justifyContent: "space-between", fontSize: 12 }}><span>{format(points[0].value)}</span><span>{format(points[points.length - 1].value)}</span></div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><span>{format(points[0].value)}</span><span>{format(points[points.length - 1].value)}</span></div>
     </>
   );
 }

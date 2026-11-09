@@ -12,7 +12,7 @@ test.describe("analytics", () => {
 
     // dashboard: asset analytics only
     await page.goto("/dashboard");
-    await expect(page.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Good (morning|afternoon|evening)/, level: 1 })).toBeVisible();   // the greeting is back
     await expect(page.getByText("Assets with you")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Register" })).toBeVisible();
     await expect(page.getByText("Active assets").first()).toBeVisible();
@@ -44,7 +44,7 @@ test.describe("analytics", () => {
   test("a plain user sees their own assets on the dashboard and nothing organisation-wide", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: authFile("member") }); const p = await ctx.newPage();
     await p.goto("/dashboard");
-    await expect(p.getByRole("heading", { name: "Dashboard", level: 1 })).toBeVisible();
+    await expect(p.getByRole("heading", { name: /Good (morning|afternoon|evening)/, level: 1 })).toBeVisible();
     await expect(p.getByText("Assets with you")).toBeVisible();
     await expect(p.getByText("Your role has no organisation-wide asset data.")).toBeVisible();
     for (const path of ["register", "custody", "stocktake", "maintenance", "finance"]) expect((await ctx.request.get(`/api/analytics/${path}`)).status(), path).toBe(403);

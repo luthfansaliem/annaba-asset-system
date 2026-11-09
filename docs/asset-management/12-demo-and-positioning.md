@@ -21,6 +21,8 @@ DEMO_BASE_URL=https://asset.annabadigital.io DEMO_EMAIL=<email-admin> DEMO_PASSW
 
 **Akun untuk peragaan peran** (undang lewat Pengguna → Tambah pengguna, butuh SMTP): satu *Asset Manager*, satu *Asset Custodian*, satu *Finance Controller*, satu *User* biasa. Dengan itu "pemohon tidak bisa menyetujui sendiri" dan "biaya tidak terlihat tanpa izin" bisa diperagakan hidup.
 
+**Seeder tidak membuat karyawan.** Pengguna hanya bisa dibuat lewat undangan email (admin tidak pernah mengisi password), jadi seeder hanya menyerahkan aset ke akun yang menjalankannya: **5 laptop** bila organisasi hanya berisi satu orang, sisanya menyebar bila sudah ada rekan yang aktif. Laptop diberi nama model dan nomor ("Dell Latitude 5440 #27"), tidak memakai nama orang. Alur **Transfer** dan kolom "Dipegang oleh" yang beragam paling baik diperagakan setelah Anda mengundang 2–3 rekan sungguhan sebelum presentasi.
+
 ## 2. Alur presentasi (±40 menit)
 
 Cerita satu kalimat: **"Dari aset dibeli sampai dilepas, semua tercatat, terkendali, dan terlihat nilainya."** Tiap bagian: *tunjukkan → katakan → momen "wow"*.

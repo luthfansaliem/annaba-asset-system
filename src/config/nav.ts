@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, MapPin, Wallet, type LucideIcon,
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, MapPin, Wallet, type LucideIcon,
 } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
@@ -13,6 +13,7 @@ export const nav: NavNode[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { title: "Assets", icon: Boxes, children: [
     { label: "Asset Register", href: "/assets", icon: Package, perm: "assets.read" },
+    { label: "Analytics", href: "/assets/analytics", icon: LineChart, perm: "assets.read" },
     { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
     { label: "Stocktakes", href: "/assets/stocktakes", icon: ScanLine, perm: "stocktake.read" },
     { label: "Reports", href: "/reports", icon: FileBarChart, perm: "asset_reports.read" },
@@ -24,10 +25,12 @@ export const nav: NavNode[] = [
   { title: "Maintenance", icon: Wrench, children: [
     { label: "Work Orders", href: "/maintenance", icon: Wrench, perm: "maintenance.read" },
     { label: "Schedules", href: "/maintenance/schedules", icon: CalendarClock, perm: "maintenance.read" },
+    { label: "Analytics", href: "/maintenance/analytics", icon: LineChart, perm: "maintenance.read" },
   ] },
   { title: "Finance", icon: Landmark, children: [
     { label: "Depreciation", href: "/finance/depreciation", icon: TrendingDown, perm: "finance.read" },
     { label: "Disposals", href: "/finance/disposals", icon: Landmark, perm: "finance.read" },
+    { label: "Analytics", href: "/finance/analytics", icon: LineChart, perm: "finance.read" },
   ] },
   { title: "Identity & Access", icon: Fingerprint, children: [
     { title: "Users", icon: Users, children: [

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { authFile } from "./helpers";
 
 const publicPages = ["/login", "/forgot-password", "/register"];
-const appPages = ["/dashboard", "/users", "/users/all", "/users/invitations", "/roles", "/permissions", "/access-matrix", "/sessions", "/access-requests", "/access-reviews", "/audit", "/security-events", "/profile", "/profile?tab=security", "/settings", "/admin/settings", "/admin/email", "/admin/tenants"];
+const appPages = ["/dashboard", "/users", "/users/all", "/users/invitations", "/roles", "/permissions", "/access-matrix", "/sessions", "/access-requests", "/access-reviews", "/audit", "/security-events", "/profile", "/profile?tab=security", "/settings", "/admin/settings", "/admin/email", "/admin/tenants", "/assets/analytics", "/maintenance/analytics", "/finance/analytics"];
 const widths = [1440, 1366, 1024, 768, 390, 375];
 
 async function axe(page: import("@playwright/test").Page, name: string) {
@@ -34,7 +34,7 @@ test.describe("responsive: no horizontal page overflow", () => {
   test.use({ storageState: authFile("admin") });
   for (const w of widths) test(`${w}px`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: 900 });
-    for (const p of ["/dashboard", "/users/all", "/roles", "/access-matrix", "/audit", "/profile", "/admin/settings", "/admin/email"]) {
+    for (const p of ["/dashboard", "/users/all", "/roles", "/access-matrix", "/audit", "/profile", "/admin/settings", "/admin/email", "/assets/analytics", "/finance/analytics"]) {
       await page.goto(p); await page.waitForLoadState("networkidle");
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       const culprit = over > 1 ? await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).slice(0, 4).map((e) => `${e.tagName}.${String((e as HTMLElement).className).slice(0, 40)}`).join(" | ")) : "";

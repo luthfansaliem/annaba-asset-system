@@ -175,4 +175,27 @@ export type ReportResult = { key: string; title: string; columns: string[]; rows
 export type AssetFile = { id: string; kind: "Photo" | "Document"; fileName: string; contentType: string; size: number; description: string | null; isPrimary: boolean; uploadedAt: string; uploadedByName: string | null };
 export type AssetVendor = { id: string; name: string; contactName: string | null; email: string | null; phone: string | null; taxId: string | null; notes: string | null; archived: boolean; version: number; assetCount: number };
 export type AssetModelRow = { id: string; categoryId: string; categoryName: string; brand: string; name: string; notes: string | null; archived: boolean; version: number; assetCount: number };
+// ── analytics ──
+export type AnCount = { label: string; value: number };
+export type AnPoint = { label: string; value: number };
+export type AnMoney = { currency: string; value: number };
+export type AnTrend = { name: string; points: AnPoint[] };
+export type RegisterAnalytics = {
+  total: number; archived: number; utilizationPercent: number; byStatus: AnCount[]; byCategory: AnCount[]; byLocation: AnCount[]; byAge: AnCount[]; addedPerMonth: AnPoint[];
+  warrantyExpired: number; warrantyWithin30: number; warrantyWithin90: number; withoutWarranty: number; topVendors: AnCount[]; topModels: AnCount[]; costByCurrency?: AnMoney[]; costByCategory?: AnCount[];
+};
+export type CustodyAnalytics = {
+  heldNow: number; overdueNow: number; dueIn7Days: number; avgHoldingDays: number | null; handOversPerMonth: AnPoint[]; returnsPerMonth: AnPoint[]; transfersPerMonth: AnPoint[]; returnCondition: AnCount[];
+  topHolders: AnCount[]; requestsPending: number; requestsByStatus: AnCount[]; avgDecisionHours: number | null; requestsPerMonth: AnPoint[]; receiptsUnconfirmed: number;
+};
+export type StocktakeAnalytics = { counts: number; open: number; latestAccuracy: number | null; avgAccuracy: number | null; avgDaysToClose: number | null; accuracyPerCount: AnPoint[]; differences: AnCount[]; resolutions: AnCount[]; openProgressPercent: number | null };
+export type MaintenanceAnalytics = {
+  open: number; overdue: number; avgDaysToComplete: number | null; preventiveSharePercent: number; byStatus: AnCount[]; byPriority: AnCount[]; createdPerMonth: AnPoint[]; completedPerMonth: AnPoint[];
+  topAssets: AnCount[]; activeSchedules: number; schedulesDueIn30Days: number; costPerMonth?: AnTrend[]; costByKind?: AnCount[];
+};
+export type FinanceAnalytics = {
+  depreciating: number; noPolicy: number; belowThreshold: number; currencies: { currency: string; cost: number; accumulated: number; bookValue: number; depreciationPerMonth: AnPoint[]; bookValueTrend: AnPoint[] }[];
+  bookValueByCategory: AnCount[]; disposals: AnCount[]; gainLossPerMonth: AnTrend[]; openMonths: number; closedMonths: number; corrections: number; correctionTotals: AnMoney[];
+};
+export type AnalyticsOverview = { register: RegisterAnalytics | null; custody: CustodyAnalytics | null; stocktake: StocktakeAnalytics | null; maintenance: MaintenanceAnalytics | null; finance: FinanceAnalytics | null; mine: { holding: number; dueSoon: number; overdue: number; unconfirmed: number; requestsPending: number } };
 export type BulkCreated = { id: string; tag: string; name: string; serialNo: string | null };

@@ -167,9 +167,9 @@ td{padding:9px 12px;border-top:1px solid var(--line);font-size:13px;vertical-ali
 .cta h3{font-size:18px;font-weight:800}.cta p{color:var(--muted);font-size:13px}
 
 /* crud page */
-.crud-top{display:flex;align-items:center;justify-content:space-between;margin:2px 0 14px;position:relative}
+.crud-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin:2px 0 14px;position:relative}
 .crud-top h1{font-size:26px;font-weight:800;letter-spacing:-.03em}.crud-top p{color:var(--ink-mid);margin-top:4px;font-size:13.5px}
-.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:var(--shadow);gap:2px}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:var(--shadow);gap:2px;max-width:100%;overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button,.seg a{flex:none;white-space:nowrap}
 .seg button{padding:9px 20px;font-weight:600;border-radius:9px;color:var(--navy)}.seg button.on{background:var(--blue);color:#fff}
 .cg{display:grid;gap:12px}
 .cg.r1{grid-template-columns:1.2fr 1fr}
@@ -496,3 +496,15 @@ a.hero-chip:hover{filter:brightness(.96)}
 .receipt h2{margin:0;text-align:center}.receipt-no{text-align:center;color:var(--muted);margin:0}.receipt-ok{color:var(--green,#15803d);font-weight:600}
 .receipt-sign{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:28px}.receipt-sign div{display:grid;gap:6px;text-align:center}.receipt-sign i{display:block;border-bottom:1px solid currentColor;height:56px}.receipt-sign span{font-size:12px;color:var(--muted)}
 @media print{.receipt{border:0;box-shadow:none;max-width:none;padding:0}}
+
+/* a row of controls: used all over as <div className="row" style={{ gap, justifyContent, alignItems }}> */
+.row{display:flex;align-items:center;flex-wrap:wrap}
+/* asset register: one compact line of figures instead of a tall chart card above the table */
+.sum-strip{margin-bottom:14px;padding:14px 20px;display:grid;gap:10px}
+.sum-stats{display:flex;flex-wrap:wrap;gap:8px 32px;margin:0}
+.sum-stats>div{display:flex;align-items:baseline;gap:8px}
+.sum-stats dd{margin:0;font-size:22px;font-weight:800;color:var(--navy);letter-spacing:-.02em}
+.sum-stats dt{font-size:12.5px;color:var(--ink-mid)}
+.sum-status{list-style:none;margin:0;padding:10px 0 0;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px 22px;font-size:12.5px;color:var(--ink-mid)}
+.sum-status li{display:inline-flex;align-items:center;gap:7px}.sum-status b{color:var(--navy)}
+@media(max-width:700px){.crud-top .row .btn{height:34px;padding:0 11px}.sum-stats{gap:6px 20px}}

@@ -7,6 +7,9 @@ const MAP: Record<string, [BadgeTone, string]> = {
   PendingDisposal: ["orange", "Pending disposal"], Disposed: ["gray", "Disposed"], Lost: ["red", "Lost"], Stolen: ["red", "Stolen"], WrittenOff: ["gray", "Written off"],
 };
 
+/** Readable, translated name of a status value (e.g. PendingDisposal → Pending disposal). */
+export const statusLabel = (status: string) => t((MAP[status] ?? ["gray", status])[1]);
+
 export const STATUS_OPTIONS = [{ value: "InStock", label: "In stock" }, { value: "InUse", label: "In use" }];
 
 export function AssetStatusBadge({ status, archived }: { status: string; archived?: boolean }) {

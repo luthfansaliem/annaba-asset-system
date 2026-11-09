@@ -43,7 +43,7 @@ export function ImportUsersDrawer({ open, onClose, onDone }: { open: boolean; on
   return (
     <Overlay open={open} onClose={onClose} side="right" title={t("Import users")} description={t("Invite many people at once from a CSV file. Nobody receives a password.")}
       footer={done ? <Button variant="primary" onClick={onClose}>{t("Close")}</Button> : <><Button onClick={onClose}>{t("Cancel")}</Button>
-        {!check ? <Button variant="primary" disabled={busy || !csv} onClick={() => send(true)}>{busy ? t("Checking…") : t("Check file")}</Button>
+        {!check ? <Button variant="primary" disabled={busy || !csv || roles.length === 0} onClick={() => send(true)}>{busy ? t("Checking…") : t("Check file")}</Button>
           : <Button variant="primary" disabled={busy || okRows === 0} onClick={() => send(false)}>{busy ? t("Importing…") : t("Import {okRows} {v1}", { okRows: okRows, v1: okRows === 1 ? "person" : "people" })}</Button>}</>}>
       <div className="stack">
         {err && <div className="form-alert err" role="alert">{err}</div>}

@@ -87,6 +87,7 @@ export type AssetStatusKey = "InStock" | "InUse" | "InMaintenance" | "Retired" |
 export type AssetListItem = {
   id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
   locationId: string | null; locationName: string | null; costCenterId: string | null; costCenterName: string | null; warrantyUntil: string | null; archived: boolean; createdAt: string;
+  holderUserId?: string | null; holderName?: string | null;
 };
 export type AssetDetail = {
   id: string; tag: string; name: string; categoryId: string; categoryName: string; serialNo: string | null; stage: string; status: AssetStatusKey;
@@ -94,6 +95,7 @@ export type AssetDetail = {
   warrantyUntil: string | null; notes: string | null; customFields: Record<string, string | number | boolean>; version: number; archived: boolean; createdAt: string; updatedAt: string;
   /** Absent unless the signed-in person holds assets.view_cost. */
   acquisitionCost?: number;
+  holderUserId?: string | null; holderName?: string | null;
 };
 export type AssetEventItem = { id: number; ts: string; actor: string; type: string; fromStatus: string | null; toStatus: string | null; reason: string | null };
 export type AssetCount = { label: string; count: number };
@@ -104,3 +106,10 @@ export type AssetSummary = {
   costByCurrency?: { currency: string; total: number }[];
 };
 export type AssetImportResult = { dryRun: boolean; total: number; created: number; failed: number; rows: { line: number; name: string; tag: string | null; status: "ok" | "error"; message: string | null }[] };
+export type HolderOption = { id: string; name: string; email: string; department: string | null };
+export type AssignmentItem = {
+  id: string; holderUserId: string; holderName: string; assignedAt: string; assignedByName: string | null; conditionOut: string; noteOut: string | null; dueDate: string | null;
+  returnedAt: string | null; returnedByName: string | null; conditionIn: string | null; noteIn: string | null;
+};
+export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null };
+export type StatusOption = { status: string; needsReason: boolean };

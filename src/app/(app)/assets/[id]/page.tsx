@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Pencil, Printer, Undo2, UserPlus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { ConfirmOverlay, type ConfirmSpec } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/data/empty-state";
 import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
+import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer } from "@/components/assets/custody";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, CustomFieldDef } from "@/lib/api/types";
@@ -22,7 +23,9 @@ import { fmtDate, fmtDateTime } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
-const EVENT: Record<string, string> = { created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored" };
+const EVENT: Record<string, string> = {
+  created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed",
+};
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
 /** Label/value pairs in the same two-column grid the audit detail uses. */
@@ -30,41 +33,49 @@ function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
   return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
 }
 
+type Tab = "overview" | "custody" | "history";
+
 function Detail() {
   const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
-  const [tab, setTab] = useState<"overview" | "history">("overview"); const [edit, setEdit] = useState(false); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const [tab, setTab] = useState<Tab>("overview"); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [k, setK] = useState(0);
+  const [dlg, setDlg] = useState<null | "edit" | "out" | "in" | "status">(null);
   const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
 
   if (a.error) return <ErrorState message={a.error.message} onRetry={a.reload} />;
   if (!a.data) return <SkeletonRows rows={6} />;
-  const x = a.data;
+  const x = a.data; const held = !!x.holderUserId; const live = !x.archived;
+  const reload = () => { a.reload(); setK((n) => n + 1); };
   const defs: CustomFieldDef[] = cats.data?.find((c) => c.id === x.categoryId)?.customFields ?? []; // labels come from the category; fall back to the key
+  const canHandOut = can("assets.assign") && live && !held && (x.status === "InStock" || x.status === "InUse");
   const archive = () => setConfirm({
     title: t("Archive {name}?", { name: x.name }), danger: true, confirmLabel: t("Archive"), reasonLabel: t("Reason (required)"),
     body: <>{t("It leaves the active register but its history stays. You can restore it later.")}</>,
-    onConfirm: async (reason) => { if ((await run(() => post(`/api/assets/${x.id}/archive`, { reason }), t("Asset archived."))).ok) a.reload(); },
+    onConfirm: async (reason) => { if ((await run(() => post(`/api/assets/${x.id}/archive`, { reason }), t("Asset archived."))).ok) reload(); },
   });
-  const restore = async () => { if ((await run(() => post(`/api/assets/${x.id}/restore`), t("Asset restored."))).ok) a.reload(); };
+  const restore = async () => { if ((await run(() => post(`/api/assets/${x.id}/restore`), t("Asset restored."))).ok) reload(); };
 
   return (
     <Require perm="assets.read">
       <p><Link href="/assets" className="link-btn"><ArrowLeft size={14} /> {t("Back to register")}</Link></p>
       <PageHeader title={x.name} description={`${x.tag} · ${x.categoryName}`}
-        actions={<div className="row" style={{ gap: 8 }}>
+        actions={<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <AssetStatusBadge status={x.status} archived={x.archived} />
+          {canHandOut && <Button variant="primary" onClick={() => setDlg("out")}><UserPlus size={15} /> {t("Check out")}</Button>}
+          {can("assets.assign") && live && held && <Button variant="primary" onClick={() => setDlg("in")}><Undo2 size={15} /> {t("Check in")}</Button>}
+          {can("assets.update") && live && <Button onClick={() => setDlg("status")}><ArrowLeftRight size={15} /> {t("Change status")}</Button>}
           <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
-          {can("assets.update") && !x.archived && <Button onClick={() => setEdit(true)}><Pencil size={15} /> {t("Edit")}</Button>}
+          {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
         </div>} />
-      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "history", label: t("History") }]} />
+      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "history", label: t("History") }]} />
       {tab === "overview" && (
         <div className="stack">
           <Panel title={t("Details")}>
             <Pairs rows={[
               [t("Tag"), x.tag], [t("Category"), x.categoryName], [t("Serial number"), x.serialNo], [t("Status"), <AssetStatusBadge key="s" status={x.status} archived={x.archived} />],
-              [t("Location"), x.locationName], [t("Cost center"), x.costCenterName], [t("Acquisition date"), fmtDate(x.acquisitionDate)], [t("Warranty until"), fmtDate(x.warrantyUntil)],
+              [t("Held by"), x.holderName], [t("Location"), x.locationName], [t("Cost center"), x.costCenterName], [t("Acquisition date"), fmtDate(x.acquisitionDate)], [t("Warranty until"), fmtDate(x.warrantyUntil)],
               ...(x.acquisitionCost !== undefined ? [[t("Acquisition cost"), money(x.acquisitionCost, x.currency)] as [string, React.ReactNode]] : []),
               [t("Last updated"), fmtDateTime(x.updatedAt)],
             ]} />
@@ -72,11 +83,12 @@ function Detail() {
           </Panel>
           {Object.keys(x.customFields).length > 0 && (
             <Panel title={t("Category details")}>
-              <Pairs rows={Object.entries(x.customFields).map(([k, v]): [string, React.ReactNode] => [defs.find((d) => d.key === k)?.label ?? k.replace(/_/g, " "), typeof v === "boolean" ? (v ? t("Yes") : t("No")) : String(v)])} />
+              <Pairs rows={Object.entries(x.customFields).map(([key, v]): [string, React.ReactNode] => [defs.find((d) => d.key === key)?.label ?? key.replace(/_/g, " "), typeof v === "boolean" ? (v ? t("Yes") : t("No")) : String(v)])} />
             </Panel>
           )}
         </div>
       )}
+      {tab === "custody" && <CustodyPanel asset={x} refreshKey={k} />}
       {tab === "history" && (
         <Panel title={t("History")} description={t("Everything that happened to this asset, newest first.")}>
           {ev.error ? <ErrorState message={ev.error.message} onRetry={ev.reload} /> : !ev.data ? <SkeletonRows rows={4} /> : ev.data.length === 0
@@ -86,7 +98,10 @@ function Detail() {
                   <small className="sub">{e.actor} · {fmtDateTime(e.ts)}{e.reason ? ` · ${e.reason}` : ""}</small></li>))}</ol>}
         </Panel>
       )}
-      <AssetFormDrawer open={edit} onClose={() => setEdit(false)} asset={x} onDone={() => a.reload()} />
+      <AssetFormDrawer open={dlg === "edit"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <CheckOutDrawer open={dlg === "out"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <CheckInDrawer open={dlg === "in"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
+      <StatusDrawer open={dlg === "status"} onClose={() => setDlg(null)} asset={x} onDone={reload} />
       <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
     </Require>
   );

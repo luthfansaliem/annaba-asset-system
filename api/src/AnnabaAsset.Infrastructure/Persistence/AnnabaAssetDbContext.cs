@@ -43,6 +43,7 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<Asset> Assets => Set<Asset>();
     public DbSet<AssetEvent> AssetEvents => Set<AssetEvent>();
     public DbSet<AssetTagCounter> AssetTagCounters => Set<AssetTagCounter>();
+    public DbSet<AssetAssignment> AssetAssignments => Set<AssetAssignment>();
 
     /// <summary>Set by the scoped factory registration; null for workers and design time (then nothing is filtered).</summary>
     public ITenantContext? Tenant { get; set; }
@@ -190,6 +191,21 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(x => new { x.AssetId, x.Ts });
         });
+        b.Entity<AssetAssignment>(e =>
+        {
+            e.ToTable("asset_assignments"); e.HasKey(x => x.Id);
+            e.Property(x => x.ConditionOut).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.ConditionIn).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.NoteOut).HasMaxLength(500);
+            e.Property(x => x.NoteIn).HasMaxLength(500);
+            e.HasOne<Asset>().WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Holder).WithMany().HasForeignKey(x => x.HolderUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.AssetId).IsUnique().HasFilter("returned_at IS NULL"); // one holder at a time, enforced by the database
+            e.HasIndex(x => new { x.HolderUserId, x.ReturnedAt });
+            e.HasIndex(x => new { x.AssetId, x.AssignedAt });
+        });
+        b.Entity<Asset>().HasOne(x => x.Holder).WithMany().HasForeignKey(x => x.HolderUserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<Asset>().HasIndex(x => new { x.TenantId, x.HolderUserId });
         b.Entity<AssetTagCounter>(e =>
         {
             e.ToTable("asset_tag_counters"); e.HasKey(x => new { x.TenantId, x.Prefix, x.Year });
@@ -394,9 +410,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

@@ -39,6 +39,7 @@ export const nav: NavNode[] = [
   ] },
   { title: "Personal", icon: UserRound, children: [
     { label: "My Profile", href: "/profile", icon: UserRound },
+    { label: "My Assets", href: "/my-assets", icon: Package },
     { label: "Settings", href: "/settings", icon: Settings },
   ] },
   { title: "Administration", icon: SlidersHorizontal, children: [

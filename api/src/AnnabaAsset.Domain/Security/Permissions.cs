@@ -27,6 +27,7 @@ public static class Permissions
     public const string AssetsUpdate = "assets.update";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsViewCost = "assets.view_cost";
+    public const string AssetsAssign = "assets.assign";
     public const string AssetsImport = "assets.import";
     public const string AssetsExport = "assets.export";
     public const string AssetMasterRead = "asset_master.read";
@@ -60,6 +61,7 @@ public static class Permissions
         new(AssetsUpdate, "Assets", "Edit assets"),
         new(AssetsDelete, "Assets", "Archive and restore assets"),
         new(AssetsViewCost, "Assets", "See what assets cost", true),
+        new(AssetsAssign, "Assets", "Hand assets out to people and take them back"),
         new(AssetsImport, "Assets", "Import assets from a CSV file"),
         new(AssetsExport, "Assets", "Export the asset register to CSV"),
         new(AssetMasterRead, "Assets", "View asset categories, locations and cost centers"),
@@ -98,11 +100,11 @@ public static class SystemRoles
         new(AssetManager, "Asset Manager", "Oversees the asset register, master data and costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsDelete, Permissions.AssetsViewCost,
-            Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
+            Permissions.AssetsAssign, Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
         ]),
         new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
         [
-            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsImport, Permissions.AssetMasterRead,
+            Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsAssign, Permissions.AssetsImport, Permissions.AssetMasterRead,
         ]),
     ];
 }

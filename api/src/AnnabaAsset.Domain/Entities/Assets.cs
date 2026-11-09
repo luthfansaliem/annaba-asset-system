@@ -65,6 +65,8 @@ public class Asset : ITenantScoped
     public AssetStatus Status { get; set; } = AssetStatus.InStock;
     public Guid? LocationId { get; set; }
     public Guid? CostCenterId { get; set; }
+    /// <summary>Who has it right now (null when it is on a shelf). Kept in step with the open <see cref="AssetAssignment"/> inside the same transaction.</summary>
+    public Guid? HolderUserId { get; set; }
     public DateOnly? AcquisitionDate { get; set; }
     public decimal? AcquisitionCost { get; set; }
     public string Currency { get; set; } = "IDR";
@@ -80,6 +82,7 @@ public class Asset : ITenantScoped
     public AssetCategory? Category { get; set; }
     public Location? Location { get; set; }
     public CostCenter? CostCenter { get; set; }
+    public User? Holder { get; set; }
 }
 
 /// <summary>Append-only timeline of what happened to an asset.</summary>
@@ -105,4 +108,46 @@ public class AssetTagCounter : ITenantScoped
     public string Prefix { get; set; } = "";
     public int Year { get; set; }
     public int Last { get; set; }
+}
+
+public enum AssetCondition { Good, Fair, Damaged }
+
+/// <summary>One stretch of someone holding an asset. At most one is open (<see cref="ReturnedAt"/> null) per asset; history is never edited or deleted.</summary>
+public class AssetAssignment : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public Guid HolderUserId { get; set; }
+    public DateTimeOffset AssignedAt { get; set; }
+    public Guid? AssignedBy { get; set; }
+    public AssetCondition ConditionOut { get; set; } = AssetCondition.Good;
+    public string? NoteOut { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public DateTimeOffset? ReturnedAt { get; set; }
+    public Guid? ReturnedBy { get; set; }
+    public AssetCondition? ConditionIn { get; set; }
+    public string? NoteIn { get; set; }
+    public User? Holder { get; set; }
+}
+
+/// <summary>Which status changes are allowed (PRD LCY-001). Checking out and in have their own endpoints and are listed here too, so the rule lives in one place.</summary>
+public static class AssetLifecycle
+{
+    private static readonly Dictionary<AssetStatus, AssetStatus[]> Allowed = new()
+    {
+        [AssetStatus.InStock] = [AssetStatus.InUse, AssetStatus.InMaintenance, AssetStatus.Lost, AssetStatus.Stolen, AssetStatus.PendingDisposal],
+        [AssetStatus.InUse] = [AssetStatus.InStock, AssetStatus.InMaintenance, AssetStatus.Lost, AssetStatus.Stolen],
+        [AssetStatus.InMaintenance] = [AssetStatus.InStock, AssetStatus.InUse, AssetStatus.PendingDisposal, AssetStatus.Lost, AssetStatus.Stolen],
+        [AssetStatus.PendingDisposal] = [AssetStatus.InStock],
+        [AssetStatus.Lost] = [AssetStatus.InStock, AssetStatus.WrittenOff],
+        [AssetStatus.Stolen] = [AssetStatus.InStock, AssetStatus.WrittenOff],
+    };
+
+    public static bool CanMove(AssetStatus from, AssetStatus to) => Allowed.TryGetValue(from, out var t) && t.Contains(to);
+    public static IReadOnlyList<AssetStatus> Targets(AssetStatus from) => Allowed.TryGetValue(from, out var t) ? t : [];
+    /// <summary>Moves that need the person to say why (they end up on the timeline and in the audit trail).</summary>
+    public static bool NeedsReason(AssetStatus to) => to is AssetStatus.Lost or AssetStatus.Stolen or AssetStatus.PendingDisposal or AssetStatus.WrittenOff or AssetStatus.InMaintenance;
+    /// <summary>Statuses an asset can be put into by hand while nobody holds it. Check-out/in own the InUse/InStock pair for held assets.</summary>
+    public static bool IsHoldable(AssetStatus s) => s is AssetStatus.InStock or AssetStatus.InUse;
 }

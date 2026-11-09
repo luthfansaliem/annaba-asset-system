@@ -382,6 +382,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("{}")
                         .HasColumnName("custom_fields_json");
 
+                    b.Property<Guid?>("HolderUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("holder_user_id");
+
                     b.Property<Guid?>("LocationId")
                         .HasColumnType("uuid")
                         .HasColumnName("location_id");
@@ -452,6 +456,9 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.HasIndex("CostCenterId")
                         .HasDatabaseName("ix_assets_cost_center_id");
 
+                    b.HasIndex("HolderUserId")
+                        .HasDatabaseName("ix_assets_holder_user_id");
+
                     b.HasIndex("LocationId")
                         .HasDatabaseName("ix_assets_location_id");
 
@@ -460,6 +467,9 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "CreatedAt")
                         .HasDatabaseName("ix_assets_tenant_id_created_at");
+
+                    b.HasIndex("TenantId", "HolderUserId")
+                        .HasDatabaseName("ix_assets_tenant_id_holder_user_id");
 
                     b.HasIndex("TenantId", "LocationId")
                         .HasDatabaseName("ix_assets_tenant_id_location_id");
@@ -477,6 +487,86 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_assets_name_len", "length(trim(name)) >= 2");
                         });
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTimeOffset>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<Guid?>("AssignedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_by");
+
+                    b.Property<string>("ConditionIn")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("condition_in");
+
+                    b.Property<string>("ConditionOut")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("condition_out");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date")
+                        .HasColumnName("due_date");
+
+                    b.Property<Guid>("HolderUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("holder_user_id");
+
+                    b.Property<string>("NoteIn")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note_in");
+
+                    b.Property<string>("NoteOut")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note_out");
+
+                    b.Property<DateTimeOffset?>("ReturnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("returned_at");
+
+                    b.Property<Guid?>("ReturnedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("returned_by");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_assignments");
+
+                    b.HasIndex("AssetId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_asset_assignments_asset_id")
+                        .HasFilter("returned_at IS NULL");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_asset_assignments_tenant_id");
+
+                    b.HasIndex("AssetId", "AssignedAt")
+                        .HasDatabaseName("ix_asset_assignments_asset_id_assigned_at");
+
+                    b.HasIndex("HolderUserId", "ReturnedAt")
+                        .HasDatabaseName("ix_asset_assignments_holder_user_id_returned_at");
+
+                    b.ToTable("asset_assignments", (string)null);
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetCategory", b =>
@@ -2071,6 +2161,12 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_assets_cost_centers_cost_center_id");
 
+                    b.HasOne("AnnabaAsset.Domain.Entities.User", "Holder")
+                        .WithMany()
+                        .HasForeignKey("HolderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assets_users_holder_user_id");
+
                     b.HasOne("AnnabaAsset.Domain.Entities.Location", "Location")
                         .WithMany()
                         .HasForeignKey("LocationId")
@@ -2088,7 +2184,35 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
 
                     b.Navigation("CostCenter");
 
+                    b.Navigation("Holder");
+
                     b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetAssignment", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_assignments_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.User", "Holder")
+                        .WithMany()
+                        .HasForeignKey("HolderUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_assignments_users_holder_user_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_assignments_tenants_tenant_id");
+
+                    b.Navigation("Holder");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetCategory", b =>

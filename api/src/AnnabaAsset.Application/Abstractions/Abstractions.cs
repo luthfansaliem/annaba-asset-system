@@ -42,6 +42,7 @@ public interface IAppDb
     DbSet<Asset> Assets { get; }
     DbSet<AssetEvent> AssetEvents { get; }
     DbSet<AssetTagCounter> AssetTagCounters { get; }
+    DbSet<AssetAssignment> AssetAssignments { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);
     /// <summary>Discards tracked changes. Required after a rolled-back transaction so stale entity state can never be saved later.</summary>
     void ResetTracking();

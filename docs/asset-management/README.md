@@ -1,0 +1,24 @@
+# Asset Management — dokumentasi
+
+Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas template Annaba Identity & Access. Dokumen `docs/01…22` adalah riwayat template IAM; folder ini khusus produk asset.
+
+| Dokumen | Isi |
+|---|---|
+| [01-prd.md](01-prd.md) | PRD: riset, persona, kebutuhan per modul, rencana fase |
+| [03-environment.md](03-environment.md) | Menyiapkan mesin dev, menjalankan tes, status verifikasi |
+| [04-decisions.md](04-decisions.md) | Keputusan AD-01…12 (disetujui) dan keputusan teknis |
+| [05-design-phase1.md](05-design-phase1.md) | Desain Fase 1: RBAC, data, API, layar |
+| [06-design-phase2.md](06-design-phase2.md) | Desain Fase 2: siklus hidup, check-out/in |
+| [slice-1-report.md](slice-1-report.md) | Laporan & bukti Fase 1 |
+
+## Pelacak fase
+| Fase | Status |
+|---|---|
+| 0 Fondasi & desain | Selesai |
+| 1 Asset Register | 1.1, 1.2, 1.4, 1.5, 1.6 selesai dan terverifikasi. Sisa: 1.3 lampiran, 1.7 vendor/model/hierarki |
+| 2 Custody & Request | 2.1–2.3 (siklus hidup, check-out/in, Aset Saya) dalam pengerjaan; permintaan, transfer, berita acara, offboarding belum |
+| 3 Verifikasi fisik | Belum |
+| 4 Maintenance | Belum |
+| 5 Finance | Belum |
+| 6 Laporan & integrasi | Belum |
+| 7 Hardening & rilis | Belum |

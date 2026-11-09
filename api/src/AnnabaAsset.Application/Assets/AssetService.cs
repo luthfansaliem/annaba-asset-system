@@ -13,13 +13,13 @@ using AnnabaAsset.Domain.Security;
 namespace AnnabaAsset.Application.Assets;
 
 public sealed record AssetListItem(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
-    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt);
+    Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? WarrantyUntil, bool Archived, DateTimeOffset CreatedAt, Guid? HolderUserId = null, string? HolderName = null);
 
 /// <summary><c>AcquisitionCost</c> is omitted from the JSON entirely unless the caller holds <c>assets.view_cost</c> (PRD AST-013).</summary>
 public sealed record AssetDetail(Guid Id, string Tag, string Name, Guid CategoryId, string CategoryName, string? SerialNo, string Stage, string Status,
     Guid? LocationId, string? LocationName, Guid? CostCenterId, string? CostCenterName, DateOnly? AcquisitionDate, string Currency, DateOnly? WarrantyUntil,
     string? Notes, Dictionary<string, JsonElement> CustomFields, int Version, bool Archived, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] decimal? AcquisitionCost, Guid? HolderUserId = null, string? HolderName = null);
 
 public sealed record SaveAsset(string? Name, Guid? CategoryId, string? SerialNo, string? Status, Guid? LocationId, Guid? CostCenterId, DateOnly? AcquisitionDate,
     decimal? AcquisitionCost, string? Currency, DateOnly? WarrantyUntil, string? Notes, Dictionary<string, JsonElement>? CustomFields, int? Version);
@@ -71,7 +71,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             _ => query.OrderByDescending(a => a.CreatedAt).ThenBy(a => a.Tag),
         };
         var rows = await query.Skip((page - 1) * size).Take(size).Select(a => new AssetListItem(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(),
-            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt)).ToListAsync(ct);
+            a.LocationId, a.Location != null ? a.Location.Name : null, a.CostCenterId, a.CostCenter != null ? a.CostCenter.Name : null, a.WarrantyUntil, a.ArchivedAt != null, a.CreatedAt, a.HolderUserId, a.Holder != null ? a.Holder.Name : null)).ToListAsync(ct);
         return new PagedResult<AssetListItem>(rows, page, size, total);
     }
 
@@ -93,12 +93,12 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
 
     private async Task<AssetDetail?> DetailAsync(IQueryable<Asset> q, SessionPrincipal actor, CancellationToken ct)
     {
-        var a = await q.Include(x => x.Category).Include(x => x.Location).Include(x => x.CostCenter).FirstOrDefaultAsync(ct);
+        var a = await q.Include(x => x.Category).Include(x => x.Location).Include(x => x.CostCenter).Include(x => x.Holder).FirstOrDefaultAsync(ct);
         if (a is null) return null;
         var canCost = await CanSeeCostAsync(actor, ct);
         return new AssetDetail(a.Id, a.Tag, a.Name, a.CategoryId, a.Category!.Name, a.SerialNo, a.Stage.ToString(), a.Status.ToString(), a.LocationId, a.Location?.Name, a.CostCenterId, a.CostCenter?.Name,
             a.AcquisitionDate, a.Currency, a.WarrantyUntil, a.Notes, JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(a.CustomFieldsJson, Json) ?? [], a.Version, a.ArchivedAt != null,
-            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null);
+            a.CreatedAt, a.UpdatedAt, canCost ? a.AcquisitionCost : null, a.HolderUserId, a.Holder?.Name);
     }
 
     private async Task<bool> CanSeeCostAsync(SessionPrincipal actor, CancellationToken ct)
@@ -234,6 +234,8 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
             if (!Enum.TryParse<AssetStatus>(req.Status, true, out status) || !Phase1Statuses.Contains(status)) f["status"] = "Choose In stock or In use.";
         }
         else if (current is not null) status = current.Status;
+        // Someone holding it means it is in use; handing out and taking back are the only ways to change that.
+        if (current?.HolderUserId is not null) { if (status != AssetStatus.InUse && !string.IsNullOrWhiteSpace(req.Status)) f["status"] = "This asset is with someone. Check it in first."; status = AssetStatus.InUse; }
 
         AssetCategory? category = null;
         if (req.CategoryId is null) f["categoryId"] = "Choose a category.";

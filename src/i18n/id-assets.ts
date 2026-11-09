@@ -17,6 +17,16 @@ const idAssets: Record<string, string> = {
   "Could not load categories, locations and cost centers.": "Tidak dapat memuat kategori, lokasi, dan pusat biaya.", "Yes": "Ya", "No": "Tidak",
   "In stock": "Di gudang", "In use": "Digunakan", "In maintenance": "Dalam perawatan", "Retired": "Pensiun", "Requested": "Diminta", "Approved": "Disetujui", "Ordered": "Dipesan", "Received": "Diterima",
   "Pending disposal": "Menunggu pelepasan", "Disposed": "Dilepas", "Lost": "Hilang", "Stolen": "Dicuri", "Written off": "Dihapusbukukan",
+  // custody and lifecycle
+  "My Assets": "Aset Saya", "Equipment that is with you right now.": "Perlengkapan yang sedang Anda pegang.", "Nothing with you": "Tidak ada yang Anda pegang", "Assets handed to you appear here.": "Aset yang diserahkan kepada Anda akan muncul di sini.",
+  "With you since": "Bersama Anda sejak", "Return by": "Kembalikan sebelum", "Condition": "Kondisi", "My assets": "Aset saya", "Held by": "Dipegang oleh",
+  "Check out": "Serahkan", "Check in": "Terima kembali", "Hand out": "Serahkan", "Take back": "Terima kembali", "Change status": "Ubah status", "Custody": "Kustodian", "Custody history": "Riwayat kustodian",
+  "Asset handed out.": "Aset diserahkan.", "Asset checked in.": "Aset diterima kembali.", "Status updated.": "Status diperbarui.", "Choose who receives it.": "Pilih penerimanya.", "Choose a status.": "Pilih status.",
+  "Find a person": "Cari orang", "Name or email": "Nama atau email", "Person": "Orang", "Choose a person…": "Pilih orang…", "Condition on return": "Kondisi saat kembali", "Note": "Catatan",
+  "A damaged asset goes to maintenance instead of back to stock.": "Aset yang rusak masuk perawatan, bukan kembali ke gudang.", "Good": "Baik", "Fair": "Cukup", "Damaged": "Rusak",
+  "With {name} right now.": "Sedang bersama {name}.", "Nobody holds this asset right now.": "Tidak ada yang memegang aset ini saat ini.", "Never handed out": "Belum pernah diserahkan", "From": "Dari", "To": "Sampai", "Now": "Sekarang",
+  "by {name}": "oleh {name}", "due {date}": "jatuh tempo {date}", "New status": "Status baru", "Choose a status…": "Pilih status…", "Reason": "Alasan", "No status changes are possible from here.": "Tidak ada perubahan status yang mungkin dari sini.",
+  "Handed out": "Diserahkan", "Taken back": "Diterima kembali", "Status changed": "Status berubah",
   // import / export / summary
   "Export CSV": "Ekspor CSV", "Import CSV": "Impor CSV", "Import assets": "Impor aset", "Register many assets at once from a CSV file. Nothing is saved until you confirm.": "Daftarkan banyak aset sekaligus dari file CSV. Tidak ada yang disimpan sebelum Anda mengonfirmasi.",
   "The file is larger than 500 KB.": "File lebih besar dari 500 KB.", "Choose a CSV file first.": "Pilih file CSV terlebih dahulu.", "(optional). Up to 500 rows.": "(opsional). Maksimal 500 baris.",

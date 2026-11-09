@@ -47,7 +47,7 @@ export function AddUserDrawer({ open, onClose, onDone }: { open: boolean; onClos
 
   return (
     <Overlay open={open} onClose={onClose} side="right" title={t("Add User")} description={t("Sends an invitation. The person sets their own password; passwords are never emailed.")}
-      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="add-user-form" disabled={busy}>{busy ? t("Sending…") : t("Send invitation")}</Button></>}>
+      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="add-user-form" disabled={busy || roles.length === 0}>{busy ? t("Sending…") : t("Send invitation")}</Button></>}>
       <form id="add-user-form" className="stack" noValidate onSubmit={submit}>
         {form && <div className="form-alert err" role="alert">{form}</div>}
         <Field label={t("Full name")} htmlFor="au-name" required error={err.name}><TextInput id="au-name" data-autofocus value={f.name} invalid={!!err.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>

@@ -32,6 +32,21 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.AssetsCreate);
         g.MapPut("/{id:guid}", async (Guid id, SaveAsset body, AssetService svc, HttpContext ctx)
             => Results.Ok(await svc.UpdateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
+        // custody and lifecycle (slice 2.x)
+        g.MapGet("/holders", async (string? q, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HoldersAsync(q, ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        g.MapGet("/{id:guid}/assignments", async (Guid id, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HistoryAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/{id:guid}/next-statuses", async (Guid id, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.NextStatusesAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapPost("/{id:guid}/check-out", async (Guid id, CheckOutRequest body, AssetCustodyService svc, HttpContext ctx)
+            => Results.Ok(await svc.CheckOutAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        g.MapPost("/{id:guid}/check-in", async (Guid id, CheckInRequest body, AssetCustodyService svc, HttpContext ctx) =>
+        {
+            await svc.CheckInAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsAssign);
+        g.MapPost("/{id:guid}/status", async (Guid id, TransitionRequest body, AssetCustodyService svc, HttpContext ctx) =>
+        {
+            await svc.TransitionAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsUpdate);
+        app.MapGet("/api/me/assets", async (AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.MineAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
         g.MapPost("/{id:guid}/archive", async (Guid id, ArchiveRequest? body, AssetService svc, HttpContext ctx) =>
         {
             await svc.SetArchivedAsync(id, true, body?.Reason, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();

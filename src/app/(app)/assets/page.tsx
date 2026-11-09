@@ -25,7 +25,7 @@ import { fmtDate } from "@/lib/format";
 import { t } from "@/i18n";
 
 const ALL = { cat: "All categories", status: "All statuses", scope: "Active assets" };
-const STATUS: Record<string, string> = { "In stock": "InStock", "In use": "InUse" };
+const STATUS: Record<string, string> = { "In stock": "InStock", "In use": "InUse", "In maintenance": "InMaintenance", Lost: "Lost", Stolen: "Stolen", "Pending disposal": "PendingDisposal" };
 const SORT_KEY: Record<string, string> = { tag: "tag", name: "name", warranty: "warranty", created: "created" };
 
 function Register() {
@@ -50,6 +50,7 @@ function Register() {
     { key: "name", header: t("Asset"), sortable: true, cell: (a) => <><Link href={`/assets/${a.id}`}><b>{a.name}</b></Link>{a.serialNo && <small className="sub">{a.serialNo}</small>}</> },
     { key: "cat", header: t("Category"), className: "hide-sm", cell: (a) => a.categoryName },
     { key: "status", header: t("Status"), cell: (a) => <AssetStatusBadge status={a.status} archived={a.archived} /> },
+    { key: "holder", header: t("Held by"), className: "hide-md", cell: (a) => a.holderName ?? "—" },
     { key: "loc", header: t("Location"), className: "hide-md", cell: (a) => a.locationName ?? "—" },
     { key: "warranty", header: t("Warranty until"), sortable: true, className: "hide-md", cell: (a) => fmtDate(a.warrantyUntil) },
     { key: "actions", header: "", width: 44, cell: (a) => (
@@ -72,7 +73,7 @@ function Register() {
         <FilterBar>
           <SearchBox label={t("Search assets")} placeholder={t("Search by tag, name or serial number…")} value={q} onChange={setQ} />
           <FilterSelect label={t("Category")} value={cat} onChange={setCat} options={[ALL.cat, ...(cats.data ?? []).filter((c) => !c.archived).map((c) => c.name)]} />
-          <FilterSelect label={t("Status")} value={status} onChange={setStatus} options={[ALL.status, "In stock", "In use"]} />
+          <FilterSelect label={t("Status")} value={status} onChange={setStatus} options={[ALL.status, "In stock", "In use", "In maintenance", "Lost", "Stolen", "Pending disposal"]} />
           <FilterSelect label={t("Show")} value={scope} onChange={setScope} options={[ALL.scope, "Archived"]} />
         </FilterBar>
         {sel.length > 0 && (

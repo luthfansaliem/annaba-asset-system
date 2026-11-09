@@ -1,9 +1,9 @@
 # Laporan kemajuan — Annaba Asset
 
-Tanggal: 2026-11-09 · Branch: `feature/asset-management` (**belum di-push**; GitHub baru berisi `main` bawaan template) · Basis: template Annaba Identity & Access
+Tanggal: 2026-11-09 · Branch: `fix/review-findings` (berdasar `feature/demo-greeting-docs`, PR #2 belum di-merge) · Basis: template Annaba Identity & Access
 
 ## Kesimpulan jujur
-Semua fitur di PRD yang bisa dibuat tanpa sistem luar sudah ada dan terverifikasi di mesin dev: Fase 0–6, lampiran, vendor/model/komponen, transfer + berita acara, koreksi dan penyusutan fiskal, sampling/jadwal/offline stock opname, analitik per modul + dasbor aset, API key baca-saja + webhook bertanda tangan, dan beban/serentak/dua-instance. Satu tinjauan keamanan terpisah atas kode baru menemukan 12 hal; yang terbukti sudah diperbaiki dan dites.
+Semua fitur di PRD yang bisa dibuat tanpa sistem luar sudah ada dan terverifikasi di mesin dev: Fase 0–6, lampiran, vendor/model/komponen, transfer + berita acara, koreksi dan penyusutan fiskal, sampling/jadwal/offline stock opname, analitik per modul + dasbor aset, API key baca-saja + webhook bertanda tangan, dan beban/serentak/dua-instance. Satu tinjauan keamanan internal menemukan 12 hal dan satu tinjauan eksternal (ChatGPT) menemukan 6 hal + audit dependensi; yang terbukti sudah diperbaiki dan dites (lihat `09-feature-notes.md`).
 
 **Saya tetap tidak menyebutnya "production ready" tanpa syarat.** Yang belum bisa dibuktikan dari mesin ini: build image Docker dan deploy sungguhan di Coolify (artefak dan runbook siap, project "Annaba Asset" sudah dibuat di Coolify, belum ada resource/deploy), SMTP nyata, Firefox/Safari, uji beban di server sungguhan, uji penetrasi pihak ketiga, dan validasi aturan akuntansi/pajak oleh akuntan. Dengan syarat itu, aplikasi siap untuk **staging dan UAT di domain nyata**.
 
@@ -11,8 +11,8 @@ Semua fitur di PRD yang bisa dibuat tanpa sistem luar sudah ada dan terverifikas
 | Pemeriksaan | Hasil |
 |---|---|
 | `tsc`, `npm test`, `npm run lint`, `npm run build`, `dotnet build` | Hijau (41 tes unit UI; 0 error lint) |
-| Tes backend penuh (xUnit, PostgreSQL asli) | **454 lulus, 0 gagal** |
-| Playwright penuh (template + asset, Chromium) | **137 lulus, 2 gagal pada putaran penuh**: `mfa.spec.ts` (tes TOTP milik template; gagal di putaran penuh, lulus 5/5 bila diulang sendiri; penyebab belum dipastikan, dugaan: ketergantungan urutan/pembatas laju) dan axe `/admin/integrations` (lulus bila diulang, terang dan gelap, dengan atau tanpa data; penyebab belum dipastikan). Keduanya tidak reprodusibel sendirian; saya tidak menyebutnya "beres" |
+| Tes backend penuh (xUnit, PostgreSQL asli) | **462 lulus, 0 gagal** (termasuk tes regresi tinjauan eksternal dan `/health/ready`) |
+| Playwright penuh (template + asset, Chromium) | **138 lulus, 1 gagal pada putaran penuh**: `mfa.spec.ts` (tes TOTP milik template; lulus bila diulang sendiri, penyebab belum dipastikan, dugaan: ketergantungan urutan/pembatas laju). Axe `/admin/integrations` lulus kali ini. Saya tidak menyebut MFA "beres" |
 | Aksesibilitas axe WCAG A/AA, terang + gelap, semua halaman baru | Lulus (analitik, integrasi, fiskal) |
 | Beban 100.000 asset | daftar 21 ms, pencarian 27 ms, ringkasan 160 ms, dasbor 705 ms (angka di `08-operations.md`) |
 | 60 pengguna serentak × 12 permintaan di dua instance API | 720 permintaan, 0 kesalahan server, p95 1,5 dtk, tidak ada tag ganda |
@@ -30,7 +30,7 @@ Register (kategori + kolom khusus, lokasi, pusat biaya, vendor, model, komponen,
 | Scan kamera di ponsel | Kode ada; belum dicoba di perangkat |
 | Aturan akuntansi dan pajak | Konvensi komersial dan golongan fiskal harus divalidasi akuntan/konsultan pajak (konvensi lanjutan fiskal tidak dimodelkan) |
 | Keuangan menampilkan biaya untuk `finance.read` | Konsisten dengan semua peran bawaan; peran khusus "finance tanpa biaya" butuh perubahan kebijakan dulu |
-| Run penyusutan bersamaan persis dengan koreksi | Jendela sangat sempit bisa melewati batas biaya−residu; periksa angka setelah koreksi besar |
+| Restore dan RTO di VPS | Skrip latihan pemulihan ada dan lulus di mesin dev terhadap database demo; belum dijalankan terhadap dump produksi. RPO/RTO di `08-operations.md` adalah target, bukan hasil ukur |
 | Dasbor 705 ms di 100.000 asset | Layak; tambahkan cache 30–60 dtk bila lebih besar/ramai |
 | Uji penetrasi pihak ketiga, uji beban di server sungguhan | Belum |
 | Tes e2e template yang goyah di putaran penuh | MFA (lihat atas) |

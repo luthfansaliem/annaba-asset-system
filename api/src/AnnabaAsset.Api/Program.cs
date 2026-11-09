@@ -16,7 +16,7 @@ if (args.Contains("--healthcheck"))
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
         var port = Environment.GetEnvironmentVariable("ASPNETCORE_URLS")?.Split(':').Last().TrimEnd('/') is { Length: > 0 } p && int.TryParse(p, out _) ? p : "8080";
-        return (await http.GetAsync($"http://localhost:{port}/health")).IsSuccessStatusCode ? 0 : 1;
+        return (await http.GetAsync($"http://localhost:{port}/health/ready")).IsSuccessStatusCode ? 0 : 1;   // ready = the database answers and no migration is pending
     }
     catch { return 1; }
 }
@@ -39,7 +39,7 @@ var app = builder.Build();
 
 StartupChecks.Validate(app.Services, app.Environment);
 
-if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.AutoMigrate)
+async Task MigrateAsync()
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AnnabaAssetDbContext>();
@@ -49,6 +49,10 @@ if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.AutoMigrate)
         await DevData.SeedAsync(scope.ServiceProvider);
     await Bootstrap.RunAsync(scope.ServiceProvider, app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.BootstrapAdminEmail);
 }
+
+// Release step: `dotnet AnnabaAsset.Api.dll --migrate` applies the migrations, seeds reference data and exits (nothing is served). Use it when you run several API instances or want migration as its own, observable step.
+if (args.Contains("--migrate")) { await MigrateAsync(); Console.WriteLine("Migrations applied."); return 0; }
+if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.AutoMigrate) await MigrateAsync();
 
 // Order matters: gate → error envelope → headers → authN → session state → API key (integration paths only) → CSRF → authZ
 app.UseMiddleware<ProxyGateMiddleware>();
@@ -60,7 +64,18 @@ app.UseMiddleware<ApiKeyMiddleware>();   // after the cookie handler: for /api/i
 app.UseMiddleware<CsrfMiddleware>();
 app.UseAuthorization();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();   // the process is alive
+// ready = the database answers and no migration is waiting; this is what the container health check uses, so "healthy" really means "can take work"
+app.MapGet("/health/ready", async (AnnabaAssetDbContext db, CancellationToken ct) =>
+{
+    try
+    {
+        if (!await db.Database.CanConnectAsync(ct)) return Results.Json(new { status = "database_unreachable" }, statusCode: 503);
+        var pending = (await db.Database.GetPendingMigrationsAsync(ct)).Count();
+        return pending == 0 ? Results.Ok(new { status = "ready" }) : Results.Json(new { status = "migrations_pending", pending }, statusCode: 503);
+    }
+    catch (Exception) { return Results.Json(new { status = "database_unreachable" }, statusCode: 503); }
+}).AllowAnonymous();
 app.MapAuth();
 app.MapSso();
 app.MapAccount();

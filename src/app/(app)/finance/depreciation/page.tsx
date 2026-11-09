@@ -93,7 +93,7 @@ export default function DepreciationPageRoute() {
           <Field label={t("Month")} htmlFor="dp-month"><TextInput id="dp-month" type="month" value={month} onChange={(e) => { setMonth(e.target.value || monthOf()); setPage(1); }} /></Field>
           <div className="fld search-f"><input aria-label={t("Search assets")} placeholder={t("Search by tag or name…")} value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} /></div>
           {closed ? <Badge tone="gray">{t("Closed")}</Badge> : <Badge tone="green">{t("Open")}</Badge>}
-          {list.data && <b>{t("Total")}: {money(list.data.totalAmount)}</b>}
+          {list.data && <b>{t("Total")}: {(list.data.totals ?? []).map((c) => money(c.amount, c.currency)).join(" · ") || money(0)}</b>}
         </div>
         {!list.loading && !list.error && rows.length === 0 ? <EmptyState title={t("Nothing for this month")} description={manage ? t("Run depreciation to write this month's figures.") : t("No figures have been written for this month.")} />
           : <DataTable label={t("Depreciation entries")} columns={cols} rows={rows} rowKey={(r) => r.id} loading={list.data === undefined && list.loading} error={list.error?.message ?? null} onRetry={list.reload} />}
@@ -111,7 +111,7 @@ export default function DepreciationPageRoute() {
         <Panel title={t("Months with figures")}>
           <table className="tbl" aria-label={t("Months with figures")}>
             <thead><tr><th>{t("Month")}</th><th>{t("Entries")}</th><th>{t("Depreciation")}</th><th>{t("Status")}</th></tr></thead>
-            <tbody>{periods.data.map((p) => <tr key={p.period}><td><button type="button" className="link-btn" onClick={() => { setMonth(p.period.slice(0, 7)); setPage(1); }}>{p.period.slice(0, 7)}</button></td><td>{p.entries}</td><td>{money(p.amount)}</td><td>{p.status === "Closed" ? <Badge tone="gray">{t("Closed")}</Badge> : <Badge tone="green">{t("Open")}</Badge>}</td></tr>)}</tbody>
+            <tbody>{periods.data.map((p) => <tr key={p.period}><td><button type="button" className="link-btn" onClick={() => { setMonth(p.period.slice(0, 7)); setPage(1); }}>{p.period.slice(0, 7)}</button></td><td>{p.entries}</td><td>{(p.amounts ?? []).map((c) => money(c.amount, c.currency)).join(" · ") || money(0)}</td><td>{p.status === "Closed" ? <Badge tone="gray">{t("Closed")}</Badge> : <Badge tone="green">{t("Open")}</Badge>}</td></tr>)}</tbody>
           </table>
         </Panel>
       )}

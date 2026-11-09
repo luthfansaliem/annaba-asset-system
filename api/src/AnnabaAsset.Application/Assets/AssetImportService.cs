@@ -123,12 +123,13 @@ public sealed class AssetImportService(AssetService assets, IAppDb db, Authoriza
         var page = await assets.ListAsync(q with { Page = 1, PageSize = AssetService.PageSizeMax }, ct); // validates the filter the same way the list does
         var ids = new List<Guid>(); var total = page.Total;
         var all = new List<AssetListItem>();
-        for (var p = 1; all.Count < total && p <= 500; p++)
+        for (var p = 1; all.Count < total && p <= 2000; p++)
         {
             var chunk = p == 1 ? page : await assets.ListAsync(q with { Page = p, PageSize = AssetService.PageSizeMax }, ct);
             if (chunk.Data.Count == 0) break;
             all.AddRange(chunk.Data); ids.AddRange(chunk.Data.Select(a => a.Id));
         }
+        if (all.Count < total) throw DomainException.Invariant($"The register has {total:N0} matching assets, more than can be exported at once. Filter by category, location or status and export in parts."); // never hand over a file that only looks complete
         var extra = await db.Assets.AsNoTracking().Where(a => ids.Contains(a.Id)).Select(a => new { a.Id, a.AcquisitionDate, a.AcquisitionCost, a.Currency, a.Notes, LocCode = a.Location != null ? a.Location.Code : null, CcCode = a.CostCenter != null ? a.CostCenter.Code : null }).ToDictionaryAsync(x => x.Id, ct);
 
         var sb = new StringBuilder();

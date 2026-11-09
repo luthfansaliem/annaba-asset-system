@@ -21,7 +21,7 @@ Status: **artefak siap, belum ada yang dideploy.** Dashboard Coolify: `coolify.a
 `SECURITY_ENCRYPTION_KEY` (menghilangkan rahasia MFA dan rahasia webhook terenkripsi bila hilang), `SECURITY_PASSWORD_PEPPER` (mengubahnya membatalkan semua password), `POSTGRES_PASSWORD`. Simpan di pengelola kata sandi.
 
 ## Pembaruan dan pemulihan
-Deploy ulang dari Coolify membangun image baru; migrasi berjalan otomatis. Rollback kode: deploy commit sebelumnya (migrasi baru bersifat aditif; untuk membatalkan skema, pulihkan backup). Pulihkan data: `pg_restore` dump terbaru ke database kosong, jalankan API, cek jumlah baris `assets`, `asset_events`, `depreciation_entries`.
+Deploy ulang dari Coolify membangun image baru; migrasi berjalan otomatis. Rollback kode: deploy commit sebelumnya (migrasi baru bersifat aditif; untuk membatalkan skema, pulihkan backup). Pulihkan data: jalankan `deploy/restore-drill.sh` (memulihkan dump terbaru ke database sementara dan membandingkannya) sebagai latihan; untuk pemulihan sungguhan, `pg_restore` ke database kosong lalu jalankan API. Migrasi bisa dijalankan terpisah (`dotnet AnnabaAsset.Api.dll --migrate`, set `API_AUTOMIGRATE=false`); lihat `08-operations.md` §5 untuk RPO/RTO yang disarankan dan batasannya. Salinan backup di luar VPS (`deploy/pull-backups.sh`) wajib.
 
 ## Belum diuji (tidak mungkin dari mesin pengembangan)
-Build image Docker (Docker tidak ada di mesin dev; Dockerfile mengikuti pola template yang sudah pernah dibangun), sertifikat TLS, SMTP nyata, backup/restore di VPS, dan beban di server sungguhan.
+Build image Docker (Docker tidak ada di mesin dev; Dockerfile mengikuti pola template yang sudah pernah dibangun), sertifikat TLS, SMTP nyata, backup/restore di VPS (latihan pemulihan hanya dicoba di mesin dev terhadap database demo), dan beban di server sungguhan.

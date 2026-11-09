@@ -19,21 +19,25 @@ public sealed record ReportResult(string Key, string Title, string[] Columns, Li
 /// </summary>
 public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz)
 {
+    /// <summary>What the screen shows (with a "truncated" notice). A CSV file is never cut short: it holds up to <see cref="ExportMaxRows"/> rows or it is refused, because a partial file looks complete.</summary>
     public const int MaxRows = 5000;
+    public const int ExportMaxRows = 100_000;
+    private int _limit = MaxRows;
     private static readonly ReportInfo[] Catalog =
     [
         new("by-holder", "Assets by holder", "Who has what right now, and since when.", false, []),
         new("by-location", "Assets by location", "How many assets are in each place.", false, []),
         new("warranty", "Warranty", "Warranties that are ending soon or have ended.", false, ["days"]),
-        new("movements", "Movements", "Hand-outs, returns, status changes and location corrections.", false, ["from", "to"]),
+        new("movements", "Movements", "Hand-outs, returns, transfers, status changes and location corrections.", false, ["from", "to"]),
         new("lost", "Lost, stolen and written off", "Assets that left the register without being disposed of.", false, []),
         new("maintenance-cost", "Maintenance cost by asset", "What upkeep cost for each asset.", true, ["from", "to"]),
     ];
 
     public IReadOnlyList<ReportInfo> List(bool canCost) => Catalog.Where(r => canCost || !r.NeedsCost).ToList();
 
-    public async Task<ReportResult> RunAsync(string key, string? days, string? from, string? to, SessionPrincipal actor, CancellationToken ct = default)
+    public async Task<ReportResult> RunAsync(string key, string? days, string? from, string? to, SessionPrincipal actor, CancellationToken ct = default, bool forExport = false)
     {
+        _limit = forExport ? ExportMaxRows : MaxRows;
         var info = Catalog.FirstOrDefault(r => r.Key == key) ?? throw DomainException.NotFound("Report");
         var canCost = (await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).Contains(Permissions.AssetsViewCost);
         if (info.NeedsCost && !canCost) throw DomainException.Denied(Permissions.AssetsViewCost);
@@ -53,13 +57,14 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
             "lost" => await LostAsync(ct),
             _ => await MaintenanceCostAsync(start, end, ct),
         };
-        var truncated = rows.Count > MaxRows;
-        return new ReportResult(info.Key, info.Title, cols, truncated ? rows.Take(MaxRows).ToList() : rows, truncated);
+        var truncated = rows.Count > _limit;
+        return new ReportResult(info.Key, info.Title, cols, truncated ? rows.Take(_limit).ToList() : rows, truncated);
     }
 
     public async Task<string> CsvAsync(string key, string? days, string? from, string? to, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
-        var r = await RunAsync(key, days, from, to, actor, ct);
+        var r = await RunAsync(key, days, from, to, actor, ct, forExport: true);
+        if (r.Truncated) throw DomainException.Invariant($"This report has more than {ExportMaxRows:N0} rows, so it can't be exported complete. Narrow the dates or filters.");
         var sb = new StringBuilder(string.Join(',', r.Columns)).Append("\r\n");
         foreach (var row in r.Rows) sb.Append(string.Join(',', row.Select(AssetImportService.Csv))).Append("\r\n");
         audit.Record("report.export", "report", key, Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["rows"] = r.Rows.Count.ToString() });
@@ -71,7 +76,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
     private async Task<(string[], List<string?[]>)> ByHolderAsync(CancellationToken ct)
     {
         var rows = await db.AssetAssignments.AsNoTracking().Where(x => x.ReturnedAt == null && x.Holder != null)
-            .OrderBy(x => x.Holder!.Name).ThenBy(x => x.AssignedAt).Take(MaxRows + 1)
+            .OrderBy(x => x.Holder!.Name).ThenBy(x => x.AssignedAt).Take(_limit + 1)
             .Select(x => new { Holder = x.Holder!.Name, x.Holder.Email, Tag = db.Assets.Where(a => a.Id == x.AssetId).Select(a => a.Tag).FirstOrDefault(), Name = db.Assets.Where(a => a.Id == x.AssetId).Select(a => a.Name).FirstOrDefault(), x.AssignedAt, x.DueDate, x.ConditionOut }).ToListAsync(ct);
         return (["holder", "email", "tag", "asset", "since", "return_by", "condition"], rows.Select(r => new string?[] { r.Holder, r.Email, r.Tag, r.Name, r.AssignedAt.ToString("yyyy-MM-dd"), r.DueDate?.ToString("yyyy-MM-dd"), r.ConditionOut.ToString() }).ToList());
     }
@@ -89,7 +94,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
     private async Task<(string[], List<string?[]>)> WarrantyAsync(DateOnly today, int days, CancellationToken ct)
     {
         var until = today.AddDays(days);
-        var rows = await db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && a.WarrantyUntil != null && a.WarrantyUntil <= until).OrderBy(a => a.WarrantyUntil).Take(MaxRows + 1)
+        var rows = await db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && a.WarrantyUntil != null && a.WarrantyUntil <= until).OrderBy(a => a.WarrantyUntil).Take(_limit + 1)
             .Select(a => new { a.Tag, a.Name, Cat = a.Category!.Name, a.WarrantyUntil, Holder = a.Holder != null ? a.Holder.Name : null, Loc = a.Location != null ? a.Location.Name : null }).ToListAsync(ct);
         return (["tag", "asset", "category", "warranty_until", "days_left", "holder", "location"], rows.Select(r => new string?[] { r.Tag, r.Name, r.Cat, r.WarrantyUntil!.Value.ToString("yyyy-MM-dd"), (r.WarrantyUntil.Value.DayNumber - today.DayNumber).ToString(), r.Holder, r.Loc }).ToList());
     }
@@ -97,8 +102,8 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
     private async Task<(string[], List<string?[]>)> MovementsAsync(DateOnly from, DateOnly to, CancellationToken ct)
     {
         var a = new DateTimeOffset(from.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); var b = new DateTimeOffset(to.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
-        var types = new[] { "checked_out", "checked_in", "status_changed", "location_corrected", "disposed", "created" };
-        var rows = await db.AssetEvents.AsNoTracking().Where(e => e.Ts >= a && e.Ts < b && types.Contains(e.Type)).OrderByDescending(e => e.Ts).Take(MaxRows + 1)
+        var types = new[] { "checked_out", "checked_in", "transferred", "status_changed", "location_corrected", "disposed", "created" };
+        var rows = await db.AssetEvents.AsNoTracking().Where(e => e.Ts >= a && e.Ts < b && types.Contains(e.Type)).OrderByDescending(e => e.Ts).Take(_limit + 1)
             .Select(e => new { e.Ts, Tag = db.Assets.Where(x => x.Id == e.AssetId).Select(x => x.Tag).FirstOrDefault(), Name = db.Assets.Where(x => x.Id == e.AssetId).Select(x => x.Name).FirstOrDefault(), e.Type, e.FromStatus, e.ToStatus, e.ActorLabel, e.Reason }).ToListAsync(ct);
         return (["when", "tag", "asset", "event", "from", "to", "by", "reason"], rows.Select(r => new string?[] { r.Ts.ToString("yyyy-MM-dd HH:mm"), r.Tag, r.Name, r.Type, r.FromStatus, r.ToStatus, r.ActorLabel, r.Reason }).ToList());
     }
@@ -106,7 +111,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
     private async Task<(string[], List<string?[]>)> LostAsync(CancellationToken ct)
     {
         var st = new[] { AssetStatus.Lost, AssetStatus.Stolen, AssetStatus.WrittenOff };
-        var rows = await db.Assets.AsNoTracking().Where(a => st.Contains(a.Status)).OrderBy(a => a.Status).ThenBy(a => a.Tag).Take(MaxRows + 1)
+        var rows = await db.Assets.AsNoTracking().Where(a => st.Contains(a.Status)).OrderBy(a => a.Status).ThenBy(a => a.Tag).Take(_limit + 1)
             .Select(a => new { a.Tag, a.Name, Cat = a.Category!.Name, a.Status, a.UpdatedAt, Why = db.AssetEvents.Where(e => e.AssetId == a.Id && e.ToStatus == a.Status.ToString()).OrderByDescending(e => e.Ts).Select(e => e.Reason).FirstOrDefault(), Loc = a.Location != null ? a.Location.Name : null }).ToListAsync(ct);
         return (["tag", "asset", "category", "status", "since", "last_location", "reason"], rows.Select(r => new string?[] { r.Tag, r.Name, r.Cat, r.Status.ToString(), r.UpdatedAt.ToString("yyyy-MM-dd"), r.Loc, r.Why }).ToList());
     }

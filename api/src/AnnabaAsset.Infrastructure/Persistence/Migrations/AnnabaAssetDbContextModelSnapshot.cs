@@ -503,6 +503,19 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ix_assets_tenant_id_tag");
 
+                    b.HasIndex(new[] { "TenantId", "CreatedAt" }, "ix_assets_live_created")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_assets_tenant_id_created_at1")
+                        .HasFilter("archived_at IS NULL");
+
+                    b.HasIndex(new[] { "TenantId", "Name" }, "ix_assets_live_name")
+                        .HasDatabaseName("ix_assets_tenant_id_name")
+                        .HasFilter("archived_at IS NULL");
+
+                    b.HasIndex(new[] { "TenantId", "Status" }, "ix_assets_live_status")
+                        .HasDatabaseName("ix_assets_tenant_id_status1")
+                        .HasFilter("archived_at IS NULL");
+
                     b.ToTable("assets", null, t =>
                         {
                             t.HasCheckConstraint("ck_assets_cost_nonneg", "acquisition_cost IS NULL OR acquisition_cost >= 0");

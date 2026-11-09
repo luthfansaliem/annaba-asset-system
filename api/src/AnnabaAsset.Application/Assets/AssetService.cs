@@ -56,8 +56,9 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         }
         if (!string.IsNullOrWhiteSpace(q.Q))
         {
-            var term = q.Q.Trim().ToLowerInvariant(); // Contains() is translated with wildcard escaping, so %, _ and \ in the text are matched literally
-            query = query.Where(a => a.Tag.ToLower().Contains(term) || a.Name.ToLower().Contains(term) || (a.SerialNo != null && a.SerialNo.ToLower().Contains(term)));
+            // lower(col) LIKE '%term%' (with %, _ and \ escaped) is what the trigram indexes on lower(tag), lower(name) and lower(serial_no) serve
+            var like = "%" + q.Q.Trim().ToLowerInvariant().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            query = query.Where(a => EF.Functions.Like(a.Tag.ToLower(), like, "\\") || EF.Functions.Like(a.Name.ToLower(), like, "\\") || (a.SerialNo != null && EF.Functions.Like(a.SerialNo.ToLower(), like, "\\")));
         }
         var total = await query.CountAsync(ct);
         query = (q.Sort ?? "-created").ToLowerInvariant() switch
@@ -190,6 +191,8 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
     {
         var live = db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null);
         var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime); var soon = today.AddDays(30);
+        // one pass for the headline numbers instead of one query each
+        var head = await live.GroupBy(_ => 1).Select(g => new { Soon = g.Count(a => a.WarrantyUntil != null && a.WarrantyUntil >= today && a.WarrantyUntil <= soon), Expired = g.Count(a => a.WarrantyUntil != null && a.WarrantyUntil < today), NoLoc = g.Count(a => a.LocationId == null) }).FirstOrDefaultAsync(ct);
         var byStatus = await live.GroupBy(a => a.Status).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
         // Grouped on the key column with anonymous results, then shaped in memory: it keeps the SQL plain and the ordering explicit.
         var byCat = (await live.GroupBy(a => a.CategoryId).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct)).ToList();
@@ -199,9 +202,7 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         var locNames = await db.Locations.AsNoTracking().Select(l => new { l.Id, l.Name }).ToDictionaryAsync(l => l.Id, l => l.Name, ct);
         var topLocs = byLocRaw.Select(x => new CountItem(locNames.GetValueOrDefault(x.Key, "?"), x.N)).OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(8).ToList();
         var total = byStatus.Sum(x => x.N);
-        var expiring = await live.CountAsync(a => a.WarrantyUntil != null && a.WarrantyUntil >= today && a.WarrantyUntil <= soon, ct);
-        var expired = await live.CountAsync(a => a.WarrantyUntil != null && a.WarrantyUntil < today, ct);
-        var noLoc = await live.CountAsync(a => a.LocationId == null, ct);
+        var expiring = head?.Soon ?? 0; var expired = head?.Expired ?? 0; var noLoc = head?.NoLoc ?? 0;
         var archived = await db.Assets.CountAsync(a => a.ArchivedAt != null, ct);
         List<CostItem>? cost = null;
         if (await CanSeeCostAsync(actor, ct))

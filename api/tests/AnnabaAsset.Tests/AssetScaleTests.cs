@@ -26,10 +26,11 @@ public sealed class AssetScaleTests(PostgresFixture fx, ITestOutputHelper output
         var tenant = Tenant.DefaultId;
         var sw = Stopwatch.StartNew();
         await _seed.Db(async db => await db.Database.ExecuteSqlAsync($@"
-            INSERT INTO assets (id, tenant_id, tag, name, category_id, stage, status, currency, custom_fields, version, created_at, updated_at, depreciation_method, residual_value, acquisition_cost)
+            INSERT INTO assets (id, tenant_id, tag, name, category_id, stage, status, currency, custom_fields_json, version, created_at, updated_at, depreciation_method, residual_value, acquisition_cost)
             SELECT gen_random_uuid(), {tenant}, 'SCALE-' || {Guid.NewGuid().ToString("N")[..6]} || '-' || g, 'Scale asset ' || g || CASE WHEN g % 97 = 0 THEN ' needle' ELSE '' END, {cat}, 'Operational',
                    CASE WHEN g % 3 = 0 THEN 'InUse' ELSE 'InStock' END, 'IDR', '{{}}', 1, now() - (g || ' seconds')::interval, now(), 'None', 0, (g % 1000) * 1000
             FROM generate_series(1, {rows}) g"));
+        await _seed.Db(async db => await db.Database.ExecuteSqlRawAsync("ANALYZE assets")); // a real database has statistics by the time it holds this many rows
         output.WriteLine($"seeded {rows} assets in {sw.ElapsedMilliseconds} ms");
 
         async Task<long> Time(string name, string url)

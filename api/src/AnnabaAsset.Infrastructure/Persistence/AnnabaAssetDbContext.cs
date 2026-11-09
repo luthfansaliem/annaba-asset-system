@@ -189,6 +189,10 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasIndex(x => new { x.TenantId, x.CategoryId });
             e.HasIndex(x => new { x.TenantId, x.LocationId });
             e.HasIndex(x => new { x.TenantId, x.CreatedAt });
+            // the register screens only show live assets: partial indexes keep those lists, counts and sorts small
+            e.HasIndex(x => new { x.TenantId, x.CreatedAt }, "ix_assets_live_created").HasFilter("archived_at IS NULL").IsDescending(false, true);
+            e.HasIndex(x => new { x.TenantId, x.Name }, "ix_assets_live_name").HasFilter("archived_at IS NULL");
+            e.HasIndex(x => new { x.TenantId, x.Status }, "ix_assets_live_status").HasFilter("archived_at IS NULL");
         });
         b.Entity<AssetEvent>(e =>
         {

@@ -1,9 +1,16 @@
-# Annaba Asset – Identity & Access
+# Annaba Asset – Enterprise Asset Management
 
-Identity and access management starter kit: a Next.js 15 web app (repo root) in front of a .NET 10 API (`api/`) with PostgreSQL.
-Sign-in with MFA and SSO (OIDC), users, roles and permissions, invitations, access requests and reviews, audit log, per-tenant settings and security policy, support mode for the platform operator, account closure and data export, English and Bahasa Indonesia, light and dark theme.
+Asset management for organisations that need one trustworthy register: a Next.js 15 web app (repo root) in front of a .NET 10 API (`api/`) with PostgreSQL, built on the Annaba Identity & Access foundation (sign-in with MFA and SSO, users, roles, tenants, audit log, English and Bahasa Indonesia, light and dark theme).
 
+What it does:
+- **Register** – categories with custom fields, locations, cost centers, assets with automatic tags, QR labels, CSV import/export, summary.
+- **Custody** – hand-out and return, lifecycle statuses, "My Assets", requests and damage/loss reports with approval, offboarding guard.
+- **Physical counts** – freeze, scan (USB scanner, typing or camera), differences, reconcile, close, export.
+- **Maintenance** – work orders, checklists, costs, preventive schedules that raise work orders on time.
+- **Finance** – depreciation policy, monthly run, closed periods, disposals with a second approver. Exports figures; posts nothing.
+- **Reports** – six standard reports with CSV export; email notifications.
 
+Start with `docs/asset-management/README.md` (product requirements, design, environment, operations runbook and the current progress report).
 
 ## Quick start
 
@@ -27,10 +34,10 @@ npm run build && npm run test:e2e                   # end-to-end (Playwright, ne
 
 ## Structure
 - `src/app` – routes (App Router); `src/middleware.ts` – API proxy and the script CSP
-- `src/components` – `ui` primitives, `data` (tables, dialogs), `charts`, `iam` (user/role/invitation screens), `auth`
+- `src/components` – `ui` primitives, `data` (tables, dialogs), `charts`, `iam` (user/role/invitation screens), `assets` (register, custody, count, maintenance, finance), `auth`
 - `src/i18n` – `t("English text")` and the Bahasa Indonesia dictionary (`id.ts`)
 - `src/config/nav.ts` – sidebar driven by permissions
 - `api/` – .NET solution: `Domain`, `Application`, `Infrastructure`, `Api`, `Tests` (see `api/README.md`)
 - `deploy/` – Coolify/Docker Compose deployment, env example, backup pull script
-- `docs/` – product, architecture, security and operations documents (start at `docs/01-prd.md`; ops in `docs/22-staging-runbook.md`)
+- `docs/asset-management/` – the asset product: PRD, design per phase, environment, operations runbook, progress report. `docs/01…22` are the identity template's own history (ops notes in `docs/22-staging-runbook.md`)
 - `e2e/` – Playwright specs

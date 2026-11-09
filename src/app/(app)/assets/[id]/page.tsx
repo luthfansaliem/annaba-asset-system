@@ -15,6 +15,7 @@ import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
 import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer } from "@/components/assets/custody";
 import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel";
+import { FilesPanel } from "@/components/assets/files-panel";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, CustomFieldDef } from "@/lib/api/types";
@@ -34,7 +35,7 @@ function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
   return <div className="kv wide">{rows.map(([k, v]) => <span key={k} style={{ display: "contents" }}><span>{k}</span><b>{v ?? "—"}</b></span>)}</div>;
 }
 
-type Tab = "overview" | "custody" | "finance" | "history";
+type Tab = "overview" | "custody" | "files" | "finance" | "history";
 
 function Detail() {
   const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
@@ -60,6 +61,7 @@ function Detail() {
   return (
     <Require perm="assets.read">
       <p><Link href="/assets" className="link-btn"><ArrowLeft size={14} /> {t("Back to register")}</Link></p>
+      {x.photoId && <img src={`/api/files/${x.photoId}`} alt="" style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 10, float: "left", marginRight: 14 }} />}
       <PageHeader title={x.name} description={`${x.tag} · ${x.categoryName}`}
         actions={<div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <AssetStatusBadge status={x.status} archived={x.archived} />
@@ -72,7 +74,7 @@ function Detail() {
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}
         </div>} />
-      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
+      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "files" as Tab, label: t("Files") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
       {tab === "overview" && (
         <div className="stack">
           <Panel title={t("Details")}>
@@ -92,6 +94,7 @@ function Detail() {
         </div>
       )}
       {tab === "custody" && <CustodyPanel asset={x} refreshKey={k} />}
+      {tab === "files" && <FilesPanel asset={x} onChanged={reload} />}
       {tab === "finance" && can("finance.read") && <FinancePanel asset={x} refreshKey={k} onChanged={reload} />}
       {tab === "history" && (
         <Panel title={t("History")} description={t("Everything that happened to this asset, newest first.")}>

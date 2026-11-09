@@ -46,7 +46,7 @@ function Register() {
   const rows = list.data?.data ?? []; const total = list.data?.total ?? 0; const pageCount = Math.max(1, Math.ceil(total / size));
 
   const columns: Column<AssetListItem>[] = [
-    { key: "tag", header: t("Tag"), sortable: true, cell: (a) => <Link href={`/assets/${a.id}`}><b>{a.tag}</b></Link> },
+    { key: "tag", header: t("Tag"), sortable: true, cell: (a) => <span className="row" style={{ gap: 8, alignItems: "center" }}>{a.photoId ? <img src={`/api/files/${a.photoId}`} alt="" width={28} height={28} style={{ objectFit: "cover", borderRadius: 6 }} /> : <span style={{ width: 28 }} />}<Link href={`/assets/${a.id}`}><b>{a.tag}</b></Link></span> },
     { key: "name", header: t("Asset"), sortable: true, cell: (a) => <><Link href={`/assets/${a.id}`}><b>{a.name}</b></Link>{a.serialNo && <small className="sub">{a.serialNo}</small>}</> },
     { key: "cat", header: t("Category"), className: "hide-sm", cell: (a) => a.categoryName },
     { key: "status", header: t("Status"), cell: (a) => <AssetStatusBadge status={a.status} archived={a.archived} /> },

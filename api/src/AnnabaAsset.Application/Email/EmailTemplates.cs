@@ -8,11 +8,11 @@ namespace AnnabaAsset.Application.Email;
 /// Every template carries both wordings; the outbox picks one when the mail is queued (<see cref="EmailMessage.Localize"/>): the recipient's own
 /// profile language, else the sender's hint (an invitation goes out in the inviter's language), else English.
 /// </summary>
-public static class EmailTemplates
+public static partial class EmailTemplates
 {
     private static string E(string s) => WebUtility.HtmlEncode(s);
 
-    private sealed record Copy(string Subject, string Intro, string? LinkLabel, string Outro);
+    internal sealed record Copy(string Subject, string Intro, string? LinkLabel, string Outro);
 
     private static readonly string[] IdMonths = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
     private static string IdDate(DateTimeOffset d) => $"{d.Day} {IdMonths[d.Month - 1]} {d.Year}";
@@ -36,7 +36,7 @@ public static class EmailTemplates
     }
 
     /// <summary>The English message, plus a way to get the Indonesian one.</summary>
-    private static EmailMessage Bi(string to, string? name, string? link, Copy en, Copy id)
+    internal static EmailMessage Bi(string to, string? name, string? link, Copy en, Copy id)
         => Render(to, name, link, en, false) with { Localize = lang => lang == "id" ? Render(to, name, link, id, true) : null };
 
     public static EmailMessage VerifyEmail(string to, string name, string link) =>
@@ -89,7 +89,7 @@ public static class EmailTemplates
             new("Your email address was changed", $"The email address for your Annaba Asset account is now {newEmail}.", null, "If this wasn't you, contact your administrator immediately."),
             new("Alamat email Anda diubah", $"Alamat email akun Annaba Asset Anda sekarang adalah {newEmail}.", null, "Jika ini bukan Anda, segera hubungi administrator Anda."));
 
-    private static string Clip(string s, int max) => s.Length <= max ? s : s[..max] + "…";
+    internal static string Clip(string s, int max) => s.Length <= max ? s : s[..max] + "…";
 
     public static EmailMessage AccessRequestSubmitted(string to, string name, string requester, string role, string reason, string link) =>
         Bi(to, name, link,

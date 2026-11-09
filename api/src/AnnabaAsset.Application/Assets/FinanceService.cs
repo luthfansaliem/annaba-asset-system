@@ -33,7 +33,7 @@ public sealed record CurrencyTotal(string Currency, decimal Cost, decimal Accumu
 /// PRD FIN-001…006. Depreciation policy per asset, a monthly run that is safe to repeat, periods that lock once closed, and disposals that need a second person.
 /// Nothing here posts to an accounting system: the figures are exported (FIN-006).
 /// </summary>
-public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit)
+public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
 
@@ -252,6 +252,7 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit)
         var d = new Disposal { AssetId = assetId, Kind = kind, DisposalDate = req.Date!.Value, Proceeds = req.Proceeds!.Value, Currency = a.Currency, Note = note, RequestedBy = actor.UserId, RequestedAt = clock.UtcNow };
         db.Disposals.Add(d);
         audit.Record("disposal.request", "asset", assetId.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag, ["kind"] = kind.ToString() });
+        await notify.DisposalRequestedAsync(actor.UserId, $"{a.Tag} {a.Name}", kind.ToString(), ct);
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateException) { throw DomainException.Conflict("There is already an open disposal request for this asset."); }
         return (await DisposalsAsync("all", 1, 100, ct)).Data.First(x => x.Id == d.Id);
     }

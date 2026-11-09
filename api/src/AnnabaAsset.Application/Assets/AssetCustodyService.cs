@@ -21,7 +21,7 @@ public sealed record StatusOption(string Status, bool NeedsReason);
 /// PRD CUS-001/002/004/008 and LCY-001…003. Handing an asset to a person and taking it back, plus the other status moves the lifecycle table allows.
 /// One person holds an asset at a time (a partial unique index backs this up); every move writes the timeline and the audit trail in the same transaction.
 /// </summary>
-public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter audit)
+public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -87,6 +87,7 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
             a.HolderUserId = holder.Id; a.Status = AssetStatus.InUse; a.Version++; a.UpdatedAt = now; a.UpdatedBy = actor.UserId;
             db.AssetEvents.Add(Event(a.Id, actor, "checked_out", from.ToString(), a.Status.ToString(), null, new { holder = holder.Name, holderId = holder.Id, condition = cond.ToString(), due = req.DueDate }));
             audit.Record("asset.check_out", "asset", a.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag, ["holder"] = holder.Email });
+            await notify.HandedOutAsync(holder.Id, actor.UserId, a.Tag, a.Name, req.DueDate, ct);
             await SaveAsync(ct);
             return new AssignmentItem(x.Id, holder.Id, holder.Name, now, actor.Name, cond.ToString(), note, req.DueDate, null, null, null, null);
         }, ct);

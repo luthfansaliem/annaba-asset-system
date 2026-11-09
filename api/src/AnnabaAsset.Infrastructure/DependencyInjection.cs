@@ -61,6 +61,7 @@ public static class DependencyInjection
         services.AddScoped<AccountClosureService>();
         services.AddScoped<AnnabaAsset.Application.Profile.AccountExportService>();
         services.AddScoped<AccessRequestService>();
+        services.AddScoped<AnnabaAsset.Application.Assets.AssetNotifier>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetMasterService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetImportService>();

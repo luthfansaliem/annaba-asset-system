@@ -19,7 +19,7 @@ public sealed record AssetRequestItem(Guid Id, Guid RequesterId, string Requeste
 /// PRD REQ-001…003, 005. Anyone signed in can ask for equipment or report a damaged or lost asset they hold; someone with <c>asset_requests.approve</c> decides (never their own).
 /// Approving a report acts on the asset at once (damaged → taken back into maintenance, lost → marked lost); approving a request waits for a custodian to hand over a matching asset.
 /// </summary>
-public sealed class AssetRequestService(IAppDb db, IClock clock, AuditWriter audit, AssetCustodyService custody)
+public sealed class AssetRequestService(IAppDb db, IClock clock, AuditWriter audit, AssetCustodyService custody, AssetNotifier notify)
 {
     public const int ReasonMin = 10, ReasonMax = 500;
 
@@ -54,6 +54,8 @@ public sealed class AssetRequestService(IAppDb db, IClock clock, AuditWriter aud
         var ar = new AssetRequest { RequesterId = actor.UserId, Kind = kind, CategoryId = categoryId, AssetId = assetId, Reason = reason, NeededBy = req.NeededBy, CreatedAt = clock.UtcNow };
         db.AssetRequests.Add(ar);
         audit.Record("asset_request.create", "asset_request", ar.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["kind"] = kind.ToString() });
+        var what = kind == AssetRequestKind.NewAsset ? (await db.AssetCategories.AsNoTracking().Where(c => c.Id == categoryId).Select(c => c.Name).FirstAsync(ct)) : (kind == AssetRequestKind.ReportDamaged ? "Damaged: " : "Lost: ") + await db.Assets.AsNoTracking().Where(x => x.Id == assetId).Select(x => x.Tag + " " + x.Name).FirstAsync(ct);
+        await notify.RequestSubmittedAsync(actor.UserId, actor.Name, what, reason, ct);
         try { await db.SaveChangesAsync(ct); }
         catch (DbUpdateException) { throw DomainException.Conflict("There is already an open report like this for this asset."); }
         return (await ItemsAsync(db.AssetRequests.Where(r => r.Id == ar.Id), ct)).Single();
@@ -117,6 +119,8 @@ public sealed class AssetRequestService(IAppDb db, IClock clock, AuditWriter aud
                 r.Status = AssetRequestStatus.Fulfilled; r.FulfilledAssetId = a.Id; r.FulfilledAt = now;
             }
             audit.Record(approve ? "asset_request.approve" : "asset_request.reject", "asset_request", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["kind"] = r.Kind.ToString() });
+            var label = r.Kind == AssetRequestKind.NewAsset ? (await db.AssetCategories.AsNoTracking().Where(c => c.Id == r.CategoryId).Select(c => c.Name).FirstOrDefaultAsync(ct) ?? "equipment") : (r.Kind == AssetRequestKind.ReportDamaged ? "Damaged: " : "Lost: ") + (r.Asset?.Tag ?? "");
+            await notify.RequestDecidedAsync(r.RequesterId, approve, label, note, ct);
             await db.SaveChangesAsync(ct);
             return 0;
         }, ct);

@@ -33,7 +33,7 @@ public sealed record MaintenanceSummary(int Open, int InProgress, int Overdue, i
 /// PRD MNT-001…006. Work orders (corrective by hand, preventive from schedules), a checklist, costs, and the asset's status following the work.
 /// Money is only shown to people who may see costs. Starting work puts a shelved asset into maintenance and finishing it puts it back.
 /// </summary>
-public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant)
+public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant, AssetNotifier notify)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly WorkOrderStatus[] Active = [WorkOrderStatus.Open, WorkOrderStatus.Assigned, WorkOrderStatus.InProgress];
@@ -131,6 +131,7 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
         {
             var w = await NewOrderAsync(a, title, desc, WorkOrderKind.Corrective, prio, req.DueDate, req.AssignedTo, steps, null, actor.UserId, actor.Email, ct);
             audit.Record("work_order.create", "work_order", w.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["number"] = w.Number, ["asset"] = a.Tag });
+            if (w.AssignedTo is { } who) await notify.WorkAssignedAsync(who, actor.UserId, w.Id, w.Number, w.Title, $"{a.Tag} {a.Name}", w.DueDate, ct);
             await db.SaveChangesAsync(ct);
             return w.Id;
         }, ct);
@@ -143,6 +144,7 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
         if (w.Status is not (WorkOrderStatus.Open or WorkOrderStatus.Assigned)) throw DomainException.Conflict("Only work that hasn't started can be reassigned.");
         if (req.AssignedTo is { } who) await CheckAssigneeAsync(who, ct);
         w.AssignedTo = req.AssignedTo; w.Status = req.AssignedTo is null ? WorkOrderStatus.Open : WorkOrderStatus.Assigned; w.Version++;
+        if (req.AssignedTo is { } nw) { var asset = await db.Assets.AsNoTracking().Where(x => x.Id == w.AssetId).Select(x => x.Tag + " " + x.Name).FirstAsync(ct); await notify.WorkAssignedAsync(nw, actor.UserId, w.Id, w.Number, w.Title, asset, w.DueDate, ct); }
         audit.Record("work_order.assign", "work_order", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["number"] = w.Number });
         await SaveAsync(ct);
     }

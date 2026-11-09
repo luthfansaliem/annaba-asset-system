@@ -710,6 +710,96 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("asset_events", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<Guid?>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("decision_note");
+
+                    b.Property<Guid?>("FulfilledAssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fulfilled_asset_id");
+
+                    b.Property<DateTimeOffset?>("FulfilledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fulfilled_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateOnly?>("NeededBy")
+                        .HasColumnType("date")
+                        .HasColumnName("needed_by");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequesterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requester_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_requests");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_asset_requests_category_id");
+
+                    b.HasIndex("RequesterId")
+                        .HasDatabaseName("ix_asset_requests_requester_id");
+
+                    b.HasIndex("AssetId", "Kind")
+                        .IsUnique()
+                        .HasDatabaseName("ix_asset_requests_asset_id_kind")
+                        .HasFilter("status = 'Pending' AND asset_id IS NOT NULL");
+
+                    b.HasIndex("TenantId", "Status", "CreatedAt")
+                        .HasDatabaseName("ix_asset_requests_tenant_id_status_created_at");
+
+                    b.ToTable("asset_requests", (string)null);
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetTagCounter", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -2246,6 +2336,41 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asset_events_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_asset_requests_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.AssetCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_asset_requests_asset_categories_category_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.User", "Requester")
+                        .WithMany()
+                        .HasForeignKey("RequesterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_requests_users_requester_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_requests_tenants_tenant_id");
+
+                    b.Navigation("Asset");
+
+                    b.Navigation("Category");
+
+                    b.Navigation("Requester");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetTagCounter", b =>

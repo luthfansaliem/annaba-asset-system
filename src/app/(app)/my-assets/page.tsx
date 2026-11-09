@@ -1,19 +1,50 @@
 "use client";
 
-import Link from "next/link";
+import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Overlay } from "@/components/ui/overlay";
+import { Field, SelectInput } from "@/components/ui/field";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
-import { get } from "@/lib/api/client";
+import { get, post } from "@/lib/api/client";
 import type { MyAssetItem } from "@/lib/api/types";
 import { useQuery } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
+import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
+
+function ReportDrawer({ asset, onClose }: { asset: MyAssetItem | null; onClose: () => void }) {
+  const run = useRun(); const [kind, setKind] = useState("ReportDamaged"); const [reason, setReason] = useState(""); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault(); setErr("");
+    if (!asset) return;
+    if (reason.trim().length < 10) { setErr(t("Explain what happened (at least 10 characters).")); return; }
+    setBusy(true);
+    const r = await run(() => post("/api/asset-requests", { kind, assetId: asset.id, reason }), t("Report sent. Someone will review it."), { silent: true });
+    setBusy(false);
+    if (!r.ok) { setErr(r.error); return; }
+    setReason(""); setKind("ReportDamaged"); onClose();
+  }
+  return (
+    <Overlay open={!!asset} onClose={onClose} side="right" title={t("Report a problem")} description={asset ? `${asset.tag} · ${asset.name}` : undefined}
+      footer={<><Button onClick={onClose}>{t("Cancel")}</Button><Button variant="primary" type="submit" form="report-form" disabled={busy}>{busy ? t("Sending…") : t("Send report")}</Button></>}>
+      <form id="report-form" className="stack" noValidate onSubmit={submit}>
+        {err && <div className="form-alert err" role="alert">{err}</div>}
+        <Field label={t("What happened?")} htmlFor="rp-kind">
+          <SelectInput id="rp-kind" data-autofocus value={kind} options={[{ value: "ReportDamaged", label: t("It is damaged") }, { value: "ReportLost", label: t("It is lost or stolen") }]} onChange={(e) => setKind(e.target.value)} />
+        </Field>
+        <Field label={t("Tell us more")} htmlFor="rp-reason" required><textarea id="rp-reason" rows={4} maxLength={500} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </form>
+    </Overlay>
+  );
+}
 
 /** CUS-008 — what the signed-in person holds right now. Everyone can open this page; it only ever shows their own assets and never costs. */
 export default function MyAssetsPage() {
   const q = useQuery(() => get<MyAssetItem[]>("/api/me/assets"), []);
+  const [report, setReport] = useState<MyAssetItem | null>(null);
   const rows = q.data ?? [];
   const cols: Column<MyAssetItem>[] = [
     { key: "tag", header: t("Tag"), cell: (a) => <b>{a.tag}</b> },
@@ -22,6 +53,7 @@ export default function MyAssetsPage() {
     { key: "since", header: t("With you since"), cell: (a) => fmtDate(a.assignedAt) },
     { key: "due", header: t("Return by"), className: "hide-sm", cell: (a) => (a.dueDate ? fmtDate(a.dueDate) : "—") },
     { key: "cond", header: t("Condition"), className: "hide-md", cell: (a) => t(a.conditionOut) },
+    { key: "act", header: "", cell: (a) => <Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button> },
   ];
   return (
     <>
@@ -31,6 +63,7 @@ export default function MyAssetsPage() {
           ? <EmptyState title={t("Nothing with you")} description={t("Assets handed to you appear here.")} />
           : <DataTable label={t("My assets")} columns={cols} rows={rows} rowKey={(a) => a.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
       </Panel>
+      <ReportDrawer asset={report} onClose={() => setReport(null)} />
     </>
   );
 }

@@ -10,6 +10,7 @@ public static class AssetEndpoints
     public static void MapAssets(this IEndpointRouteBuilder app)
     {
         MapMaster(app);
+        MapRequests(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -55,6 +56,36 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapRequests(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/asset-requests");
+        // self-service: anyone signed in
+        g.MapGet("/categories", async (AssetRequestService svc, HttpContext ctx) => Results.Ok(await svc.CategoriesAsync(ctx.RequestAborted))).RequireAuthorization();
+        g.MapGet("/mine", async (AssetRequestService svc, HttpContext ctx) => Results.Ok(await svc.MineAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
+        g.MapPost("/", async (CreateAssetRequest body, AssetRequestService svc, HttpContext ctx)
+            => Results.Created("/api/asset-requests/mine", await svc.CreateAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequireAuthorization();
+        g.MapPost("/{id:guid}/cancel", async (Guid id, AssetRequestService svc, HttpContext ctx) =>
+        {
+            await svc.CancelAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequireAuthorization();
+        // deciding and fulfilling
+        g.MapGet("/", async (string? status, int? page, int? pageSize, AssetRequestService svc, HttpContext ctx)
+            => Results.Ok(await svc.ListAsync(status, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.AssetRequestsApprove);
+        g.MapGet("/pending-count", async (AssetRequestService svc, HttpContext ctx) => Results.Ok(new { count = await svc.PendingCountAsync(ctx.RequestAborted) })).RequirePermission(Permissions.AssetRequestsApprove);
+        g.MapPost("/{id:guid}/approve", async (Guid id, DecideAssetRequest? body, AssetRequestService svc, HttpContext ctx) =>
+        {
+            await svc.DecideAsync(id, true, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetRequestsApprove);
+        g.MapPost("/{id:guid}/reject", async (Guid id, DecideAssetRequest? body, AssetRequestService svc, HttpContext ctx) =>
+        {
+            await svc.DecideAsync(id, false, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetRequestsApprove);
+        g.MapPost("/{id:guid}/fulfil", async (Guid id, FulfilAssetRequest body, AssetRequestService svc, HttpContext ctx) =>
+        {
+            await svc.FulfilAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsAssign);
     }
 
     private static void MapMaster(IEndpointRouteBuilder app)

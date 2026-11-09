@@ -113,3 +113,8 @@ export type AssignmentItem = {
 };
 export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null };
 export type StatusOption = { status: string; needsReason: boolean };
+export type AssetRequestItem = {
+  id: string; requesterId: string; requesterName: string; requesterEmail: string; kind: "NewAsset" | "ReportDamaged" | "ReportLost"; categoryId: string | null; categoryName: string | null;
+  assetId: string | null; assetTag: string | null; assetName: string | null; reason: string; neededBy: string | null; status: "Pending" | "Approved" | "Rejected" | "Cancelled" | "Fulfilled";
+  createdAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; fulfilledAssetTag: string | null;
+};

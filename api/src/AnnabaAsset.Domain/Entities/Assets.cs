@@ -151,3 +151,34 @@ public static class AssetLifecycle
     /// <summary>Statuses an asset can be put into by hand while nobody holds it. Check-out/in own the InUse/InStock pair for held assets.</summary>
     public static bool IsHoldable(AssetStatus s) => s is AssetStatus.InStock or AssetStatus.InUse;
 }
+
+public enum AssetRequestKind { NewAsset, ReportDamaged, ReportLost }
+public enum AssetRequestStatus { Pending, Approved, Rejected, Cancelled, Fulfilled }
+
+/// <summary>
+/// A person asking for equipment, or reporting that something they hold is damaged or lost. An approver decides; approving a report acts on the asset straight away,
+/// approving a request waits until a custodian hands a matching asset over (fulfilment).
+/// </summary>
+public class AssetRequest : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid RequesterId { get; set; }
+    public AssetRequestKind Kind { get; set; }
+    /// <summary>What kind of asset is wanted (NewAsset only).</summary>
+    public Guid? CategoryId { get; set; }
+    /// <summary>The asset being reported (reports only).</summary>
+    public Guid? AssetId { get; set; }
+    public string Reason { get; set; } = "";
+    public DateOnly? NeededBy { get; set; }
+    public AssetRequestStatus Status { get; set; } = AssetRequestStatus.Pending;
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionNote { get; set; }
+    public Guid? FulfilledAssetId { get; set; }
+    public DateTimeOffset? FulfilledAt { get; set; }
+    public User? Requester { get; set; }
+    public AssetCategory? Category { get; set; }
+    public Asset? Asset { get; set; }
+}

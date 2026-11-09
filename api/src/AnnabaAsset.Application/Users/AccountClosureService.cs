@@ -93,6 +93,8 @@ public sealed class AccountClosureService(IAppDb db, IClock clock, UserAdminServ
         }
         await users.EnsureManageableAsync(r.UserId, actor, action, client, ct); // hierarchy: not someone who holds permissions you don't
         if (approve && await users.IsLastActiveSuperAdminAsync(r.UserId, ct)) throw DomainException.Invariant("This is the last active Super Admin. Assign another Super Admin first.");
+        if (approve && await db.Assets.CountAsync(a => a.HolderUserId == r.UserId && a.ArchivedAt == null, ct) is var held and > 0)
+            throw DomainException.Invariant($"This person still holds {held} asset(s). Take them back (check them in) before approving the closure."); // offboarding: nothing may stay with an erased account
 
         var now = clock.UtcNow; var to = approve ? ClosureStatus.Approved : ClosureStatus.Rejected; DateTimeOffset? when = approve ? now.AddDays(WaitDays) : null;
         var rows = await db.AccountClosureRequests.Where(x => x.Id == id && x.Status == ClosureStatus.Pending)
@@ -127,6 +129,8 @@ public sealed class AccountClosureService(IAppDb db, IClock clock, UserAdminServ
         var u = await db.Users.Include(x => x.Profile).FirstOrDefaultAsync(x => x.Id == userId, ct);
         if (u is null) return false;
         var client = new ClientInfo(null, null, null);
+        // an approved closure waits until everything is handed back; it is tried again on the next run
+        if (await db.Assets.AnyAsync(a => a.HolderUserId == userId, ct)) return false;
         if (await users.IsLastActiveSuperAdminAsync(userId, ct))
         {
             // they became the last Super Admin during the waiting period: don't leave the organisation without one

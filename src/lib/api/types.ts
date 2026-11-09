@@ -96,3 +96,11 @@ export type AssetDetail = {
   acquisitionCost?: number;
 };
 export type AssetEventItem = { id: number; ts: string; actor: string; type: string; fromStatus: string | null; toStatus: string | null; reason: string | null };
+export type AssetCount = { label: string; count: number };
+export type AssetSummary = {
+  total: number; archived: number; byStatus: AssetCount[]; byCategory: AssetCount[]; byLocation: AssetCount[];
+  warrantyExpiringSoon: number; warrantyExpired: number; withoutLocation: number;
+  /** Absent unless the signed-in person holds assets.view_cost. */
+  costByCurrency?: { currency: string; total: number }[];
+};
+export type AssetImportResult = { dryRun: boolean; total: number; created: number; failed: number; rows: { line: number; name: string; tag: string | null; status: "ok" | "error"; message: string | null }[] };

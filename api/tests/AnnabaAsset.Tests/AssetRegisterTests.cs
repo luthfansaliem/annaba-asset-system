@@ -286,4 +286,70 @@ public sealed class AssetRegisterTests(PostgresFixture fx)
         var first = await (await theirs.Post("/api/assets", Asset(theirCat))).Body();
         Assert.EndsWith("-000001", first.GetProperty("tag").GetString());
     }
+
+    // ───────── import / export / summary (slice 1.5, 1.6) ─────────
+    [Fact]
+    public async Task Import_dry_run_reports_each_row_writes_nothing_and_a_real_run_creates_the_good_rows()
+    {
+        var mgr = await As("asset_manager"); var prefix = Prefix();
+        var cat = await Created(await mgr.Post("/api/asset-categories", new { name = "Imp " + prefix, codePrefix = prefix, customFields = new object[] { new { key = "ram_gb", label = "RAM", type = "number", required = false } } }));
+        var locCode = "IMP-" + prefix; await Created(await mgr.Post("/api/locations", new { code = locCode, name = "Import site " + prefix }));
+        const string NL = "\r\n";
+        var csv = "name,category,serial_no,status,location,acquisition_date,acquisition_cost,ram" + NL
+            + $"Laptop A,{prefix},SN1,In use,{locCode},2026-01-05,12000000,16" + NL
+            + $"Laptop B,Imp {prefix},SN2,,,,," + NL
+            + $"Bad category,NOPE,,,,,," + NL
+            + $"Bad date,{prefix},,,,05/01/2026,," + NL
+            + $"\"Quoted, name\",{prefix},,,,,," + NL;
+        var dry = await (await mgr.Post("/api/assets/import", new { csv, dryRun = true })).Body();
+        Assert.True(dry.GetProperty("dryRun").GetBoolean()); Assert.Equal(5, dry.GetProperty("total").GetInt32()); Assert.Equal(2, dry.GetProperty("failed").GetInt32());
+        Assert.Equal(0, (await (await mgr.Get($"/api/assets?categoryId={cat}")).Body()).GetProperty("total").GetInt32());
+
+        var real = await (await mgr.Post("/api/assets/import", new { csv, dryRun = false })).Body();
+        Assert.Equal(3, real.GetProperty("created").GetInt32()); Assert.Equal(2, real.GetProperty("failed").GetInt32());
+        var list = await (await mgr.Get($"/api/assets?categoryId={cat}&sort=tag")).Body();
+        Assert.Equal(3, list.GetProperty("total").GetInt32());
+        var first = list.GetProperty("data")[0]; Assert.Equal("Laptop A", first.GetProperty("name").GetString()); Assert.Equal("InUse", first.GetProperty("status").GetString());
+        var detail = await (await mgr.Get($"/api/assets/{first.GetProperty("id").GetGuid()}")).Body();
+        Assert.Equal(16, detail.GetProperty("customFields").GetProperty("ram_gb").GetInt32()); Assert.Equal(12000000m, detail.GetProperty("acquisitionCost").GetDecimal());
+        Assert.NotEmpty(await _seed.Db(db => db.AuditEvents.Where(a => a.Action == "asset.import").ToListAsync()));
+
+        Assert.Equal((HttpStatusCode)422, (await mgr.Post("/api/assets/import", new { csv = "title,kind\r\nx,y", dryRun = true })).StatusCode); // missing columns
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await As("user")).Post("/api/assets/import", new { csv, dryRun = true })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Export_neutralises_formulas_follows_the_filter_and_hides_cost_from_those_who_may_not_see_it()
+    {
+        var mgr = await As("asset_manager"); var cust = await As("asset_custodian"); var cat = await NewCategory(mgr);
+        await Created(await mgr.Post("/api/assets", new { name = "=HYPERLINK(1)", categoryId = cat, acquisitionCost = 5000m }));
+        await Created(await mgr.Post("/api/assets", new { name = "Plain, with comma", categoryId = cat, acquisitionCost = 7000m }));
+
+        var res = await mgr.Get($"/api/assets/export?categoryId={cat}");
+        Assert.Equal(HttpStatusCode.OK, res.StatusCode); Assert.Equal("text/csv", res.Content.Headers.ContentType!.MediaType);
+        var csv = await res.Content.ReadAsStringAsync();
+        Assert.Contains("acquisition_cost", csv.Split('\n')[0]); Assert.Contains("'=HYPERLINK(1)", csv); Assert.Contains("\"Plain, with comma\"", csv); Assert.Equal(3, csv.TrimEnd().Split('\n').Length);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await cust.Get("/api/assets/export")).StatusCode); // the custodian has no export permission
+        var auditor = await As("security_auditor"); Assert.Equal(HttpStatusCode.Forbidden, (await auditor.Get("/api/assets/export")).StatusCode);
+        var viaRole = await _seed.RoleAsync("exporter-" + Prefix(), "assets.read", "assets.export");
+        var u = await _seed.UserAsync(role: viaRole.Key); var b = TestBrowser.Create(fx.Factory); await b.LoginAsync(u.Email, Seed.Password);
+        var noCost = await (await b.Get($"/api/assets/export?categoryId={cat}")).Content.ReadAsStringAsync();
+        Assert.DoesNotContain("acquisition_cost", noCost.Split('\n')[0]); Assert.DoesNotContain("5000", noCost);
+    }
+
+    [Fact]
+    public async Task Summary_counts_the_live_register_and_only_shows_money_to_those_who_may_see_it()
+    {
+        var mgr = await As("asset_manager"); var cust = await As("asset_custodian"); var cat = await NewCategory(mgr);
+        var today = DateOnly.FromDateTime(fx.Clock.UtcNow.UtcDateTime);
+        await Created(await mgr.Post("/api/assets", new { name = "Soon expiring", categoryId = cat, warrantyUntil = today.AddDays(10).ToString("yyyy-MM-dd"), acquisitionCost = 100m }));
+        await Created(await mgr.Post("/api/assets", new { name = "Long expired", categoryId = cat, warrantyUntil = today.AddDays(-10).ToString("yyyy-MM-dd") }));
+        var sr = await mgr.Get("/api/assets/summary"); Assert.True(sr.StatusCode == HttpStatusCode.OK, await sr.Content.ReadAsStringAsync());
+        var s = await sr.Body();
+        Assert.True(s.GetProperty("total").GetInt32() >= 2); Assert.True(s.GetProperty("warrantyExpiringSoon").GetInt32() >= 1); Assert.True(s.GetProperty("warrantyExpired").GetInt32() >= 1);
+        Assert.True(s.TryGetProperty("costByCurrency", out _));
+        Assert.False((await (await cust.Get("/api/assets/summary")).Body()).TryGetProperty("costByCurrency", out _));
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await As("user")).Get("/api/assets/summary")).StatusCode);
+    }
 }

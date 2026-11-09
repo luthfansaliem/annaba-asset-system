@@ -26,6 +26,12 @@ public sealed record SaveAsset(string? Name, Guid? CategoryId, string? SerialNo,
 
 public sealed record AssetEventItem(long Id, DateTimeOffset Ts, string Actor, string Type, string? FromStatus, string? ToStatus, string? Reason);
 
+public sealed record CountItem(string Label, int Count);
+public sealed record CostItem(string Currency, decimal Total);
+/// <summary><c>CostByCurrency</c> is omitted unless the caller holds <c>assets.view_cost</c>.</summary>
+public sealed record AssetSummary(int Total, int Archived, List<CountItem> ByStatus, List<CountItem> ByCategory, List<CountItem> ByLocation, int WarrantyExpiringSoon, int WarrantyExpired, int WithoutLocation,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostByCurrency);
+
 public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize);
 
 /// <summary>PRD AST-001…004, 008, 012, 013. Tag numbering is atomic, edits use optimistic concurrency, nothing is deleted, every change is audited and put on the asset's timeline in the same transaction.</summary>
@@ -173,6 +179,35 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         db.AssetEvents.Add(Event(a.Id, actor, archive ? "archived" : "restored", null, null, archive ? reason : null, null));
         audit.Record(archive ? "asset.archive" : "asset.restore", "asset", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag });
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Runs every rule of a create without writing anything (used by the import's dry run).</summary>
+    public async Task PreviewAsync(SaveAsset req, SessionPrincipal actor, CancellationToken ct = default)
+        => await ValidateAsync(req, null, await CanSeeCostAsync(actor, ct), ct);
+
+    // ───────── summary (dashboard) ─────────
+    public async Task<AssetSummary> SummaryAsync(SessionPrincipal actor, CancellationToken ct = default)
+    {
+        var live = db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null);
+        var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime); var soon = today.AddDays(30);
+        var byStatus = await live.GroupBy(a => a.Status).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
+        // Grouped on the key column with anonymous results, then shaped in memory: it keeps the SQL plain and the ordering explicit.
+        var byCat = (await live.GroupBy(a => a.CategoryId).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct)).ToList();
+        var catNames = await db.AssetCategories.AsNoTracking().Select(c => new { c.Id, c.Name }).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+        var topCats = byCat.Select(x => new CountItem(catNames.GetValueOrDefault(x.Key, "?"), x.N)).OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(8).ToList();
+        var byLocRaw = await live.Where(a => a.LocationId != null).GroupBy(a => a.LocationId!.Value).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
+        var locNames = await db.Locations.AsNoTracking().Select(l => new { l.Id, l.Name }).ToDictionaryAsync(l => l.Id, l => l.Name, ct);
+        var topLocs = byLocRaw.Select(x => new CountItem(locNames.GetValueOrDefault(x.Key, "?"), x.N)).OrderByDescending(x => x.Count).ThenBy(x => x.Label).Take(8).ToList();
+        var total = byStatus.Sum(x => x.N);
+        var expiring = await live.CountAsync(a => a.WarrantyUntil != null && a.WarrantyUntil >= today && a.WarrantyUntil <= soon, ct);
+        var expired = await live.CountAsync(a => a.WarrantyUntil != null && a.WarrantyUntil < today, ct);
+        var noLoc = await live.CountAsync(a => a.LocationId == null, ct);
+        var archived = await db.Assets.CountAsync(a => a.ArchivedAt != null, ct);
+        List<CostItem>? cost = null;
+        if (await CanSeeCostAsync(actor, ct))
+            cost = (await live.Where(a => a.AcquisitionCost != null).GroupBy(a => a.Currency).Select(g => new { Cur = g.Key, Sum = g.Sum(a => a.AcquisitionCost!.Value) }).ToListAsync(ct))
+                .Select(x => new CostItem(x.Cur, x.Sum)).OrderBy(x => x.Currency).ToList();
+        return new AssetSummary(total, archived, byStatus.Select(x => new CountItem(x.Key.ToString(), x.N)).OrderByDescending(x => x.Count).ToList(), topCats, topLocs, expiring, expired, noLoc, cost);
     }
 
     // ───────── internals ─────────

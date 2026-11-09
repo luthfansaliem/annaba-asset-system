@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, Printer } from "lucide-react";
+import { Download, Plus, Printer, Upload } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,8 @@ import { FilterBar, FilterSelect, SearchBox } from "@/components/data/filter-bar
 import { EmptyState } from "@/components/data/empty-state";
 import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
+import { AssetSummaryPanel } from "@/components/assets/asset-summary";
+import { ImportAssetsDrawer } from "@/components/assets/import-assets-drawer";
 import { Require } from "@/components/page-guard";
 import { get } from "@/lib/api/client";
 import type { AssetCategory, AssetListItem, Paged } from "@/lib/api/types";
@@ -32,7 +34,7 @@ function Register() {
   const [cat, setCat] = useState(ALL.cat); const [status, setStatus] = useState(ALL.status); const [scope, setScope] = useState(ALL.scope);
   const [sort, setSort] = useState<Sort>({ key: "created", dir: "desc" });
   const [page, setPage] = useState(1); const [size, setSize] = useState(25);
-  const [add, setAdd] = useState(false); const [sel, setSel] = useState<string[]>([]);
+  const [add, setAdd] = useState(false); const [sel, setSel] = useState<string[]>([]); const [imp, setImp] = useState(false); const [k, setK] = useState(0);
   useEffect(() => { setPage(1); setSel([]); }, [dq, cat, status, scope, size]);
 
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
@@ -54,12 +56,18 @@ function Register() {
       <RowMenu label={t("Actions for {name}", { name: a.name })} items={[{ label: t("View details"), onSelect: () => router.push(`/assets/${a.id}`) }]} />) },
   ];
 
+  const exportQuery = new URLSearchParams({ ...(dq.trim() ? { q: dq.trim() } : {}), ...(catId ? { categoryId: catId } : {}), ...(status !== ALL.status ? { status: STATUS[status] } : {}), ...(scope === "Archived" ? { archived: "true" } : {}) }).toString();
   const empty = !list.loading && !list.error && rows.length === 0;
   const filtered = !!dq.trim() || cat !== ALL.cat || status !== ALL.status || scope !== ALL.scope;
   return (
     <Require perm="assets.read">
       <PageHeader title={t("Asset Register")} description={t("Every asset, where it is and what state it is in.")}
-        actions={can("assets.create") && <Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> {t("Add Asset")}</Button>} />
+        actions={<div className="row" style={{ gap: 8 }}>
+          {can("assets.export") && <a className="btn" href={`/api/assets/export?${exportQuery}`} download><Download size={16} /> {t("Export CSV")}</a>}
+          {can("assets.import") && <Button onClick={() => setImp(true)}><Upload size={16} /> {t("Import CSV")}</Button>}
+          {can("assets.create") && <Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> {t("Add Asset")}</Button>}
+        </div>} />
+      <AssetSummaryPanel refreshKey={k} />
       <Panel>
         <FilterBar>
           <SearchBox label={t("Search assets")} placeholder={t("Search by tag, name or serial number…")} value={q} onChange={setQ} />
@@ -80,6 +88,7 @@ function Register() {
         {rows.length > 0 && <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} pageSize={size} onPageSizeChange={setSize} pageSizeOptions={[10, 25, 50, 100]}
           summary={`Showing ${(page - 1) * size + 1}–${Math.min(page * size, total)} of ${total} assets`} />}
       </Panel>
+      <ImportAssetsDrawer open={imp} onClose={() => setImp(false)} onDone={() => { list.reload(); setK((x) => x + 1); }} />
       <AssetFormDrawer open={add} onClose={() => setAdd(false)} onDone={(a) => router.push(`/assets/${a.id}`)} />
     </Require>
   );

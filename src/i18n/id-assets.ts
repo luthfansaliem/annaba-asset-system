@@ -17,6 +17,12 @@ const idAssets: Record<string, string> = {
   "Could not load categories, locations and cost centers.": "Tidak dapat memuat kategori, lokasi, dan pusat biaya.", "Yes": "Ya", "No": "Tidak",
   "In stock": "Di gudang", "In use": "Digunakan", "In maintenance": "Dalam perawatan", "Retired": "Pensiun", "Requested": "Diminta", "Approved": "Disetujui", "Ordered": "Dipesan", "Received": "Diterima",
   "Pending disposal": "Menunggu pelepasan", "Disposed": "Dilepas", "Lost": "Hilang", "Stolen": "Dicuri", "Written off": "Dihapusbukukan",
+  // import / export / summary
+  "Export CSV": "Ekspor CSV", "Import CSV": "Impor CSV", "Import assets": "Impor aset", "Register many assets at once from a CSV file. Nothing is saved until you confirm.": "Daftarkan banyak aset sekaligus dari file CSV. Tidak ada yang disimpan sebelum Anda mengonfirmasi.",
+  "The file is larger than 500 KB.": "File lebih besar dari 500 KB.", "Choose a CSV file first.": "Pilih file CSV terlebih dahulu.", "(optional). Up to 500 rows.": "(opsional). Maksimal 500 baris.",
+  "Import {n} assets": "Impor {n} aset", "{created} registered, {failed} skipped.": "{created} didaftarkan, {failed} dilewati.", "{ok} of {total} rows are ready{skipped}.": "{ok} dari {total} baris siap{skipped}.", "will be skipped": "akan dilewati",
+  "Warranty ends within 30 days": "Garansi berakhir dalam 30 hari", "Warranty expired": "Garansi habis", "Without a location": "Tanpa lokasi", "{n} archived": "{n} diarsipkan", "Acquisition cost ({cur})": "Biaya perolehan ({cur})",
+  "assets": "aset", "Assets by status": "Aset menurut status", "Top categories": "Kategori teratas",
   // labels
   "Asset labels": "Label aset", "Print and stick one on each asset. Scanning the code opens the asset.": "Cetak dan tempel satu pada setiap aset. Memindai kode akan membuka aset tersebut.",
   "Print": "Cetak", "Print label": "Cetak label", "Print labels": "Cetak label", "No assets selected.": "Tidak ada aset yang dipilih.",

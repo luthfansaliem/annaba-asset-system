@@ -14,6 +14,14 @@ public static class AssetEndpoints
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
             => Results.Ok(await svc.ListAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, sort, page ?? 1, pageSize ?? 25), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/summary", async (AssetService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/export", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, AssetImportService svc, HttpContext ctx) =>
+        {
+            var csv = await svc.ExportAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, "tag", 1, 100), ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"assets-{DateTime.UtcNow:yyyyMMdd}.csv");
+        }).RequirePermission(Permissions.AssetsExport);
+        g.MapPost("/import", async (ImportAssetsRequest body, AssetImportService svc, HttpContext ctx)
+            => Results.Ok(await svc.ImportAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsImport);
         g.MapGet("/{id:guid}", async (Guid id, AssetService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/by-tag/{tag}", async (string tag, AssetService svc, HttpContext ctx) => Results.Ok(await svc.GetByTagAsync(tag, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/{id:guid}/events", async (Guid id, AssetService svc, HttpContext ctx) => Results.Ok(await svc.EventsAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);

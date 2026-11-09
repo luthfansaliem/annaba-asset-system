@@ -52,3 +52,30 @@ public sealed class OffboardingTests(PostgresFixture fx)
         Assert.Empty(await _seed.Db(db => db.Assets.IgnoreQueryFilters().Where(a => a.HolderUserId == leaverUser.Id).ToListAsync()));
     }
 }
+
+/// <summary>The database itself refuses to alter records that must stay true (defence in depth).</summary>
+[Collection("db")]
+public sealed class AppendOnlyTests(PostgresFixture fx)
+{
+    private readonly Seed _seed = new(fx.Factory, fx.Clock);
+
+    [Fact]
+    public async Task The_asset_timeline_and_depreciation_figures_cannot_be_changed_or_removed_even_by_direct_SQL()
+    {
+        var u = await _seed.UserAsync(role: "asset_manager"); var b = TestBrowser.Create(fx.Factory); await b.LoginAsync(u.Email, Seed.Password);
+        var cat = (await (await b.Post("/api/asset-categories", new { name = "AO cat", codePrefix = "AO" + Guid.NewGuid().ToString("N")[..3].ToUpperInvariant() })).Body()).GetProperty("id").GetGuid();
+        var created = await b.Post("/api/assets", new { name = "Timeline asset", categoryId = cat });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var id = (await created.Body()).GetProperty("id").GetGuid();
+        Assert.NotEmpty(await _seed.Db(db => db.AssetEvents.IgnoreQueryFilters().Where(e => e.AssetId == id).ToListAsync()));
+        // one finance row, so the row-level guards have something to refuse (inserting is allowed)
+        await _seed.Db(async db => await db.Database.ExecuteSqlAsync($@"INSERT INTO depreciation_entries (id, tenant_id, asset_id, period, amount, accumulated_after, book_value_after, method, currency, created_at) VALUES (gen_random_uuid(), {Tenant.DefaultId}, {id}, '2026-01-01', 10, 10, 90, 'StraightLine', 'IDR', now())"));
+
+        foreach (var sql in new[] { "UPDATE asset_events SET reason = 'tampered'", "DELETE FROM asset_events", "TRUNCATE asset_events", "UPDATE depreciation_entries SET amount = 0", "DELETE FROM depreciation_entries", "TRUNCATE depreciation_entries" })
+        {
+            var ex = await Assert.ThrowsAnyAsync<Exception>(() => _seed.Db(async db => await db.Database.ExecuteSqlRawAsync(sql)));
+            Assert.Contains("append-only", ex.ToString());
+        }
+        Assert.NotEmpty(await _seed.Db(db => db.AssetEvents.IgnoreQueryFilters().Where(e => e.AssetId == id).ToListAsync()));
+    }
+}

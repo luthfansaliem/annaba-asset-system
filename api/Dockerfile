@@ -19,7 +19,7 @@ ENV ASPNETCORE_ENVIRONMENT=Production \
     DOTNET_gcServer=0
 EXPOSE 8080
 USER $APP_UID
-# /health is served by the API itself and never goes through the UI proxy.
-HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
+# /health/ready (database answers, no migration pending) is served by the API itself and never goes through the UI proxy.
+HEALTHCHECK --interval=15s --timeout=3s --start-period=120s --retries=3 \
   CMD ["dotnet", "AnnabaAsset.Api.dll", "--healthcheck"]
 ENTRYPOINT ["dotnet", "AnnabaAsset.Api.dll"]

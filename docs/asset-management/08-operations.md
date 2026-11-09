@@ -36,11 +36,15 @@ Izin kritis (hanya diberikan sengaja): `assets.view_cost`, `finance.manage`, `di
 
 ## 4. Data yang tidak bisa diubah
 - `audit_events`, `asset_events`, `depreciation_entries`: trigger database menolak UPDATE/DELETE/TRUNCATE (retensi audit memakai konteks khusus milik template).
-- Periode keuangan yang ditutup tidak bisa ditulis ulang. Koreksi dilakukan dengan entri penyesuaian (**belum ada**, lihat batasan).
+- Periode keuangan yang ditutup tidak bisa ditulis ulang. Koreksi dilakukan dengan entri penyesuaian bertanda (`depreciation_adjustments`, juga append-only).
 - Asset tidak pernah dihapus: arsip atau `Disposed`.
 
-## 5. Backup dan pemulihan
-Gunakan `deploy/pull-backups.sh` (dump harian, simpan 14 hari). Semua data asset ada di database yang sama. Uji pemulihan ke database kosong sebelum go-live: `pg_restore`, lalu jalankan API (migrasi idempoten) dan cek jumlah baris `assets`, `asset_events`, `depreciation_entries`.
+## 5. Backup, pemulihan, migrasi, kesiapan
+- **Backup**: layanan `backup` di compose membuat dump `pg_dump -Fc` tiap `BACKUP_INTERVAL_HOURS` (bawaan **6 jam**), simpan `BACKUP_KEEP_DAYS` hari. Volume yang sama dengan VPS **tidak** selamat bila VPS hilang: jalankan `deploy/pull-backups.sh` dari komputer lain (atau dari penjadwal di luar VPS) supaya ada salinan di luar mesin. Simpan juga rahasia (`SECURITY_ENCRYPTION_KEY`, `SECURITY_PASSWORD_PEPPER`, `POSTGRES_PASSWORD`): dump tanpa kunci enkripsi tidak bisa membuka rahasia MFA dan webhook.
+- **Target yang disarankan** (keputusan Anda, bukan jaminan): RPO ≤ 6 jam (data yang hilang paling banyak selama satu interval backup), RTO ≤ 2 jam (waktu menyiapkan Postgres baru, memulihkan dump, dan menjalankan API). Angka ini baru **perkiraan**; ukur di VPS Anda lewat latihan di bawah.
+- **Latihan pemulihan** (`deploy/restore-drill.sh`): memulihkan dump terbaru ke database sementara, membandingkan jumlah baris tabel utama dan riwayat migrasi dengan sumber, memeriksa trigger append-only ikut pulih, lalu menghapus database sementara. Kode keluar bukan nol = jangan percaya backup itu. Jalankan sebelum go-live, lalu minimal sebulan sekali dan setiap mengubah pengaturan backup. Dicoba di mesin dev terhadap database demo (79 asset, 1.512 entri penyusutan): lulus, pulih dalam 1–2 detik. **Belum dijalankan terhadap dump dan VPS produksi.**
+- **Migrasi sebagai langkah terpisah**: `dotnet AnnabaAsset.Api.dll --migrate` menerapkan migrasi, mengisi data acuan, lalu keluar. Untuk beberapa instance API atau rilis yang ingin diamati, set `API_AUTOMIGRATE=false`, jalankan langkah ini sekali (mis. `docker compose run --rm api dotnet AnnabaAsset.Api.dll --migrate`), baru naikkan instance. Migrasi bersifat aditif; **tidak ada skrip rollback skema**: rollback = deploy kode lama (kompatibel karena aditif) atau pulihkan backup sebelum migrasi. Ambil dump manual sebelum rilis yang menambah migrasi.
+- **Kesiapan**: `/health` = proses hidup; `/health/ready` = basis data menjawab dan tidak ada migrasi tertunda (503 bila tidak). Health check container memakai `/health/ready`, jadi "sehat" berarti benar-benar bisa menerima pekerjaan. Pasang pemantau uptime pada `/login` dan `/health/ready`.
 
 ## 6. Performa (diukur 2026-11-09, PostgreSQL 16 lokal, 100.000 asset dalam satu organisasi, setelah `ANALYZE`)
 | Permintaan | Median |

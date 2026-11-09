@@ -27,8 +27,10 @@ public sealed record FiscalReport(int Year, List<FiscalRow> Rows, List<FiscalCur
 public sealed record RunRequest(DateOnly? Period);
 public sealed record RunResult(DateOnly Period, int Created, int Assets, int SkippedClosed);
 public sealed record EntryRow(Guid Id, Guid AssetId, string Tag, string Name, DateOnly Period, decimal Amount, decimal AccumulatedAfter, decimal BookValueAfter, string Method, string Currency);
-public sealed record EntryPage(IReadOnlyList<EntryRow> Data, int Page, int PageSize, int Total, decimal TotalAmount, string PeriodStatus, DateOnly Period);
-public sealed record PeriodRow(DateOnly Period, string Status, int Entries, decimal Amount);
+public sealed record CurrencyAmount(string Currency, decimal Amount);
+/// <summary>Totals are per currency; <c>TotalAmount</c> is only filled when there is exactly one, because a sum across currencies has no meaning.</summary>
+public sealed record EntryPage(IReadOnlyList<EntryRow> Data, int Page, int PageSize, int Total, decimal? TotalAmount, string PeriodStatus, DateOnly Period, List<CurrencyAmount>? Totals = null);
+public sealed record PeriodRow(DateOnly Period, string Status, int Entries, decimal? Amount, List<CurrencyAmount>? Amounts = null);
 public sealed record RequestDisposal(string? Kind, DateOnly? Date, decimal? Proceeds, string? Note);
 public sealed record DecideDisposal(string? Note);
 public sealed record DisposalRow(Guid Id, Guid AssetId, string Tag, string Name, string Kind, DateOnly Date, decimal Proceeds, string Currency, string? Note, string Status, string? RequestedByName, DateTimeOffset RequestedAt,
@@ -40,7 +42,7 @@ public sealed record CurrencyTotal(string Currency, decimal Cost, decimal Accumu
 /// PRD FIN-001…006. Depreciation policy per asset, a monthly run that is safe to repeat, periods that lock once closed, and disposals that need a second person.
 /// Nothing here posts to an accounting system: the figures are exported (FIN-006).
 /// </summary>
-public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify)
+public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, AssetNotifier notify, ITenantContext tenant)
 {
     private DateOnly Today => DateOnly.FromDateTime(clock.UtcNow.UtcDateTime);
 
@@ -125,22 +127,28 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
     }
 
     // ───────── the monthly run ─────────
-    /// <summary>Writes the depreciation for <paramref name="period"/> (and any earlier months an asset is missing). Repeating it changes nothing; a closed month is never touched.</summary>
+    /// <summary>
+    /// Writes the depreciation for <paramref name="period"/> (and any earlier months an asset is missing). Repeating it changes nothing; a closed month is never touched, and a month that
+    /// had to be skipped because it is closed is not counted as booked, so an entry's accumulated figure always equals the sum of what is really on the books.
+    /// Runs, period closes and disposals take turns on one lock per organisation, so a close can never slip between a run's check and its write.
+    /// </summary>
     public async Task<RunResult> RunAsync(RunRequest req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var period = DepreciationCalculator.PeriodOf(req.Period ?? Today);
         if (period > DepreciationCalculator.PeriodOf(Today)) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["period"] = "A future month can't be run yet." });
-        if (await db.FiscalPeriods.AnyAsync(p => p.Period == period && p.Status == PeriodStatus.Closed, ct)) throw DomainException.Conflict("That month is closed.");
         var threshold = (await SettingsAsync(ct)).CapitalizationThreshold;
-        var closed = (await db.FiscalPeriods.AsNoTracking().Where(p => p.Status == PeriodStatus.Closed).Select(p => p.Period).ToListAsync(ct)).ToHashSet();
-        var assets = await db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && a.DepreciationMethod != DepreciationMethod.None && a.AcquisitionCost != null && a.DepreciationStart != null && a.DepreciationStart <= period
-            && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.WrittenOff).ToListAsync(ct);
-        var ids = assets.Select(a => a.Id).ToList();
-        var existing = (await db.DepreciationEntries.AsNoTracking().Where(e => ids.Contains(e.AssetId)).Select(e => new { e.AssetId, e.Period, e.Amount }).ToListAsync(ct)).ToDictionary(e => (e.AssetId, e.Period), e => e.Amount);
-        var adjusted = await db.DepreciationAdjustments.AsNoTracking().Where(x => ids.Contains(x.AssetId)).GroupBy(x => x.AssetId).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
         var created = 0; var touched = 0; var skipped = 0;
         await db.InTransactionAsync(async () =>
         {
+            await LockAsync(ct);
+            // everything below is read after the lock is held, so it is the settled state
+            if (await db.FiscalPeriods.AnyAsync(p => p.Period == period && p.Status == PeriodStatus.Closed, ct)) throw DomainException.Conflict("That month is closed.");
+            var closed = (await db.FiscalPeriods.AsNoTracking().Where(p => p.Status == PeriodStatus.Closed).Select(p => p.Period).ToListAsync(ct)).ToHashSet();
+            var assets = await db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && a.DepreciationMethod != DepreciationMethod.None && a.AcquisitionCost != null && a.DepreciationStart != null && a.DepreciationStart <= period
+                && a.Status != AssetStatus.Disposed && a.Status != AssetStatus.WrittenOff).ToListAsync(ct);
+            var ids = assets.Select(a => a.Id).ToList();
+            var existing = (await db.DepreciationEntries.AsNoTracking().Where(e => ids.Contains(e.AssetId)).Select(e => new { e.AssetId, e.Period, e.Amount }).ToListAsync(ct)).ToDictionary(e => (e.AssetId, e.Period), e => e.Amount);
+            var adjusted = await db.DepreciationAdjustments.AsNoTracking().Where(x => ids.Contains(x.AssetId)).GroupBy(x => x.AssetId).Select(g => new { g.Key, Sum = g.Sum(x => x.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
             foreach (var a in assets)
             {
                 if (Eligibility(a, threshold).Eligible is false) continue;
@@ -151,8 +159,8 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
                 {
                     var p = start.AddMonths(k);
                     if (existing.TryGetValue((a.Id, p), out var had)) { acc += had; continue; }
+                    if (closed.Contains(p)) { skipped++; continue; }   // never written, and not counted: the gap is made up by the last month of the schedule or by a correction
                     var amt = MonthAmount(sched, k, acc, adj, ceiling); acc += amt;
-                    if (closed.Contains(p)) { skipped++; continue; }
                     db.DepreciationEntries.Add(new DepreciationEntry { AssetId = a.Id, Period = p, Amount = amt, AccumulatedAfter = acc, BookValueAfter = a.AcquisitionCost.Value - acc, Method = a.DepreciationMethod, Currency = a.Currency, CreatedAt = clock.UtcNow, CreatedBy = actor.UserId });
                     created++; any = true;
                 }
@@ -166,49 +174,66 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         return new RunResult(period, created, touched, skipped);
     }
 
+    /// <summary>One lock per organisation for everything that decides which months are written or closed. Held until the surrounding transaction ends.</summary>
+    private async Task LockAsync(CancellationToken ct) => await db.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"finance:" + tenant.TenantId}, 0))", ct);
+
     public async Task<EntryPage> EntriesAsync(DateOnly? period, string? q, int page, int pageSize, CancellationToken ct = default)
     {
         var p = DepreciationCalculator.PeriodOf(period ?? Today); page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
         var query = db.DepreciationEntries.AsNoTracking().Where(e => e.Period == p);
         if (!string.IsNullOrWhiteSpace(q)) { var t = q.Trim().ToLowerInvariant(); query = query.Where(e => e.Asset!.Tag.ToLower().Contains(t) || e.Asset.Name.ToLower().Contains(t)); }
-        var total = await query.CountAsync(ct); var sum = total == 0 ? 0m : await query.SumAsync(e => e.Amount, ct);
+        var total = await query.CountAsync(ct);
+        var totals = (await query.GroupBy(e => e.Currency).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct)).Select(x => new CurrencyAmount(x.Key, x.Sum)).OrderBy(x => x.Currency).ToList();
         var rows = await query.OrderBy(e => e.Asset!.Tag).Skip((page - 1) * pageSize).Take(pageSize).Select(e => new EntryRow(e.Id, e.AssetId, e.Asset!.Tag, e.Asset.Name, e.Period, e.Amount, e.AccumulatedAfter, e.BookValueAfter, e.Method.ToString(), e.Currency)).ToListAsync(ct);
         var closed = await db.FiscalPeriods.AsNoTracking().AnyAsync(x => x.Period == p && x.Status == PeriodStatus.Closed, ct);
-        return new EntryPage(rows, page, pageSize, total, sum, closed ? "Closed" : "Open", p);
+        return new EntryPage(rows, page, pageSize, total, totals.Count == 1 ? totals[0].Amount : totals.Count == 0 ? 0m : null, closed ? "Closed" : "Open", p, totals);
     }
 
     public async Task<List<PeriodRow>> PeriodsAsync(CancellationToken ct = default)
     {
-        var grouped = await db.DepreciationEntries.AsNoTracking().GroupBy(e => e.Period).Select(g => new { Period = g.Key, N = g.Count(), Sum = g.Sum(e => e.Amount) }).OrderByDescending(g => g.Period).Take(60).ToListAsync(ct);
+        var grouped = await db.DepreciationEntries.AsNoTracking().GroupBy(e => new { e.Period, e.Currency }).Select(g => new { g.Key.Period, g.Key.Currency, N = g.Count(), Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         var closed = (await db.FiscalPeriods.AsNoTracking().Where(p => p.Status == PeriodStatus.Closed).Select(p => p.Period).ToListAsync(ct)).ToHashSet();
-        return grouped.Select(g => new PeriodRow(g.Period, closed.Contains(g.Period) ? "Closed" : "Open", g.N, g.Sum)).ToList();
+        return grouped.GroupBy(g => g.Period).OrderByDescending(g => g.Key).Take(60).Select(g =>
+        {
+            var amounts = g.OrderBy(x => x.Currency).Select(x => new CurrencyAmount(x.Currency, x.Sum)).ToList();
+            return new PeriodRow(g.Key, closed.Contains(g.Key) ? "Closed" : "Open", g.Sum(x => x.N), amounts.Count == 1 ? amounts[0].Amount : null, amounts);
+        }).ToList();
     }
 
     public async Task ClosePeriodAsync(DateOnly period, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var p = DepreciationCalculator.PeriodOf(period);
         if (p >= DepreciationCalculator.PeriodOf(Today)) throw DomainException.Conflict("Only a month that has ended can be closed.");
-        if (!await db.DepreciationEntries.AnyAsync(e => e.Period == p, ct)) throw DomainException.Conflict("Nothing was run for that month. Run depreciation first.");
-        var fp = await db.FiscalPeriods.FirstOrDefaultAsync(x => x.Period == p, ct);
-        if (fp is { Status: PeriodStatus.Closed }) throw DomainException.Conflict("That month is already closed.");
-        if (fp is null) { fp = new FiscalPeriod { Period = p }; db.FiscalPeriods.Add(fp); }
-        fp.Status = PeriodStatus.Closed; fp.ClosedAt = clock.UtcNow; fp.ClosedBy = actor.UserId;
-        audit.Record("finance.period_close", "finance", p.ToString("yyyy-MM"), Outcome.Success, client, actor.UserId, actor.Email);
-        await db.SaveChangesAsync(ct);
+        await db.InTransactionAsync(async () =>
+        {
+            await LockAsync(ct);   // waits for a run that is writing, and makes any run that starts later see this month as closed
+            if (!await db.DepreciationEntries.AnyAsync(e => e.Period == p, ct)) throw DomainException.Conflict("Nothing was run for that month. Run depreciation first.");
+            var fp = await db.FiscalPeriods.FirstOrDefaultAsync(x => x.Period == p, ct);
+            if (fp is { Status: PeriodStatus.Closed }) throw DomainException.Conflict("That month is already closed.");
+            if (fp is null) { fp = new FiscalPeriod { Period = p }; db.FiscalPeriods.Add(fp); }
+            fp.Status = PeriodStatus.Closed; fp.ClosedAt = clock.UtcNow; fp.ClosedBy = actor.UserId;
+            audit.Record("finance.period_close", "finance", p.ToString("yyyy-MM"), Outcome.Success, client, actor.UserId, actor.Email);
+            await db.SaveChangesAsync(ct);
+            return 0;
+        }, ct);
     }
 
     public async Task<string> ExportAsync(DateOnly? period, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var p = DepreciationCalculator.PeriodOf(period ?? Today);
         var sb = new StringBuilder("period,tag,name,method,currency,depreciation,accumulated,book_value\r\n");
-        for (var page = 1; page <= 1000; page++)
+        var complete = false;
+        for (var page = 1; page <= 2000; page++)
         {
             var chunk = await EntriesAsync(p, null, page, 100, ct);
             foreach (var r in chunk.Data)
                 sb.Append(string.Join(',', new[] { r.Period.ToString("yyyy-MM"), r.Tag, r.Name, r.Method, r.Currency, r.Amount.ToString(CultureInfo.InvariantCulture), r.AccumulatedAfter.ToString(CultureInfo.InvariantCulture), r.BookValueAfter.ToString(CultureInfo.InvariantCulture) }.Select(AssetImportService.Csv))).Append("\r\n");
-            if (page * 100 >= chunk.Total) break;
+            if (page * 100 >= chunk.Total) { complete = true; break; }
         }
-        foreach (var r in await AdjustmentsForPeriodAsync(p, ct))
+        if (!complete) throw DomainException.Invariant("This month has too many entries to export at once."); // never hand over a file that only looks complete
+        var adjs = await AdjustmentsForPeriodAsync(p, ct, 20_001);
+        if (adjs.Count > 20_000) throw DomainException.Invariant("This month has too many corrections to export at once.");
+        foreach (var r in adjs)
             sb.Append(string.Join(',', new[] { r.Period.ToString("yyyy-MM"), r.Tag, r.Name, $"Adjustment of {r.CorrectsPeriod:yyyy-MM}", r.Currency, r.Amount.ToString(CultureInfo.InvariantCulture), "", "" }.Select(AssetImportService.Csv))).Append("\r\n");
         audit.Record("finance.export", "finance", p.ToString("yyyy-MM"), Outcome.Success, client, actor.UserId, actor.Email);
         await db.SaveChangesAsync(ct);
@@ -306,6 +331,7 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
     public async Task<string> FiscalExportAsync(int? year, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var r = await FiscalReportAsync(year, ct);
+        if (r.Truncated) throw DomainException.Invariant("There are more tax-grouped assets than can be exported at once. Narrow the assets with a tax group first."); // never hand over a file that only looks complete
         var sb = new StringBuilder("year,tag,name,group,method,currency,cost,fiscal_depreciation,fiscal_accumulated,fiscal_book_value,commercial_depreciation,difference\r\n");
         foreach (var x in r.Rows)
             sb.Append(string.Join(',', new[] { r.Year.ToString(), x.Tag, x.Name, x.Group, x.Method, x.Currency, x.Cost.ToString(CultureInfo.InvariantCulture), x.FiscalForYear.ToString(CultureInfo.InvariantCulture), x.FiscalAccumulated.ToString(CultureInfo.InvariantCulture),
@@ -322,15 +348,15 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         return await RowsAsync(db.DepreciationAdjustments.AsNoTracking().Where(x => x.AssetId == assetId), ct);
     }
 
-    public async Task<List<AdjustmentRow>> AdjustmentsForPeriodAsync(DateOnly? period, CancellationToken ct = default)
+    public async Task<List<AdjustmentRow>> AdjustmentsForPeriodAsync(DateOnly? period, CancellationToken ct = default, int limit = 500)
     {
         var p = DepreciationCalculator.PeriodOf(period ?? Today);
-        return await RowsAsync(db.DepreciationAdjustments.AsNoTracking().Where(x => x.Period == p), ct);
+        return await RowsAsync(db.DepreciationAdjustments.AsNoTracking().Where(x => x.Period == p), ct, limit);
     }
 
-    private async Task<List<AdjustmentRow>> RowsAsync(IQueryable<DepreciationAdjustment> q, CancellationToken ct)
+    private async Task<List<AdjustmentRow>> RowsAsync(IQueryable<DepreciationAdjustment> q, CancellationToken ct, int limit = 500)
     {
-        var rows = await q.OrderByDescending(x => x.CreatedAt).Take(500).Select(x => new { x, Tag = x.Asset!.Tag, x.Asset.Name }).ToListAsync(ct);
+        var rows = await q.OrderByDescending(x => x.CreatedAt).Take(limit).Select(x => new { x, Tag = x.Asset!.Tag, x.Asset.Name }).ToListAsync(ct);
         var ids = rows.Select(r => r.x.CreatedBy).Where(i => i != null).Select(i => i!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         return rows.Select(r => new AdjustmentRow(r.x.Id, r.x.AssetId, r.Tag, r.Name, r.x.Period, r.x.CorrectsPeriod, r.x.Amount, r.x.Currency, r.x.Reason, r.x.CreatedBy is { } g && names.TryGetValue(g, out var n) ? n : null, r.x.CreatedAt)).ToList();
@@ -433,6 +459,7 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         var a = d.Asset!;
         await db.InTransactionAsync(async () =>
         {
+            await LockAsync(ct);
             var now = clock.UtcNow; d.DecidedBy = actor.UserId; d.DecidedAt = now; d.DecisionNote = note;
             if (!approve) d.Status = DisposalStatus.Rejected;
             else
@@ -482,8 +509,8 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         {
             var p = start.AddMonths(k);
             if (existing.TryGetValue(p, out var had)) { acc += had; continue; }
+            if (closed.Contains(p)) continue;   // never written, and not counted as booked
             var amt = MonthAmount(sched, k, acc, adj, ceiling); acc += amt;
-            if (closed.Contains(p)) continue;
             db.DepreciationEntries.Add(new DepreciationEntry { AssetId = a.Id, Period = p, Amount = amt, AccumulatedAfter = acc, BookValueAfter = a.AcquisitionCost.Value - acc, Method = a.DepreciationMethod, Currency = a.Currency, CreatedAt = clock.UtcNow, CreatedBy = actor.UserId });
         }
     }

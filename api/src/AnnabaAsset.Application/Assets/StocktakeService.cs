@@ -261,7 +261,9 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
     public async Task<string> ExportAsync(Guid id, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var rows = new List<StocktakeItemRow>();
-        for (var p = 1; p <= 500; p++) { var page = await ItemsAsync(id, "all", null, p, 100, ct); rows.AddRange(page.Data); if (rows.Count >= page.Total) break; }
+        var complete = false;
+        for (var p = 1; p <= 2000; p++) { var page = await ItemsAsync(id, "all", null, p, 100, ct); rows.AddRange(page.Data); if (rows.Count >= page.Total) { complete = true; break; } }
+        if (!complete) throw DomainException.Invariant("This count has too many rows to export at once."); // never hand over a file that only looks complete
         var sb = new StringBuilder("tag,name,category,expected_location,result,found_location,unexpected,resolution,resolution_note,counted_by,counted_at,note\r\n");
         foreach (var r in rows)
             sb.Append(string.Join(',', new[] { r.Tag, r.Name, r.CategoryName, r.ExpectedLocation, r.Result, r.FoundLocation, r.Unexpected ? "yes" : "no", r.Resolution, r.ResolutionNote, r.CountedByName, r.CountedAt?.ToString("u"), r.Note }.Select(AssetImportService.Csv))).Append("\r\n");

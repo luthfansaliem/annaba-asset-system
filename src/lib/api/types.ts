@@ -165,8 +165,8 @@ export type FiscalRow = { assetId: string; tag: string; name: string; group: str
 export type FiscalReport = { year: number; rows: FiscalRow[]; totals: { currency: string; cost: number; fiscalForYear: number; commercialForYear: number; difference: number; fiscalBookValue: number }[]; truncated: boolean };
 export type DepreciationAdjustment = { id: string; assetId: string; tag: string; name: string; period: string; correctsPeriod: string; amount: number; currency: string; reason: string; createdByName: string | null; createdAt: string };
 export type DepreciationRow = { id: string; assetId: string; tag: string; name: string; period: string; amount: number; accumulatedAfter: number; bookValueAfter: number; method: string; currency: string };
-export type DepreciationPage = { data: DepreciationRow[]; page: number; pageSize: number; total: number; totalAmount: number; periodStatus: "Open" | "Closed"; period: string };
-export type FinancePeriod = { period: string; status: "Open" | "Closed"; entries: number; amount: number };
+export type DepreciationPage = { data: DepreciationRow[]; page: number; pageSize: number; total: number; totalAmount: number | null; totals?: { currency: string; amount: number }[]; periodStatus: "Open" | "Closed"; period: string };
+export type FinancePeriod = { period: string; status: "Open" | "Closed"; entries: number; amount: number | null; amounts?: { currency: string; amount: number }[] };
 export type FinanceSummary = { depreciating: number; belowThreshold: number; noPolicy: number; totals: { currency: string; cost: number; accumulated: number; bookValue: number }[] };
 export type DisposalRow = {
   id: string; assetId: string; tag: string; name: string; kind: string; date: string; proceeds: number; currency: string; note: string | null; status: "Requested" | "Approved" | "Rejected"; requestedByName: string | null;

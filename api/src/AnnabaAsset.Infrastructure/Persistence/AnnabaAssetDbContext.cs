@@ -47,6 +47,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<AssetRequest> AssetRequests => Set<AssetRequest>();
     public DbSet<Stocktake> Stocktakes => Set<Stocktake>();
     public DbSet<StocktakeItem> StocktakeItems => Set<StocktakeItem>();
+    public DbSet<WorkOrder> WorkOrders => Set<WorkOrder>();
+    public DbSet<WorkOrderCost> WorkOrderCosts => Set<WorkOrderCost>();
+    public DbSet<MaintenanceSchedule> MaintenanceSchedules => Set<MaintenanceSchedule>();
 
     /// <summary>Set by the scoped factory registration; null for workers and design time (then nothing is filtered).</summary>
     public ITenantContext? Tenant { get; set; }
@@ -220,6 +223,50 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasIndex(x => new { x.TenantId, x.Status, x.CreatedAt });
             e.HasIndex(x => x.RequesterId);
             e.HasIndex(x => new { x.AssetId, x.Kind }).IsUnique().HasFilter("status = 'Pending' AND asset_id IS NOT NULL"); // one open report per asset and kind
+        });
+        b.Entity<WorkOrder>(e =>
+        {
+            e.ToTable("work_orders"); e.HasKey(x => x.Id);
+            e.Property(x => x.Number).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Description).HasMaxLength(2000);
+            e.Property(x => x.Resolution).HasMaxLength(2000);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.StatusBefore).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.ChecklistJson).HasColumnType("jsonb").HasDefaultValue("[]");
+            e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
+            e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Assignee).WithMany().HasForeignKey(x => x.AssignedTo).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Number }).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Status, x.DueDate });
+            e.HasIndex(x => new { x.AssetId, x.Status });
+            e.HasIndex(x => new { x.ScheduleId, x.DueDate }).IsUnique().HasFilter("schedule_id IS NOT NULL"); // a schedule produces one order per due date
+        });
+        b.Entity<WorkOrderCost>(e =>
+        {
+            e.ToTable("work_order_costs", t => t.HasCheckConstraint("ck_wo_cost_nonneg", "amount >= 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.Description).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Amount).HasColumnType("numeric(18,2)");
+            e.Property(x => x.Hours).HasColumnType("numeric(8,2)");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().HasDefaultValue("IDR");
+            e.HasOne<WorkOrder>().WithMany().HasForeignKey(x => x.WorkOrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.WorkOrderId);
+        });
+        b.Entity<MaintenanceSchedule>(e =>
+        {
+            e.ToTable("maintenance_schedules", t => t.HasCheckConstraint("ck_mnt_every", "every_days BETWEEN 1 AND 3650"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Priority).HasConversion<string>().HasMaxLength(10);
+            e.Property(x => x.ChecklistJson).HasColumnType("jsonb").HasDefaultValue("[]");
+            e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
+            e.HasOne(x => x.Asset).WithMany().HasForeignKey(x => x.AssetId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.TenantId, x.Active, x.NextDueDate });
+            e.HasIndex(x => x.AssetId);
         });
         b.Entity<Stocktake>(e =>
         {
@@ -447,9 +494,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

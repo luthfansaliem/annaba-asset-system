@@ -27,6 +27,9 @@ public static class Permissions
     public const string AssetsUpdate = "assets.update";
     public const string AssetsDelete = "assets.delete";
     public const string AssetsViewCost = "assets.view_cost";
+    public const string MaintenanceRead = "maintenance.read";
+    public const string MaintenanceExecute = "maintenance.execute";
+    public const string MaintenanceManage = "maintenance.manage";
     public const string StocktakeRead = "stocktake.read";
     public const string StocktakeCount = "stocktake.count";
     public const string StocktakeManage = "stocktake.manage";
@@ -67,6 +70,9 @@ public static class Permissions
         new(AssetsViewCost, "Assets", "See what assets cost", true),
         new(AssetsAssign, "Assets", "Hand assets out to people and take them back"),
         new(AssetRequestsApprove, "Assets", "Decide asset requests and damage or loss reports"),
+        new(MaintenanceRead, "Maintenance", "View work orders and maintenance schedules"),
+        new(MaintenanceExecute, "Maintenance", "Work on assigned work orders and record costs"),
+        new(MaintenanceManage, "Maintenance", "Create, assign and close work orders; manage schedules"),
         new(StocktakeRead, "Stocktake", "View physical counts and their results"),
         new(StocktakeCount, "Stocktake", "Scan and count assets during a physical count"),
         new(StocktakeManage, "Stocktake", "Start, reconcile and close physical counts", true),
@@ -88,6 +94,7 @@ public static class SystemRoles
     public const string User = "user";
     public const string AssetManager = "asset_manager";
     public const string AssetCustodian = "asset_custodian";
+    public const string Technician = "technician";
 
     public sealed record Def(string Key, string Name, string Description, bool Protected, string[] Permissions);
 
@@ -110,11 +117,16 @@ public static class SystemRoles
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsDelete, Permissions.AssetsViewCost,
             Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetsExport, Permissions.AssetMasterRead, Permissions.AssetMasterManage,
             Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.StocktakeManage,
+            Permissions.MaintenanceRead, Permissions.MaintenanceExecute, Permissions.MaintenanceManage,
         ]),
         new(AssetCustodian, "Asset Custodian", "Registers and updates assets. Cannot archive them or see costs.", false,
         [
             Permissions.AssetsRead, Permissions.AssetsCreate, Permissions.AssetsUpdate, Permissions.AssetsAssign, Permissions.AssetRequestsApprove, Permissions.AssetsImport, Permissions.AssetMasterRead,
-            Permissions.StocktakeRead, Permissions.StocktakeCount,
+            Permissions.StocktakeRead, Permissions.StocktakeCount, Permissions.MaintenanceRead,
+        ]),
+        new(Technician, "Technician", "Works on assigned maintenance and records costs.", false,
+        [
+            Permissions.AssetsRead, Permissions.MaintenanceRead, Permissions.MaintenanceExecute,
         ]),
     ];
 }

@@ -12,6 +12,7 @@ public static class AssetEndpoints
         MapMaster(app);
         MapRequests(app);
         MapStocktakes(app);
+        MapMaintenance(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, AssetService svc, HttpContext ctx)
@@ -57,6 +58,36 @@ public static class AssetEndpoints
         {
             await svc.SetArchivedAsync(id, false, null, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsDelete);
+    }
+
+    private static void MapMaintenance(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/work-orders");
+        g.MapGet("/", async (string? view, Guid? assetId, bool? mine, string? q, int? page, int? pageSize, MaintenanceService svc, HttpContext ctx)
+            => Results.Ok(await svc.ListAsync(view, assetId, mine ?? false, q, page ?? 1, pageSize ?? 25, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceRead);
+        g.MapGet("/assignees", async (MaintenanceService svc, HttpContext ctx) => Results.Ok(await svc.AssigneesAsync(ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceManage);
+        g.MapGet("/summary", async (MaintenanceService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceRead);
+        g.MapGet("/{id:guid}", async (Guid id, MaintenanceService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceRead);
+        g.MapPost("/", async (CreateWorkOrder body, MaintenanceService svc, HttpContext ctx) =>
+        {
+            var w = await svc.CreateAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/work-orders/{w.Id}", w);
+        }).RequirePermission(Permissions.MaintenanceManage);
+        g.MapPost("/{id:guid}/assign", async (Guid id, AssignWorkOrder body, MaintenanceService svc, HttpContext ctx) => { await svc.AssignAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceManage);
+        g.MapPost("/{id:guid}/start", async (Guid id, MaintenanceService svc, HttpContext ctx) => { await svc.StartAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceExecute);
+        g.MapPut("/{id:guid}/checklist", async (Guid id, SetChecklist body, MaintenanceService svc, HttpContext ctx) => { await svc.SetChecklistAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceExecute);
+        g.MapPost("/{id:guid}/complete", async (Guid id, CompleteWorkOrder body, MaintenanceService svc, HttpContext ctx) => { await svc.CompleteAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceExecute);
+        g.MapPost("/{id:guid}/costs", async (Guid id, AddCost body, MaintenanceService svc, HttpContext ctx) => { await svc.AddCostAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceExecute);
+        g.MapPost("/{id:guid}/close", async (Guid id, MaintenanceService svc, HttpContext ctx) => { await svc.CloseAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceManage);
+        g.MapPost("/{id:guid}/cancel", async (Guid id, CancelWorkOrder body, MaintenanceService svc, HttpContext ctx) => { await svc.CancelAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.MaintenanceManage);
+
+        var s = app.MapGroup("/api/maintenance-schedules");
+        s.MapGet("/", async (Guid? assetId, MaintenanceService svc, HttpContext ctx) => Results.Ok(await svc.SchedulesAsync(assetId, ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceRead);
+        s.MapPost("/", async (SaveSchedule body, MaintenanceService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateScheduleAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/maintenance-schedules/{r.Id}", r);
+        }).RequirePermission(Permissions.MaintenanceManage);
+        s.MapPut("/{id:guid}", async (Guid id, SaveSchedule body, MaintenanceService svc, HttpContext ctx) => Results.Ok(await svc.UpdateScheduleAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceManage);
+        s.MapPost("/generate", async (MaintenanceService svc, HttpContext ctx) => Results.Ok(new { created = await svc.GenerateDueAsync(false, ctx.RequestAborted) })).RequirePermission(Permissions.MaintenanceManage);
     }
 
     private static void MapStocktakes(IEndpointRouteBuilder app)

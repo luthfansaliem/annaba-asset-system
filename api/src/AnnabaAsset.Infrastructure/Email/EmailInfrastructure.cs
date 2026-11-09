@@ -322,6 +322,28 @@ public sealed class AccessReviewScheduler(IServiceScopeFactory scopes, IOptions<
     }
 }
 
+/// <summary>Raises preventive work orders for maintenance schedules that have come within their lead time. Uses the same switches as the review scheduler (ReviewScheduler__*).</summary>
+public sealed class MaintenanceScheduler(IServiceScopeFactory scopes, IOptions<ReviewSchedulerOptions> options, ILogger<MaintenanceScheduler> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!options.Value.Enabled) return;
+        try { await Task.Delay(TimeSpan.FromSeconds(options.Value.StartupDelaySeconds + 60), stoppingToken); } catch (OperationCanceledException) { return; }
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                var n = await scope.ServiceProvider.GetRequiredService<AnnabaAsset.Application.Assets.MaintenanceService>().GenerateDueAsync(true, stoppingToken);
+                if (n > 0) log.LogInformation("Preventive work orders created: {Count}", n);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception e) { log.LogError(e, "Maintenance schedule run failed"); }
+            try { await Task.Delay(TimeSpan.FromMinutes(Math.Max(1, options.Value.IntervalMinutes)), stoppingToken); } catch (OperationCanceledException) { return; }
+        }
+    }
+}
+
 /// <summary>Closes the accounts whose approved closure request has finished its waiting period. Uses the same switches as the review scheduler (<c>ReviewScheduler__*</c>).</summary>
 public sealed class AccountClosureWorker(IServiceScopeFactory scopes, IOptions<ReviewSchedulerOptions> options, ILogger<AccountClosureWorker> log) : BackgroundService
 {

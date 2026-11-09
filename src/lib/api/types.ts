@@ -126,3 +126,23 @@ export type StocktakeItemRow = {
   id: string; assetId: string; tag: string; name: string; categoryName: string; unexpected: boolean; expectedLocation: string | null; result: "Pending" | "Found" | "Missing" | "FoundElsewhere" | "Damaged";
   foundLocation: string | null; countedAt: string | null; countedByName: string | null; note: string | null; resolution: "None" | "Corrected" | "MarkedLost" | "Maintenance" | "Explained"; resolutionNote: string | null; needsResolution: boolean;
 };
+export type ChecklistStep = { text: string; done: boolean };
+export type WorkOrderListItem = {
+  id: string; number: string; assetId: string; assetTag: string; assetName: string; title: string; kind: "Corrective" | "Preventive"; priority: "Low" | "Medium" | "High" | "Urgent";
+  status: "Open" | "Assigned" | "InProgress" | "Completed" | "Closed" | "Cancelled"; dueDate: string | null; assignedTo: string | null; assignedToName: string | null; overdue: boolean; createdAt: string;
+};
+export type WorkOrderCostItem = { id: string; kind: string; description: string; amount?: number; currency: string; hours: number | null; createdAt: string; byName: string | null };
+export type WorkOrderDetail = {
+  id: string; number: string; assetId: string; assetTag: string; assetName: string; assetStatus: string; title: string; description: string | null; kind: WorkOrderListItem["kind"]; priority: WorkOrderListItem["priority"];
+  status: WorkOrderListItem["status"]; dueDate: string | null; assignedTo: string | null; assignedToName: string | null; requestedByName: string | null; overdue: boolean; checklist: ChecklistStep[]; resolution: string | null;
+  createdAt: string; startedAt: string | null; completedAt: string | null; closedAt: string | null; scheduleId: string | null; version: number; costs: WorkOrderCostItem[]; totalHours: number | null;
+  costTotals?: { currency: string; total: number }[];
+};
+export type MaintenanceSchedule = {
+  id: string; assetId: string; assetTag: string; assetName: string; title: string; everyDays: number; leadDays: number; nextDueDate: string; active: boolean; priority: string;
+  assignedTo: string | null; assignedToName: string | null; checklist: string[]; version: number;
+};
+export type MaintenanceSummary = {
+  open: number; inProgress: number; overdue: number; completedLast30Days: number; mttrHours: number | null; correctiveCompleted90: number; pmCompliancePercent: number | null; pmDue90: number;
+  costLast90Days?: { currency: string; total: number }[];
+};

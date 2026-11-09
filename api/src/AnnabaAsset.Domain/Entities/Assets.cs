@@ -222,3 +222,74 @@ public class StocktakeItem : ITenantScoped
     public string? ResolutionNote { get; set; }
     public Asset? Asset { get; set; }
 }
+
+public enum WorkOrderKind { Corrective, Preventive }
+public enum WorkOrderPriority { Low, Medium, High, Urgent }
+public enum WorkOrderStatus { Open, Assigned, InProgress, Completed, Closed, Cancelled }
+public enum WorkOrderCostKind { Labor, Parts, Vendor, Other }
+
+/// <summary>A piece of maintenance work on one asset (PRD MNT-001…006). Corrective when something broke, preventive when a schedule asked for it.</summary>
+public class WorkOrder : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>WO-2026-000001, numbered per organisation and year.</summary>
+    public string Number { get; set; } = "";
+    public Guid AssetId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Description { get; set; }
+    public WorkOrderKind Kind { get; set; }
+    public WorkOrderPriority Priority { get; set; } = WorkOrderPriority.Medium;
+    public WorkOrderStatus Status { get; set; } = WorkOrderStatus.Open;
+    public Guid? RequestedBy { get; set; }
+    public Guid? AssignedTo { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public Guid? ScheduleId { get; set; }
+    /// <summary>JSON array of <c>{text, done}</c> steps, copied from the schedule's checklist.</summary>
+    public string ChecklistJson { get; set; } = "[]";
+    /// <summary>What the asset's status was before this work put it into maintenance (null if this work did not move it).</summary>
+    public AssetStatus? StatusBefore { get; set; }
+    public string? Resolution { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
+    public DateTimeOffset? CompletedAt { get; set; }
+    public DateTimeOffset? ClosedAt { get; set; }
+    public int Version { get; set; } = 1;
+    public Asset? Asset { get; set; }
+    public User? Assignee { get; set; }
+}
+
+public class WorkOrderCost : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid WorkOrderId { get; set; }
+    public WorkOrderCostKind Kind { get; set; }
+    public string Description { get; set; } = "";
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "IDR";
+    public decimal? Hours { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+}
+
+/// <summary>Asks for preventive work every N days; the scheduler turns each due date into a work order a few days ahead.</summary>
+public class MaintenanceSchedule : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public string Title { get; set; } = "";
+    public int EveryDays { get; set; }
+    public int LeadDays { get; set; } = 7;
+    public DateOnly NextDueDate { get; set; }
+    public bool Active { get; set; } = true;
+    public WorkOrderPriority Priority { get; set; } = WorkOrderPriority.Medium;
+    public string ChecklistJson { get; set; } = "[]";
+    public Guid? AssignedTo { get; set; }
+    public DateOnly? LastGeneratedFor { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public int Version { get; set; } = 1;
+    public Asset? Asset { get; set; }
+}

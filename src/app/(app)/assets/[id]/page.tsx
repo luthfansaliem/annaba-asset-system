@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ArrowLeftRight, Pencil, Printer, Undo2, UserPlus } from "lucide-react";
+import { ArrowLeft, ArrowLeftRight, Pencil, Printer, Undo2, UserPlus, Wrench } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -65,6 +65,7 @@ function Detail() {
           {canHandOut && <Button variant="primary" onClick={() => setDlg("out")}><UserPlus size={15} /> {t("Check out")}</Button>}
           {can("assets.assign") && live && held && <Button variant="primary" onClick={() => setDlg("in")}><Undo2 size={15} /> {t("Check in")}</Button>}
           {can("assets.update") && live && <Button onClick={() => setDlg("status")}><ArrowLeftRight size={15} /> {t("Change status")}</Button>}
+          {can("maintenance.manage") && live && <Link href={`/maintenance?new=${x.id}`}><Button><Wrench size={15} /> {t("New work order")}</Button></Link>}
           <Link href={`/assets/labels?ids=${x.id}`}><Button><Printer size={15} /> {t("Print label")}</Button></Link>
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && (x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>)}

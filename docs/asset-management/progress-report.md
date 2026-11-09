@@ -1,51 +1,39 @@
 # Laporan kemajuan — Annaba Asset
 
-Tanggal: 2026-11-09 · Branch: `feature/asset-management` (belum di-push) · Basis: template Annaba Identity & Access
+Tanggal: 2026-11-09 · Branch: `feature/asset-management` (**belum di-push**; GitHub baru berisi `main` bawaan template) · Basis: template Annaba Identity & Access
 
 ## Kesimpulan jujur
-Semua fitur di PRD yang tidak bergantung pada sistem luar sudah dibuat dan terverifikasi di mesin dev: Fase 0–6, lampiran, vendor/model/komponen, transfer + berita acara, koreksi penyusutan untuk bulan tertutup, serta pemeriksaan acak dan jadwal stock opname. **Siap untuk staging dan UAT, belum saya sebut production ready**: yang tersisa adalah hal yang hanya bisa dibuktikan di lingkungan nyata (deploy, SMTP, ponsel, banyak pengguna, uji penetrasi) dan beberapa fitur yang sengaja ditunda (lihat "Belum").
+Semua fitur di PRD yang bisa dibuat tanpa sistem luar sudah ada dan terverifikasi di mesin dev: Fase 0–6, lampiran, vendor/model/komponen, transfer + berita acara, koreksi dan penyusutan fiskal, sampling/jadwal/offline stock opname, analitik per modul + dasbor aset, API key baca-saja + webhook bertanda tangan, dan beban/serentak/dua-instance. Satu tinjauan keamanan terpisah atas kode baru menemukan 12 hal; yang terbukti sudah diperbaiki dan dites.
 
-## Bukti (dijalankan pada PostgreSQL 16.6 lokal, 2026-11-09)
+**Saya tetap tidak menyebutnya "production ready" tanpa syarat.** Yang belum bisa dibuktikan dari mesin ini: build image Docker dan deploy sungguhan di Coolify (artefak dan runbook siap, project "Annaba Asset" sudah dibuat di Coolify, belum ada resource/deploy), SMTP nyata, Firefox/Safari, uji beban di server sungguhan, uji penetrasi pihak ketiga, dan validasi aturan akuntansi/pajak oleh akuntan. Dengan syarat itu, aplikasi siap untuk **staging dan UAT di domain nyata**.
+
+## Bukti (PostgreSQL 16.6 lokal, 2026-11-09)
 | Pemeriksaan | Hasil |
 |---|---|
-| `npm run typecheck`, `npm test` | Hijau (36 tes unit UI) |
-| `npm run lint` | 0 error, 5 peringatan `<img>` (foto asset dilayani API berotentikasi, jadi tidak memakai `next/image`) |
-| `npm run build`, `dotnet build` | Hijau |
-| Tes backend penuh (xUnit, PostgreSQL asli) | **418 lulus, 0 gagal** (naik dari 398: katalog vendor/model, transfer + berita acara, koreksi penyusutan, sampling/jadwal stocktake, lampiran) |
-| Playwright penuh (template + asset) | **122 lulus, 1 gagal pada putaran penuh**: `mfa.spec.ts` (tes TOTP milik template, peka waktu). Dijalankan ulang sendirian: lulus. Saya anggap goyah, bukan rusak, tetapi belum saya tuntaskan penyebabnya |
-| Beban 100.000 asset (satu organisasi, diukur sebelum batch fitur ini) | daftar 41–58 ms, pencarian teks 167 ms, ringkasan 297 ms; angka lengkap di `08-operations.md`. Tidak diukur ulang setelah kolom vendor/model/parent ditambahkan |
+| `tsc`, `npm test`, `npm run lint`, `npm run build`, `dotnet build` | Hijau (41 tes unit UI; 0 error lint) |
+| Tes backend penuh (xUnit, PostgreSQL asli) | **454 lulus, 0 gagal** |
+| Playwright penuh (template + asset, Chromium) | **137 lulus, 2 gagal pada putaran penuh**: `mfa.spec.ts` (tes TOTP milik template; gagal di putaran penuh, lulus 5/5 bila diulang sendiri; penyebab belum dipastikan, dugaan: ketergantungan urutan/pembatas laju) dan axe `/admin/integrations` (lulus bila diulang, terang dan gelap, dengan atau tanpa data; penyebab belum dipastikan). Keduanya tidak reprodusibel sendirian; saya tidak menyebutnya "beres" |
+| Aksesibilitas axe WCAG A/AA, terang + gelap, semua halaman baru | Lulus (analitik, integrasi, fiskal) |
+| Beban 100.000 asset | daftar 21 ms, pencarian 27 ms, ringkasan 160 ms, dasbor 705 ms (angka di `08-operations.md`) |
+| 60 pengguna serentak × 12 permintaan di dua instance API | 720 permintaan, 0 kesalahan server, p95 1,5 dtk, tidak ada tag ganda |
+| Dua instance sekaligus | sesi lintas-instance, penomoran tag, hand-out balapan (satu menang), jadwal (satu hitungan), webhook (tepat sekali), batas laju bersama: semua lulus |
 
 ## Yang sudah jadi
-| Fase | Isi | Status |
-|---|---|---|
-| 0 | Keputusan, rebrand, desain, kerangka | Selesai |
-| 1 | Master data, register, tag otomatis, label QR, impor/ekspor CSV, ringkasan, lampiran foto/dokumen, vendor, model, komponen (hierarki), duplikat, bulk create | Selesai |
-| 2 | Lifecycle, check-out/in, **transfer**, **berita acara serah terima (cetak + konfirmasi penerima)**, Aset Saya, permintaan, laporan rusak/hilang, approval, fulfilment, email, offboarding | Selesai |
-| 3 | Stocktake: bekukan, scan (USB/ketik/kamera), selisih, rekonsiliasi, tutup, ekspor, **pemeriksaan acak (sampling)**, **jadwal otomatis** | Selesai (sisa: mode offline) |
-| 4 | Work order, checklist, biaya, jadwal preventif + worker, KPI | Selesai |
-| 5 | Kebijakan penyusutan, run bulanan idempoten, tutup periode, **koreksi bertanda untuk bulan tertutup**, disposal dengan approver kedua, ekspor | Selesai (sisa: penyusutan fiskal) |
-| 6 | 6 laporan standar + ekspor CSV berizin | Selesai (API key/webhook ditunda) |
-| 7 | Indeks trigram dan parsial, trigger append-only (`audit_events`, `asset_events`, `depreciation_entries`, `depreciation_adjustments`), runbook, README | Sebagian |
+Register (kategori + kolom khusus, lokasi, pusat biaya, vendor, model, komponen, duplikat, bulk, lampiran, label QR, impor/ekspor CSV), Custody (check-out/in, **transfer**, **berita acara**, Aset Saya, permintaan, laporan, approval, email, offboarding), Stocktake (pindai USB/ketik/kamera, selisih, rekonsiliasi, **sampling**, **jadwal**, **offline**), Maintenance (work order, checklist, biaya, jadwal preventif, KPI), Finance (penyusutan komersial, run bulanan, tutup periode, **koreksi bertanda**, **penyusutan fiskal**, disposal dua orang), Laporan (6 standar + CSV), **Analitik** per modul dan dasbor khusus aset, **Integrasi** (API key baca-saja, webhook), Indonesia/Inggris. Aturan perilaku: `09-feature-notes.md`; integrasi: `10-integration-api.md`; deploy: `11-deploy-coolify.md`.
 
-Aturan perilaku fitur tambahan ada di [09-feature-notes.md](09-feature-notes.md).
-
-## Keamanan dan kualitas yang dibuktikan tes
-Isolasi antar organisasi di setiap modul; izin per endpoint (deny by default); biaya/nilai tidak dikirim tanpa izin (daftar, ekspor, ringkasan, laporan, audit, email); satu pemegang aktif, satu hitungan terbuka, satu entri penyusutan per bulan dijamin database; tag dan nomor berita acara tidak pernah ganda; kontrol versi (409); netralisasi formula pada CSV; pemohon tidak bisa memutuskan permintaannya sendiri; periode keuangan tertutup tidak bisa ditulis (koreksi masuk ke bulan berjalan, tidak bisa diubah/dihapus); hanya penerima yang bisa mengonfirmasi/membaca berita acaranya (selain yang berhak melihat register); penghapusan akun menunggu semua aset kembali.
-
-## Belum (daftar yang saya tahu)
+## Belum / batasan yang saya tahu
 | Item | Catatan |
 |---|---|
-| API key, webhook, integrasi ERP | Ditunda: belum ada sistem tujuan (PRD AD-11) |
-| Mode offline untuk stocktake | P2 |
-| Penyusutan fiskal | Hanya penyusutan komersial; fiskal perlu aturan dari akuntan |
-| Alur persetujuan untuk transfer | Sengaja tidak ada: yang berhak menyerahkan asset boleh memindahkannya. Berita acara adalah bukti, bukan tanda tangan elektronik berkekuatan hukum |
-| Uji di perangkat nyata untuk scan kamera | Kode ada, belum dicoba pada ponsel |
-| Deploy ke server nyata (Coolify), email SMTP nyata, banyak pengguna bersamaan, beberapa instance API, browser selain Chromium, uji penetrasi pihak ketiga | Belum pernah dijalankan |
-| Ukur ulang performa 100k asset | Setelah kolom baru; kemungkinan kecil berubah, tetapi belum dibuktikan |
-| Validasi aturan akuntansi oleh akuntan klien | Rumus dan konvensi ada di `06`/`08`/`09`; harus dikonfirmasi sebelum dipakai sebagai pembukuan |
-| Nilai bawaan hasil rename (`staging.annabadigital.io`, `deploy@your-vps-host`) | Ganti sebelum deploy |
-| Tes e2e MFA template goyah pada putaran panjang | Lulus bila dijalankan sendirian |
-| Toast menutupi tombol menu baris terakhir selama beberapa detik | Masalah UX kecil bawaan template |
+| Deploy ke Coolify | Project "Annaba Asset" dibuat; belum ada resource. Butuh: push kode ke GitHub, DNS `asset.annabadigital.io`, isi SMTP dan `BOOTSTRAP_ADMIN_EMAIL`, tempel variabel dari `deploy/.env.asset` |
+| Build image Docker | Tidak bisa dijalankan di mesin dev (tidak ada Docker); Dockerfile mengikuti pola template |
+| Firefox dan WebKit | Terpasang tetapi tidak bisa jalan di mesin dev (komponen runtime Windows); hanya Chromium teruji. Jalankan `E2E_BROWSER=firefox npx playwright test` di mesin yang bisa |
+| Scan kamera di ponsel | Kode ada; belum dicoba di perangkat |
+| Aturan akuntansi dan pajak | Konvensi komersial dan golongan fiskal harus divalidasi akuntan/konsultan pajak (konvensi lanjutan fiskal tidak dimodelkan) |
+| Keuangan menampilkan biaya untuk `finance.read` | Konsisten dengan semua peran bawaan; peran khusus "finance tanpa biaya" butuh perubahan kebijakan dulu |
+| Run penyusutan bersamaan persis dengan koreksi | Jendela sangat sempit bisa melewati batas biaya−residu; periksa angka setelah koreksi besar |
+| Dasbor 705 ms di 100.000 asset | Layak; tambahkan cache 30–60 dtk bila lebih besar/ramai |
+| Uji penetrasi pihak ketiga, uji beban di server sungguhan | Belum |
+| Tes e2e template yang goyah di putaran penuh | MFA (lihat atas) |
 
 ## Catatan lingkungan
-Node 22, .NET 10, dan PostgreSQL portabel dipasang di folder pengguna (`~/.node22`, `~/.dotnet`, `~/.pg16`); detail di `03-environment.md`. PostgreSQL lokal (port 5433) tanpa password, hanya untuk dev. Belum ada yang di-push ke GitHub.
+Node 22, .NET 10, dan PostgreSQL portabel dipasang di folder pengguna (`~/.node22`, `~/.dotnet`, `~/.pg16`); detail di `03-environment.md`. PostgreSQL lokal (port 5433) tanpa password, hanya untuk dev.

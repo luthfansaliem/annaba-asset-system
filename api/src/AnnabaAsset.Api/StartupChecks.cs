@@ -32,7 +32,7 @@ public static class StartupChecks
         else problems.Add("Email:Provider must be 'smtp' or 'resend' (the console sender does not deliver mail).");
         if (mail.LogBodies) problems.Add("Email:LogBodies must be false (it would write one-time links to the logs).");
         if (api.SeedDevUsers) problems.Add("Api:SeedDevUsers must be false in Production.");
-        if (sp.GetRequiredService<IOptions<AnnabaAsset.Application.Assets.IntegrationOptions>>().Value.AllowPrivateTargets) problems.Add("Integrations:AllowPrivateTargets must be false in Production (webhooks could reach the internal network).");
+        if (sp.GetService<IOptions<AnnabaAsset.Application.Assets.IntegrationOptions>>()?.Value.AllowPrivateTargets == true) problems.Add("Integrations:AllowPrivateTargets must be false in Production (webhooks could reach the internal network).");
         if (problems.Count > 0) throw new InvalidOperationException("Insecure production configuration: " + string.Join(" ", problems));
     }
 }

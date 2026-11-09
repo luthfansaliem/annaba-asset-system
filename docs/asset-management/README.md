@@ -11,7 +11,7 @@ Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas templat
 | [06-design-phase2.md](06-design-phase2.md) | Desain Fase 2: siklus hidup, check-out/in |
 | [07-design-phase3.md](07-design-phase3.md) | Desain Fase 3: stocktake |
 | [08-operations.md](08-operations.md) | Runbook: deploy, tugas terjadwal, peran, backup, performa, batasan |
-| [09-feature-notes.md](09-feature-notes.md) | Aturan perilaku fitur tambahan: lampiran, vendor/model/komponen, transfer + berita acara, koreksi penyusutan, sampling dan jadwal stock opname |
+| [09-feature-notes.md](09-feature-notes.md) | Aturan perilaku fitur tambahan: lampiran, vendor/model/komponen, transfer + berita acara, koreksi dan penyusutan fiskal, sampling/jadwal/offline stock opname, analitik, hasil tinjauan keamanan |
 | [10-integration-api.md](10-integration-api.md) | API key baca-saja dan webhook bertanda tangan: cakupan, endpoint, keamanan, pengulangan |
 | [slice-1-report.md](slice-1-report.md) | Laporan & bukti Fase 1 |
 | [progress-report.md](progress-report.md) | Laporan kemajuan terkini: apa yang jalan, bukti, sisa pekerjaan |

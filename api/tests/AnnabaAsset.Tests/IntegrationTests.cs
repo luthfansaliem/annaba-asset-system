@@ -166,7 +166,8 @@ public sealed class IntegrationTests(PostgresFixture fx)
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(token).GetAsync(url)).StatusCode);
         Assert.NotEmpty(await _seed.Db(db => db.AuditEvents.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && e.Action == "api_key.revoke").ToListAsync()));
 
-        fx.Clock.Advance(TimeSpan.FromDays(2));                                                                                                  // the one-day key has now expired
+        // the one-day key expires: move its expiry into the past rather than moving the clock every other test shares
+        await _seed.Db(async db => await db.ApiKeys.IgnoreQueryFilters().Where(k => k.Name == "Reporting tool" && k.ExpiresAt != null && k.TenantId == w.Tenant).ExecuteUpdateAsync(u => u.SetProperty(k => k.ExpiresAt, fx.Clock.UtcNow.AddMinutes(-1))));
         Assert.Equal(HttpStatusCode.Unauthorized, (await Bearer(shortLived).GetAsync(url)).StatusCode);
     }
 

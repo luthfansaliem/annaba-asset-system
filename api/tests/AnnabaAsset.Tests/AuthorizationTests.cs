@@ -36,6 +36,10 @@ public sealed class AuthorizationTests(PostgresFixture fx)
         var api = fx.Factory.Services.GetServices<EndpointDataSource>().SelectMany(s => s.Endpoints).OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith("/api") == true && e.Metadata.GetMetadata<IAllowAnonymous>() is not null)
             .Select(e => e.RoutePattern.RawText).ToList();
+        // the integration API is anonymous to the cookie pipeline on purpose: ApiKeyMiddleware demands a bearer key for the whole /api/integration/v1 prefix (see IntegrationTests). Listed so a new route is noticed.
+        Assert.Equal(["/api/integration/v1/assets", "/api/integration/v1/assets/{id:guid}", "/api/integration/v1/assets/{id:guid}/events", "/api/integration/v1/assets/by-tag/{tag}", "/api/integration/v1/categories", "/api/integration/v1/depreciation", "/api/integration/v1/locations"],
+            api.Where(p => p!.StartsWith("/api/integration/v1")).Order().ToList());
+        api = api.Where(p => !p!.StartsWith("/api/integration/v1")).ToList();
         Assert.Equal(
             ["/api/auth/forgot-password", "/api/auth/login", "/api/auth/register", "/api/auth/reset-password", "/api/auth/sso/callback", "/api/auth/sso/start", "/api/auth/verify-email", "/api/auth/verify-email/resend", "/api/invitations/accept", "/api/invitations/lookup", "/api/settings/public"],
             api.Order().ToList());

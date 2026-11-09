@@ -1,8 +1,8 @@
 # Annaba Asset UI + API + PostgreSQL for Coolify (Docker Compose resource).
-# In Coolify: New resource → Docker Compose → repo luthfansaliem/annaba-asset-system, branch main,
+# In Coolify: New resource → Docker Compose → repo luthfansaliem/annaba-asset-system, branch main (merge feature/asset-management into main first),
 # compose file /deploy/docker-compose.coolify.yml, base directory /. Coolify runs compose with --project-directory = the
 # repository root, so build contexts below are relative to the repo root (locally: docker compose --project-directory . -f deploy/...). Put the variables from deploy/env.example in
-# the resource's Environment Variables, and set the domain of the `ui` service (port 3000) to https://staging.annabadigital.io.
+# the resource's Environment Variables, and set the domain of the `ui` service (port 3000) to https://asset.annabadigital.io.
 # Only the UI is public (through Coolify's proxy). The API and PostgreSQL are reachable only on the compose network;
 # the UI proxies /api/* to http://api:8080 with the shared proxy key.
 services:
@@ -90,6 +90,12 @@ services:
       Sso__ClientSecret: ${SSO_CLIENT_SECRET:-}
       Sso__DisplayName: ${SSO_DISPLAY_NAME:-Single sign-on}
       Sso__RequireVerifiedEmail: ${SSO_REQUIRE_VERIFIED_EMAIL:-true}
+      # Background work (preventive maintenance, scheduled stocktakes) and the webhook sender run inside the API. Run ONE api instance, or leave the defaults: every claim is safe with several.
+      ReviewScheduler__Enabled: ${SCHEDULERS_ENABLED:-true}
+      Integrations__WebhooksEnabled: ${WEBHOOKS_ENABLED:-true}
+      Integrations__ApiRequestsPerMinute: ${API_KEY_REQUESTS_PER_MINUTE:-300}
+      # never true in Production: the API refuses to start if it is
+      Integrations__AllowPrivateTargets: "false"
 
   ui:
     build:

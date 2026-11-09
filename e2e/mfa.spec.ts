@@ -2,6 +2,7 @@ import { expect, request as pwRequest, test } from "@playwright/test";
 import { reauthIfAsked, WEB, authFile, provisionUser, totp, uiLogin } from "./helpers";
 
 test("MFA: enrol with a real TOTP, recovery codes shown once, sign-in needs the second step", async ({ browser }) => {
+  test.setTimeout(120_000); // account activation hashes a password and the test waits through two TOTP windows; 45 s was too tight under load
   const admin = await pwRequest.newContext({ baseURL: WEB, storageState: authFile("admin") });
   const email = `e2e.mfa.${Date.now()}@annabadigital.io`; const pw = "Sup3r-Secret!pass-9";
   const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] } }); const p = await ctx.newPage();

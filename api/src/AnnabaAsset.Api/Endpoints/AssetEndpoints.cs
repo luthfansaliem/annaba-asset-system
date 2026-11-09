@@ -17,6 +17,7 @@ public static class AssetEndpoints
         MapMaintenance(app);
         MapFinance(app);
         MapReports(app);
+        MapAnalytics(app);
         MapFiles(app);
 
         var g = app.MapGroup("/api/assets");
@@ -111,6 +112,17 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.AssetsRead);
         app.MapPost("/api/files/{id:guid}/cover", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.SetPrimaryAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
         app.MapDelete("/api/files/{id:guid}", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.DeleteAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
+    }
+
+    private static void MapAnalytics(IEndpointRouteBuilder app)
+    {
+        var g = app.MapGroup("/api/analytics");
+        g.MapGet("/overview", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.OverviewAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
+        g.MapGet("/register", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.RegisterAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/custody", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.CustodyAsync(ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/stocktake", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.StocktakeAsync(ctx.RequestAborted))).RequirePermission(Permissions.StocktakeRead);
+        g.MapGet("/maintenance", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.MaintenanceAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.MaintenanceRead);
+        g.MapGet("/finance", async (AnalyticsService svc, HttpContext ctx) => Results.Ok(await svc.FinanceAsync(ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
     }
 
     private static void MapReports(IEndpointRouteBuilder app)

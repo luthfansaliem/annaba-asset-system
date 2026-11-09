@@ -63,7 +63,7 @@ export function FilesPanel({ asset, onChanged }: { asset: AssetDetail; onChanged
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 12 }}>
             {photos.map((f) => (
               <figure key={f.id} style={{ margin: 0 }}>
-                <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer"><img src={`/api/files/${f.id}`} alt={f.description ?? f.fileName} style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }} /></a>
+                <a href={`/api/files/${f.id}`} target="_blank" rel="noreferrer">{/* eslint-disable-next-line @next/next/no-img-element */}<img src={`/api/files/${f.id}`} alt={f.description ?? f.fileName} style={{ width: "100%", height: 120, objectFit: "cover", borderRadius: 8 }} /></a>
                 <figcaption style={{ fontSize: 12 }}>
                   {f.isPrimary && <b>★ {t("Cover")} </b>}{f.description ?? f.fileName}
                   {edit && <span className="row" style={{ gap: 4, marginTop: 4 }}>

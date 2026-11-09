@@ -15,7 +15,7 @@ Untuk yang men-deploy dan menjalankan Annaba Asset. Pelengkap `docs/22-staging-r
 ## 2. Tugas terjadwal (di dalam API)
 | Pekerja | Fungsi | Pengaturan |
 |---|---|---|
-| `MaintenanceScheduler` | membuat perintah kerja preventif sebelum jatuh tempo | `ReviewScheduler__Enabled`, `__IntervalMinutes` (60), `__StartupDelaySeconds` |
+| `MaintenanceScheduler` | membuat perintah kerja preventif sebelum jatuh tempo, dan memulai stock opname yang jadwalnya sudah jatuh tempo (tidak pernah menggandakan hitungan yang masih terbuka) | `ReviewScheduler__Enabled`, `__IntervalMinutes` (60), `__StartupDelaySeconds` |
 | `AccessReviewScheduler`, `AccountClosureWorker`, `RetentionWorker`, `EmailDispatcherService` | milik template | sama |
 
 Aman dengan beberapa instance API: perintah kerja unik per (jadwal, tanggal jatuh tempo) lewat unique index, penyusutan unik per (asset, bulan). Tombol "Raise due work now" di Jadwal Perawatan menjalankan pembuatan itu sekarang untuk organisasi aktif.
@@ -64,6 +64,7 @@ Target PRD (p95 < 300 ms untuk daftar) terpenuhi untuk daftar dan pencarian; rin
 |---|---|
 | Migrasi gagal di `CREATE EXTENSION pg_trgm` | beri hak, atau jalankan `CREATE EXTENSION pg_trgm;` sebagai superuser lalu ulangi |
 | Pencarian asset lambat | `ANALYZE assets;` dan pastikan index `ix_assets_*_trgm` ada |
+| Stock opname terjadwal tidak mulai | cek `ReviewScheduler__Enabled`, apakah masih ada hitungan terbuka (jadwal menunggu), dan log `Scheduled stocktakes started`; atau panggil `POST /api/stocktake-schedules/run` |
 | Perintah kerja preventif tidak muncul | cek `ReviewScheduler__Enabled`, log `Preventive work orders created`, atau tekan "Raise due work now" |
 | Tidak ada email | outbox email: halaman Admin → Email Delivery; cek penyedia dan kredensial |
 | "A count is already open" | tutup atau selesaikan hitungan yang terbuka (satu per organisasi) |

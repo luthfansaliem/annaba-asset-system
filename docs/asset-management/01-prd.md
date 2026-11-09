@@ -70,7 +70,7 @@ Reliability engineering lanjutan (FMEA, RCM), integrasi SCADA/IoT real-time, ass
 **Keluar (out of scope) untuk rilis pertama:**
 - Software asset management / lisensi (P2).
 - Akuntansi lengkap (jurnal ke buku besar). Kita hitung penyusutan dan ekspor, tidak posting jurnal (P2: integrasi ERP).
-- IoT / SCADA / RFID reader langsung. Awal: QR/barcode via kamera browser dan scanner USB yang meniru keyboard.
+- IoT / SCADA / pembaca RFID yang terhubung langsung (pembaca tetap, pelacakan lokasi). Awal: QR/barcode via kamera browser dan scanner USB yang meniru keyboard. Sejak 2026-11-10: kode tag RFID bisa dipasangkan ke aset dan dihitung massal dari daftar pembaca genggam ([14-rfid-design.md](14-rfid-design.md) tahap 0).
 - Mode offline penuh. Service worker template **dilarang** menyimpan respons API (docs/06 §10, ada tes). Offline scan butuh tinjauan keamanan terpisah (P2).
 - Aplikasi mobile native. Awal: web responsif/PWA yang sudah ada.
 
@@ -296,7 +296,7 @@ Setiap butir punya rekomendasi default. Bila PO setuju "sesuai rekomendasi", pek
 | AD-02 | Siapa pengguna awal | Satu organisasi internal dulu (tenant pertama), multi-tenant sudah siap | SaaS banyak klien dari awal |
 | AD-03 | Perawatan masuk MVP? | **Tidak**, masuk Fase 4 | Masuk MVP bila fokus asset mesin |
 | AD-04 | Finance/penyusutan masuk MVP? | **Tidak**, Fase 5, setelah register & audit fisik stabil | Masuk lebih awal bila Finance mendesak |
-| AD-05 | Tag fisik | **QR code** (kamera ponsel/browser) + dukungan scanner USB; RFID P2 | Barcode 1D / RFID |
+| AD-05 | Tag fisik | **QR code** (kamera ponsel/browser) + dukungan scanner USB; RFID bertahap (tahap 0 selesai: identitas tag dan hitung massal) | Barcode 1D / RFID |
 | AD-06 | Penyimpanan file | Adapter; awal **disk/volume server** atau DB untuk foto kecil, S3-kompatibel untuk produksi | Langsung S3/MinIO |
 | AD-07 | Format tag | `{PREFIX}-{TAHUN}-{URUT}` mis. `IT-2026-000123` | Angka murni |
 | AD-08 | Mata uang | IDR default, kode mata uang disimpan per nilai | Multi-currency penuh dengan kurs (P2) |

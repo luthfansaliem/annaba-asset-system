@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Copy, Download, Plus, Printer, Upload } from "lucide-react";
+import { Copy, Download, Nfc, Plus, Printer, Upload } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { AssetFormDrawer, paths } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
 import { AssetSummaryPanel } from "@/components/assets/asset-summary";
 import { ImportAssetsDrawer } from "@/components/assets/import-assets-drawer";
+import { ImportTagsDrawer } from "@/components/assets/rfid";
 import { Require } from "@/components/page-guard";
 import { get } from "@/lib/api/client";
 import type { AssetCategory, AssetListItem, AssetLocation, Paged } from "@/lib/api/types";
@@ -45,7 +46,7 @@ function Register() {
   const [locId, setLocId] = useState(params.get("location") ?? ""); const [holderId, setHolderId] = useState(params.get("holder") ?? ""); const [warranty, setWarranty] = useState(params.get("warranty") ?? "");
   const [sort, setSort] = useState<Sort>(() => { const s = params.get("sort") ?? ""; const key = s.replace(/^-/, ""); return SORT_KEY[key] ? { key, dir: s.startsWith("-") ? "desc" : "asc" } : { key: "created", dir: "desc" }; });
   const [page, setPage] = useState(Math.max(1, Number(params.get("page")) || 1)); const [size, setSize] = useState([10, 25, 50, 100].includes(Number(params.get("size"))) ? Number(params.get("size")) : 25);
-  const [add, setAdd] = useState(false); const [several, setSeveral] = useState(false); const [sel, setSel] = useState<string[]>([]); const [imp, setImp] = useState(false); const [k, setK] = useState(0);
+  const [add, setAdd] = useState(false); const [several, setSeveral] = useState(false); const [sel, setSel] = useState<string[]>([]); const [imp, setImp] = useState(false); const [tagsOpen, setTagsOpen] = useState(false); const [k, setK] = useState(0);
   const firstRun = useRef(true);
   useEffect(() => { if (firstRun.current) { firstRun.current = false; return; } setPage(1); setSel([]); }, [dq, cat, status, scope, locId, holderId, warranty, size]);
   useEffect(() => {
@@ -93,6 +94,7 @@ function Register() {
         actions={<div className="row" style={{ gap: 8 }}>
           {can("assets.export") && <a className="btn" href={`/api/assets/export?${exportQuery}`} download><Download size={16} /> {t("Export CSV")}</a>}
           {can("assets.import") && <Button onClick={() => setImp(true)}><Upload size={16} /> {t("Import CSV")}</Button>}
+          {can("assets.import") && <Button onClick={() => setTagsOpen(true)}><Nfc size={16} /> {t("Import RFID tags")}</Button>}
           {can("assets.create") && <Button onClick={() => setSeveral(true)}><Copy size={16} /> {t("Create several")}</Button>}
           {can("assets.create") && <Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> {t("Add Asset")}</Button>}
         </div>} />
@@ -120,6 +122,7 @@ function Register() {
         {rows.length > 0 && <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} pageSize={size} onPageSizeChange={setSize} pageSizeOptions={[10, 25, 50, 100]}
           summary={`Showing ${(page - 1) * size + 1}–${Math.min(page * size, total)} of ${total} assets`} />}
       </Panel>
+      <ImportTagsDrawer open={tagsOpen} onClose={() => setTagsOpen(false)} onDone={() => list.reload()} />
       <ImportAssetsDrawer open={imp} onClose={() => setImp(false)} onDone={() => { list.reload(); setK((x) => x + 1); }} />
       <AssetFormDrawer open={add} onClose={() => setAdd(false)} onDone={(a) => router.push(`/assets/${a.id}`)} />
       <AssetFormDrawer open={several} bulk onClose={() => setSeveral(false)} onDone={() => undefined} onBulkDone={() => { list.reload(); setK((x) => x + 1); }} />

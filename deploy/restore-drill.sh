@@ -36,7 +36,7 @@ START=$(date +%s)
 echo "Restored in $(( $(date +%s) - START )) s."
 
 # Tables whose rows are the business: losing or truncating any of them matters.
-TABLES=(tenants users assets asset_events audit_events depreciation_entries depreciation_adjustments stocktakes stocktake_items work_orders asset_attachments)
+TABLES=(tenants users assets asset_events audit_events depreciation_entries depreciation_adjustments stocktakes stocktake_items work_orders asset_attachments asset_identifiers)
 count() { "${BIN}psql" -Atqc "select count(*) from \"$2\"" "$1" 2>/dev/null || echo "n/a"; }
 migs()  { "${BIN}psql" -Atqc "select count(*) || ':' || coalesce(max(migration_id),'') from \"__EFMigrationsHistory\"" "$1" 2>/dev/null || echo "n/a"; }
 

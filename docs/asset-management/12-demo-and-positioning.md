@@ -90,7 +90,7 @@ Jangan menjanjikan angka penghematan tertentu sebelum pilot; ukur tolok ukur dar
 
 Menyebutnya di depan membangun kepercayaan dan menghindari janji berlebihan.
 - **Belum ada aplikasi mobile native**; pindai lewat browser (kamera ponsel dan scanner USB teruji; kamera di ponsel nyata belum). Offline hanya untuk pindai stock opname.
-- **Tidak ada**: pengadaan/PO, manajemen lisensi perangkat lunak, persediaan suku cadang, IoT/RFID/GPS, pemeliharaan prediktif, integrasi ERP bawaan (tersedia API baca-saja dan webhook).
+- **Tidak ada**: pengadaan/PO, manajemen lisensi perangkat lunak, persediaan suku cadang, IoT/GPS, pemeliharaan prediktif, integrasi ERP bawaan (tersedia API baca-saja dan webhook). **RFID**: baru tahap 0 (kode tag dipasangkan ke aset, dicari di Register, dan dihitung massal dari daftar pembaca genggam). Belum ada pembaca tetap, pelacakan "terakhir terlihat", atau peringatan pintu; jangan menjanjikan pelacakan waktu nyata.
 - Penyusutan fiskal **indikatif** (tanpa prorata bulan pertama dan penggantian ke garis lurus); aturan akuntansi/pajak harus divalidasi akuntan/konsultan pajak klien.
 - Baru diuji di lingkungan pengembangan (Chromium, PostgreSQL lokal); **belum ada uji penetrasi pihak ketiga, uji beban di server nyata, dan sertifikasi** (ISO 27001, SOC 2). Pilot di staging dulu.
 - Untuk operasi MRO sangat besar (ribuan teknisi, SLA kompleks, pemeliharaan prediktif) suite EAM enterprise lebih tepat; Annaba Asset menargetkan perusahaan menengah yang butuh kontrol dan penyusutan tanpa proyek implementasi besar.

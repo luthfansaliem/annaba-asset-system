@@ -16,6 +16,7 @@ Produk: **Annaba Asset** (Enterprise Asset Management), dibangun di atas templat
 | [11-deploy-coolify.md](11-deploy-coolify.md) | Deploy ke Coolify (asset.annabadigital.io): langkah, rahasia, verifikasi |
 | [12-demo-and-positioning.md](12-demo-and-positioning.md) | Data demo, alur presentasi ±40 menit, kekuatan vs alternatif, manfaat per peran, batasan jujur |
 | [13-ai-design.md](13-ai-design.md) | Usulan rancangan AI per tenant (belum disetujui, belum ada kode): prinsip, konfigurasi tiga lapis, privasi, empat fitur, ancaman, pengujian, tahapan, keputusan terbuka |
+| [14-rfid-design.md](14-rfid-design.md) | Rancangan RFID bertahap: tahap 0 (identitas tag, pencarian, hitung massal) sudah dibangun; pembaca tetap dan pelacakan menunggu pilot perangkat keras |
 | [slice-1-report.md](slice-1-report.md) | Laporan & bukti Fase 1 |
 | [progress-report.md](progress-report.md) | Laporan kemajuan terkini: apa yang jalan, bukti, sisa pekerjaan |
 

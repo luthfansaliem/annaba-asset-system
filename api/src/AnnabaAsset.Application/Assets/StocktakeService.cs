@@ -13,7 +13,8 @@ public sealed record StartStocktake(string? Name, Guid? LocationId, Guid? Catego
 public sealed record SaveStocktakeSchedule(string? Name, Guid? LocationId, Guid? CategoryId, int? SamplePercent, int? EveryMonths, DateOnly? FirstDueDate, bool? Active, int? Version);
 public sealed record StocktakeScheduleRow(Guid Id, string Name, Guid? LocationId, string? LocationName, Guid? CategoryId, string? CategoryName, int? SamplePercent, int EveryMonths, DateOnly NextDueDate, bool Active,
     DateTimeOffset? LastRunAt, Guid? LastStocktakeId, int Version);
-public sealed record CountRequest(string? Tag, string? Result, Guid? LocationId, string? Note);
+/// <summary><c>CountedAt</c> is when the scan really happened. It is set by a phone that was offline and is replaying its scans later; the server only trusts it between the start of the count and now.</summary>
+public sealed record CountRequest(string? Tag, string? Result, Guid? LocationId, string? Note, DateTimeOffset? CountedAt = null);
 public sealed record ResolveRequest(string? Resolution, string? Note);
 public sealed record StocktakeSummary(Guid Id, string Name, string Status, string? ScopeLocationName, string? ScopeCategoryName, DateTimeOffset StartedAt, string? StartedByName, DateTimeOffset? ClosedAt,
     int Expected, int Found, int Missing, int FoundElsewhere, int Damaged, int Pending, int Unexpected, int Unresolved, double FoundPercent, int? SamplePercent = null, int? ScopeTotal = null, bool Scheduled = false);
@@ -176,13 +177,17 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         var asset = await db.Assets.AsNoTracking().Where(a => a.Tag == tag).Select(a => new { a.Id, a.LocationId }).FirstOrDefaultAsync(ct)
             ?? throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"No asset has the tag {tag}." });
         var item = await db.StocktakeItems.FirstOrDefaultAsync(i => i.StocktakeId == id && i.AssetId == asset.Id, ct);
+        var now = clock.UtcNow; var at = req.CountedAt is { } c && c >= s.StartedAt && c <= now ? c : now;
+        // a scan replayed from an offline phone must not overwrite something counted more recently by someone else
+        if (req.CountedAt is not null && item is { CountedAt: { } was } && was > at && item.Result != StocktakeResult.Pending)
+            return new CountResult((await RowsAsync(db.StocktakeItems.AsNoTracking().Where(i => i.Id == item.Id), ct))[0], true);
         var recount = item is { Result: not StocktakeResult.Pending };
         if (item is null && s.SamplePercent is not null && await (await ScopeAsync(s.ScopeLocationId, s.ScopeCategoryId, ct)).AnyAsync(a => a.Id == asset.Id, ct))
             throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["tag"] = $"{tag} isn't in this spot check's sample, so it isn't counted this time." });
         if (item is null) { item = new StocktakeItem { StocktakeId = id, AssetId = asset.Id, IsUnexpected = true, ExpectedLocationId = asset.LocationId }; db.StocktakeItems.Add(item); }
         item.FoundLocationId = req.LocationId;
         item.Result = damaged ? StocktakeResult.Damaged : req.LocationId is { } fl && fl != item.ExpectedLocationId ? StocktakeResult.FoundElsewhere : StocktakeResult.Found;
-        item.CountedAt = clock.UtcNow; item.CountedBy = actor.UserId; item.Note = note;
+        item.CountedAt = at; item.CountedBy = actor.UserId; item.Note = note;
         item.Resolution = StocktakeResolution.None; item.ResolvedAt = null; item.ResolvedBy = null; item.ResolutionNote = null; // a recount starts the judgement again
         audit.Record("stocktake.count", "stocktake", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = tag, ["result"] = item.Result.ToString() });
         try { await db.SaveChangesAsync(ct); }

@@ -119,4 +119,30 @@ test.describe("physical count", () => {
     await expect(page.getByText("Schedule removed.").first()).toBeVisible();
     await expect(page.getByRole("table", { name: "Scheduled counts" })).toHaveCount(0);
   });
+
+  test("scans taken offline are kept on the device and sent when the connection is back", async ({ page, context, request }) => {
+    const loc = await (await apiPost(request, "/api/locations", { code: `OF-${stamp}`, name: `Offline room ${stamp}` })).json() as { id: string };
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Off Cat ${stamp}`, codePrefix: `O${stamp.slice(-4)}` })).json() as { id: string };
+    const mk = async (n: string) => (await (await apiPost(request, "/api/assets", { name: `${n} ${stamp}`, categoryId: cat.id, locationId: loc.id, status: "InStock" })).json()) as { tag: string };
+    const a = await mk("Offline one"); const b = await mk("Offline two");
+    const st = await (await apiPost(request, "/api/stocktakes", { name: `Offline count ${stamp}`, locationId: loc.id })).json() as { id: string };
+
+    await page.goto(`/assets/stocktakes/${st.id}`);
+    await expect(page.getByRole("heading", { level: 1, name: `Offline count ${stamp}` })).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByText("You are offline")).toBeVisible();
+    for (const tag of [a.tag, b.tag]) { await page.getByLabel("Asset tag").fill(tag); await page.getByRole("button", { name: "Count it" }).click(); }
+    await expect(page.getByText(new RegExp(`${b.tag} is saved on this device`))).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "saved on this device" }).first()).toContainText("2");
+
+    // reload-proof: the queue is on the device (page memory is not needed)
+    await context.setOffline(false);
+    await expect(page.getByText("You are offline")).toHaveCount(0);
+    await expect(page.getByText("Scans waiting to be sent")).toHaveCount(0, { timeout: 20_000 });
+    const sum = await (await request.get(`/api/stocktakes/${st.id}`)).json();
+    expect(sum.found).toBe(2); expect(sum.pending).toBe(0);
+
+    // tidy up for the next test
+    expect((await apiPost(request, `/api/stocktakes/${st.id}/close`)).status()).toBe(204);
+  });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Download, ScanLine } from "lucide-react";
@@ -18,7 +18,8 @@ import { Pagination } from "@/components/data/pagination";
 import { EmptyState } from "@/components/data/empty-state";
 import { QrScanner } from "@/components/assets/qr-scanner";
 import { Require } from "@/components/page-guard";
-import { get, post } from "@/lib/api/client";
+import { get, messageOf, post } from "@/lib/api/client";
+import { isNetworkFailure, loadQueue, newScan, replay, saveQueue, type QueuedScan, type QueueState } from "@/lib/offline-queue";
 import type { AssetLocation, Paged, StocktakeItemRow, StocktakeSummary } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useDebounced, useQuery } from "@/lib/hooks";
@@ -73,7 +74,8 @@ function ResolveDrawer({ stocktakeId, item, onClose, onDone }: { stocktakeId: st
 }
 
 function Detail() {
-  const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun();
+  const { id } = useParams<{ id: string }>(); const { can, user } = useAuth(); const run = useRun(); const uid = user?.id ?? "";
+  const [queue, setQueue] = useState<QueueState>({ waiting: [], refused: [] }); const [online, setOnline] = useState(true); const [syncing, setSyncing] = useState(false); const busyRef = useRef(false);
   const [filter, setFilter] = useState<Filter>("unresolved"); const [q, setQ] = useState(""); const dq = useDebounced(q, 250); const [page, setPage] = useState(1); const [k, setK] = useState(0);
   const [tag, setTag] = useState(""); const [where, setWhere] = useState(""); const [damaged, setDamaged] = useState(false); const [note, setNote] = useState("");
   const [last, setLast] = useState<{ ok: boolean; text: string } | null>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [resolve, setResolve] = useState<StocktakeItemRow | null>(null);
@@ -83,6 +85,26 @@ function Detail() {
   const items = useQuery(() => get<Paged<StocktakeItemRow>>(`/api/stocktakes/${id}/items`, { filter, q: dq.trim() || undefined, page, pageSize: 25 }), [id, filter, dq, page, k]);
   const bump = () => setK((n) => n + 1);
 
+  // ── offline scanning: what could not be sent is kept on this device and replayed in order ──
+  const keep = useCallback((next: QueueState) => { setQueue(next); if (uid) saveQueue(uid, id, next); }, [uid, id]);
+  useEffect(() => { if (uid) setQueue(loadQueue(uid, id)); }, [uid, id]);
+  useEffect(() => {
+    const up = () => setOnline(true), down = () => setOnline(false);
+    setOnline(navigator.onLine); window.addEventListener("online", up); window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  const queueRef = useRef(queue); queueRef.current = queue;
+  const sync = useCallback(async () => {
+    if (busyRef.current || queueRef.current.waiting.length === 0) return;
+    busyRef.current = true; setSyncing(true);
+    try {
+      const r = await replay(queueRef.current, async (sc) => { await post(`/api/stocktakes/${id}/count`, { tag: sc.tag, result: sc.result, locationId: sc.locationId, note: sc.note, countedAt: sc.at }, { noReauth: true }); }, keep);
+      keep(r.state); if (r.sent > 0) bump();
+    } finally { busyRef.current = false; setSyncing(false); }
+  }, [id, keep]);
+  useEffect(() => { if (online && queue.waiting.length > 0) void sync(); }, [online, queue.waiting.length, sync]);
+  useEffect(() => { if (queue.waiting.length === 0) return; const h = setInterval(() => void sync(), 15_000); return () => clearInterval(h); }, [queue.waiting.length, sync]);
+
   if (s.error) return <ErrorState message={s.error.message} onRetry={s.reload} />;
   if (!s.data) return <SkeletonRows rows={6} />;
   const x = s.data; const open = x.status === "Open";
@@ -90,12 +112,26 @@ function Detail() {
 
   async function scan(value: string) {
     const v = value.trim(); if (!v) return;
-    const r = await run(() => post<{ item: StocktakeItemRow; recount: boolean }>(`/api/stocktakes/${id}/count`, { tag: v, result: damaged ? "Damaged" : "Found", locationId: where || null, note: note.trim() || null }), undefined, { silent: true });
-    if (r.ok) {
-      const it = r.data.item;
-      setLast({ ok: true, text: `${it.tag} · ${it.name} → ${t(RESULT[it.result][1])}${it.unexpected ? ` (${t("not on the list")})` : ""}${r.data.recount ? ` · ${t("counted again")}` : ""}` });
-      setTag(""); setNote(""); setDamaged(false); bump();
-    } else setLast({ ok: false, text: r.fields?.tag ?? r.fields?.note ?? r.error });
+    const input = { tag: v, result: (damaged ? "Damaged" : "Found") as QueuedScan["result"], locationId: where || null, note: note.trim() || null };
+    if (damaged && !input.note) { setLast({ ok: false, text: t("Say what is wrong with it.") }); return; }
+    const saveForLater = () => {
+      keep({ ...queueRef.current, waiting: [...queueRef.current.waiting, newScan(input)] });
+      setLast({ ok: true, text: t("{tag} is saved on this device. It is sent when the connection is back.", { tag: v.toUpperCase() }) });
+      setTag(""); setNote(""); setDamaged(false);
+    };
+    // while earlier scans are still waiting, new ones join the queue so the order is kept
+    if (!navigator.onLine || queueRef.current.waiting.length > 0) saveForLater();
+    else {
+      try {
+        const res = await post<{ item: StocktakeItemRow; recount: boolean }>(`/api/stocktakes/${id}/count`, input);
+        const it = res.item;
+        setLast({ ok: true, text: `${it.tag} · ${it.name} → ${t(RESULT[it.result][1])}${it.unexpected ? ` (${t("not on the list")})` : ""}${res.recount ? ` · ${t("counted again")}` : ""}` });
+        setTag(""); setNote(""); setDamaged(false); bump();
+      } catch (e) {
+        if (isNetworkFailure(e)) saveForLater();
+        else setLast({ ok: false, text: (e as { fields?: Record<string, string> }).fields?.tag ?? (e as { fields?: Record<string, string> }).fields?.note ?? messageOf(e) });
+      }
+    }
     document.getElementById("sc-tag")?.focus();
   }
   const finish = () => setConfirm({
@@ -135,6 +171,23 @@ function Detail() {
         <Tile label={t("Missing")} value={x.missing} tone={x.missing ? "#ef4444" : undefined} /><Tile label={t("Found elsewhere")} value={x.foundElsewhere} /><Tile label={t("Damaged")} value={x.damaged} />
         <Tile label={t("Not on the list")} value={x.unexpected} /><Tile label={t("To resolve")} value={x.unresolved} tone={x.unresolved ? "#f59e0b" : undefined} />
       </div>
+
+      {(queue.waiting.length > 0 || queue.refused.length > 0 || !online) && (
+        <Panel title={online ? t("Scans waiting to be sent") : t("You are offline")} description={online ? undefined : t("Keep scanning. Scans are saved on this device and sent in order when the connection is back.")}>
+          <div role="status" className="stack">
+            <p style={{ margin: 0 }}><b>{queue.waiting.length}</b> {t("saved on this device")}{syncing ? ` · ${t("sending…")}` : ""}</p>
+            {queue.waiting.length > 0 && online && <div><Button size="sm" onClick={() => void sync()} disabled={syncing}>{t("Send now")}</Button></div>}
+            {queue.waiting.length > 0 && <ul className="plain-list">{queue.waiting.map((w) => <li key={w.id}><code>{w.tag}</code> · {fmtDateTime(w.at)}</li>)}</ul>}
+            {queue.refused.length > 0 && (
+              <div role="alert" className="form-alert err">
+                <b>{t("The server refused these scans")}</b>
+                <ul className="plain-list">{queue.refused.map((r) => <li key={r.scan.id}><code>{r.scan.tag}</code> — {r.reason}</li>)}</ul>
+                <Button size="sm" onClick={() => keep({ ...queue, refused: [] })}>{t("Dismiss")}</Button>
+              </div>
+            )}
+          </div>
+        </Panel>
+      )}
 
       {open && can("stocktake.count") && (
         <Panel title={t("Scan")} description={t("Scan a label with a scanner or the camera, or type the tag and press Enter.")}>

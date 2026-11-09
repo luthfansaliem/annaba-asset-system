@@ -153,4 +153,28 @@ public sealed class StocktakeScheduleTests(PostgresFixture fx)
         Assert.Equal(D(Today.AddMonths(1)), s.GetProperty("nextDueDate").GetString()); Assert.Equal(JsonValueKind.Null, s.GetProperty("lastStocktakeId").ValueKind);
         Assert.Empty((await (await w.Mgr.Get("/api/stocktakes")).Body()).EnumerateArray());
     }
+
+    [Fact]
+    public async Task A_scan_replayed_from_an_offline_phone_keeps_its_own_time_and_never_overwrites_a_newer_count()
+    {
+        var w = await NewWorld();
+        var tagA = await NewAsset(w, w.LocA); var tagB = await NewAsset(w, w.LocA);
+        var st = await Created(await w.Mgr.Post("/api/stocktakes", new { name = "Offline check", locationId = w.LocA }));
+        var started = DateTimeOffset.Parse((await (await w.Mgr.Get($"/api/stocktakes/{st}")).Body()).GetProperty("startedAt").GetString()!);
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));                                                                // the clock is fixed in tests, so move it on
+        async Task<JsonElement> Row(string tag) => (await Items(w, st)).EnumerateArray().First(i => i.GetProperty("tag").GetString() == tag);
+
+        // someone counts A online; a phone that was offline earlier then replays an older scan of A: the newer count stands
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagA, result = "Found" })).StatusCode);
+        var older = await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagA, result = "Damaged", note = "Cracked screen", countedAt = started.AddMilliseconds(1) });
+        Assert.Equal(HttpStatusCode.OK, older.StatusCode);
+        Assert.Equal("Found", (await Row(tagA)).GetProperty("result").GetString());
+
+        // a replayed scan of B keeps the time it was really taken; a time in the future or before the count started is ignored
+        var at = started.AddSeconds(1);
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagB, result = "Found", countedAt = at })).StatusCode);
+        Assert.Equal(at.ToUnixTimeSeconds(), DateTimeOffset.Parse((await Row(tagB)).GetProperty("countedAt").GetString()!).ToUnixTimeSeconds());
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagB, result = "Found", countedAt = DateTimeOffset.UtcNow.AddDays(3) })).StatusCode);
+        Assert.True(DateTimeOffset.Parse((await Row(tagB)).GetProperty("countedAt").GetString()!) <= fx.Clock.UtcNow.AddSeconds(1));
+    }
 }

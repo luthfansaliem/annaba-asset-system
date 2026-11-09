@@ -50,7 +50,7 @@ public sealed class TenantTests(PostgresFixture fx)
         Assert.Equal($"Org {slug}", me.GetProperty("tenantName").GetString()); Assert.False(me.GetProperty("isPlatform").GetBoolean());
         Assert.Contains("super_admin", me.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
         var roles = await _seed.Db(db => db.Roles.IgnoreQueryFilters().Where(r => r.TenantId == id).Select(r => r.Key).ToListAsync());
-        Assert.Equal(["asset_custodian", "asset_manager", "security_auditor", "super_admin", "user", "user_admin"], roles.Order().ToArray());
+        Assert.Equal(["asset_custodian", "asset_manager", "finance_controller", "security_auditor", "super_admin", "technician", "user", "user_admin"], roles.Order().ToArray());
         Assert.NotEmpty(await _seed.Db(db => db.AuditEvents.Where(a => a.Action == "tenant.create" && a.TargetId == id.ToString()).ToListAsync()));
 
         // validation and uniqueness

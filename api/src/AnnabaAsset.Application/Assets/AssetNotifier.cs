@@ -21,7 +21,7 @@ public sealed class AssetNotifier(IAppDb db, IEmailQueue email, IAppLinks links)
     private async Task<List<Person>> WithPermissionAsync(string permission, Guid except, CancellationToken ct)
         => await db.UserRoles.AsNoTracking()
             .Where(ur => ur.UserId != except && ur.User!.Status == UserStatus.Active && ur.Role!.ArchivedAt == null && ur.Role.Permissions.Any(p => p.PermissionKey == permission))
-            .Select(ur => new Person(ur.User!.Email, ur.User.Name)).Distinct().Take(20).ToListAsync(ct);
+            .Select(ur => new Person(ur.User!.Email, ur.User.Name)).Distinct().Take(100).ToListAsync(ct);
 
     public async Task HandedOutAsync(Guid holderId, Guid by, string tag, string asset, DateOnly? due, CancellationToken ct = default)
     {

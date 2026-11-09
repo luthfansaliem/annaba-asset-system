@@ -177,4 +177,29 @@ public sealed class StocktakeScheduleTests(PostgresFixture fx)
         Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagB, result = "Found", countedAt = DateTimeOffset.UtcNow.AddDays(3) })).StatusCode);
         Assert.True(DateTimeOffset.Parse((await Row(tagB)).GetProperty("countedAt").GetString()!) <= fx.Clock.UtcNow.AddSeconds(1));
     }
+
+    [Fact]
+    public async Task A_replayed_scan_still_counts_after_finish_counting_and_an_identical_retry_keeps_the_resolution()
+    {
+        var w = await NewWorld();
+        var tagA = await NewAsset(w, w.LocA); var tagB = await NewAsset(w, w.LocA);
+        var st = await Created(await w.Mgr.Post("/api/stocktakes", new { name = "Replay rules", locationId = w.LocA }));
+        var started = DateTimeOffset.Parse((await (await w.Mgr.Get($"/api/stocktakes/{st}")).Body()).GetProperty("startedAt").GetString()!);
+        fx.Clock.Advance(TimeSpan.FromMinutes(5));
+        async Task<JsonElement> Row(string tag) => (await Items(w, st)).EnumerateArray().First(i => i.GetProperty("tag").GetString() == tag);
+
+        // a phone scanned A offline before the manager pressed "finish counting": the late arrival still turns "missing" into "found"
+        Assert.Equal(HttpStatusCode.OK, (await w.Mgr.Post($"/api/stocktakes/{st}/finish-counting")).StatusCode);
+        Assert.Equal("Missing", (await Row(tagA)).GetProperty("result").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagA, result = "Found", countedAt = started.AddSeconds(30) })).StatusCode);
+        Assert.Equal("Found", (await Row(tagA)).GetProperty("result").GetString());
+
+        // B was scanned and judged, then the same scan is retried (the answer was lost): nothing is undone
+        var at = started.AddSeconds(60);
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagB, result = "Damaged", note = "Cracked", countedAt = at })).StatusCode);
+        var item = (await Row(tagB)).GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await w.Mgr.Post($"/api/stocktakes/{st}/items/{item}/resolve", new { resolution = "Maintenance", note = "To the workshop" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.Cust.Post($"/api/stocktakes/{st}/count", new { tag = tagB, result = "Damaged", note = "Cracked", countedAt = at })).StatusCode);
+        Assert.Equal("Maintenance", (await Row(tagB)).GetProperty("resolution").GetString());
+    }
 }

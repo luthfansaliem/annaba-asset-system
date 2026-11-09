@@ -7,6 +7,7 @@ using AnnabaAsset.Application.Auth;
 using AnnabaAsset.Application.Common;
 using AnnabaAsset.Domain;
 using AnnabaAsset.Domain.Entities;
+using AnnabaAsset.Domain.Security;
 
 namespace AnnabaAsset.Application.Assets;
 
@@ -36,7 +37,7 @@ public sealed record DeliveryRow(Guid Id, string EventType, DateTimeOffset Creat
 /// API keys (read-only access for other systems) and webhooks (events sent to other systems). Keys and webhook secrets are shown once; creating or rotating one
 /// asks for a recent password confirmation. Webhook addresses must be https and public: the sender re-checks the address it really connects to.
 /// </summary>
-public sealed class IntegrationService(IAppDb db, IClock clock, AuditWriter audit, ITokenService tokens, ISecretProtector secrets, SettingsProvider settings, Microsoft.Extensions.Options.IOptions<IntegrationOptions> options, IRateLimiter limiter, ITenantContext tenant)
+public sealed class IntegrationService(IAppDb db, IClock clock, AuditWriter audit, ITokenService tokens, ISecretProtector secrets, SettingsProvider settings, AuthorizationService authz, Microsoft.Extensions.Options.IOptions<IntegrationOptions> options, IRateLimiter limiter, ITenantContext tenant)
 {
     public const string KeyPrefixTag = "aak_";
     public const string SecretPrefixTag = "whsec_";
@@ -62,6 +63,10 @@ public sealed class IntegrationService(IAppDb db, IClock clock, AuditWriter audi
         var scopes = (req.Scopes ?? []).Select(s => s.Trim().ToLowerInvariant()).Where(s => s.Length > 0).Distinct().ToList();
         if (scopes.Count == 0 || scopes.Any(s => !IntegrationCatalog.Scopes.Contains(s))) f["scopes"] = "Choose at least one of: " + string.Join(", ", IntegrationCatalog.Scopes) + ".";
         if (scopes.Contains(IntegrationCatalog.ScopeCosts) && !scopes.Contains(IntegrationCatalog.ScopeAssets)) f["scopes"] = "The costs scope needs the assets scope too.";
+        // you may only hand out what you hold: a key can't read more than its creator can
+        var mine = (await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).ToHashSet();
+        var needs = new Dictionary<string, string> { [IntegrationCatalog.ScopeAssets] = Permissions.AssetsRead, [IntegrationCatalog.ScopeCosts] = Permissions.AssetsViewCost, [IntegrationCatalog.ScopeFinance] = Permissions.FinanceRead };
+        if (scopes.Any(s => needs.TryGetValue(s, out var p) && !mine.Contains(p))) f["scopes"] = "You can only give a key access you have yourself.";
         if (req.ExpiresInDays is < 1 or > 730) f["expiresInDays"] = "Use 1–730 days, or leave empty for no expiry.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
         if (await db.ApiKeys.CountAsync(k => k.RevokedAt == null, ct) >= 50) throw DomainException.Invariant("There are already 50 active keys. Revoke one you no longer use first.");
@@ -134,7 +139,10 @@ public sealed class IntegrationService(IAppDb db, IClock clock, AuditWriter audi
     {
         var w = await db.WebhookEndpoints.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Webhook");
         AssetMasterService.CheckVersion(w.Version, req.Version);
-        var before = w.Url; Apply(w, req);
+        var before = w.Url; var wasActive = w.Active;
+        Apply(w, req);
+        // sending events somewhere else, or switching a stopped endpoint back on, asks for the password like creating one does
+        if (before != w.Url || (req.Active == true && !wasActive)) Guards.RequireRecentReauthForCritical(actor, await settings.GetAsync(ct), clock);
         if (req.Active is { } on) { if (on && !w.Active) { w.ConsecutiveFailures = 0; w.DisabledReason = null; } w.Active = on; }
         w.Version++;
         audit.Record("webhook.update", "webhook", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, diff: before != w.Url ? [new AuditDiff("host", HostOf(before), HostOf(w.Url))] : null);
@@ -219,12 +227,15 @@ public sealed class IntegrationService(IAppDb db, IClock clock, AuditWriter audi
         if (ip.AddressFamily == AddressFamily.InterNetwork)
         {
             var b = ip.GetAddressBytes();
-            return b[0] == 10 || b[0] == 127 || b[0] == 0 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127) || b[0] >= 224;
+            return b[0] == 10 || b[0] == 127 || b[0] == 0 || (b[0] == 172 && b[1] is >= 16 and <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] is >= 64 and <= 127) || b[0] >= 224
+                || (b[0] == 192 && b[1] == 0 && b[2] is 0 or 2) || (b[0] == 198 && b[1] is 18 or 19) || (b[0] == 198 && b[1] == 51 && b[2] == 100) || (b[0] == 203 && b[1] == 0 && b[2] == 113);
         }
         if (ip.AddressFamily == AddressFamily.InterNetworkV6)
         {
             var b = ip.GetAddressBytes();
-            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC; // fc00::/7 unique-local
+            // unique-local, plus the ranges that can carry an IPv4 address inside: NAT64 (64:ff9b::/96), 6to4 (2002::/16) and Teredo (2001::/32)
+            var embedded = (b[0] == 0x00 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B) || (b[0] == 0x20 && b[1] == 0x02) || (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00);
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC || embedded;
         }
         return true;
     }

@@ -194,4 +194,22 @@ public sealed class AnalyticsTests(PostgresFixture fx)
         Assert.Equal(0, (await Get(w2.Mgr, "/api/analytics/register")).GetProperty("total").GetInt32());
         Assert.Equal(0, (await Get(w2.Mgr, "/api/analytics/overview")).GetProperty("register").GetProperty("total").GetInt32());
     }
+
+    [Fact]
+    public async Task Large_money_totals_do_not_break_the_analytics_or_get_clipped()
+    {
+        var w = await NewWorld();
+        for (var i = 0; i < 11; i++)
+        {
+            var cat = await Created(await w.Mgr.Post("/api/asset-categories", new { name = "Big cat " + i, codePrefix = Prefix() }));
+            await Created(await w.Mgr.Post("/api/assets", new { name = "Plant " + i, categoryId = cat, status = "InStock", acquisitionCost = 3_000_000_000m }));
+        }
+        var r = await Get(w.Mgr, "/api/analytics/register");                                                                    // eleven categories: the tail alone is over 2.1 billion
+        Assert.Equal(33_000_000_000m, r.GetProperty("costByCurrency")[0].GetProperty("value").GetDecimal());
+        var cats = r.GetProperty("costByCategory").EnumerateArray().ToList();
+        Assert.Equal(8, cats.Count); Assert.Equal(3_000_000_000m, cats[0].GetProperty("value").GetDecimal());                   // not squeezed into a 32-bit number
+        Assert.Equal(12_000_000_000m, cats[^1].GetProperty("value").GetDecimal());                                              // "Other": four categories
+        Assert.Equal(HttpStatusCode.OK, (await w.Mgr.Get("/api/analytics/overview")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await w.Fin.Get("/api/analytics/finance")).StatusCode);
+    }
 }

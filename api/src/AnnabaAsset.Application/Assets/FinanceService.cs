@@ -273,12 +273,14 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         if (y < 2000 || y > Today.Year + 30) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["year"] = "Choose a year between 2000 and 30 years from now." });
         const int Cap = 2000;
         var assets = await db.Assets.AsNoTracking().Where(a => a.FiscalGroup != FiscalGroup.None && a.AcquisitionCost != null && a.ArchivedAt == null).OrderBy(a => a.Tag).Take(Cap + 1)
-            .Select(a => new { a.Id, a.Tag, a.Name, a.FiscalGroup, a.FiscalMethod, a.Currency, Cost = a.AcquisitionCost!.Value, a.DepreciationStart, a.AcquisitionDate }).ToListAsync(ct);
+            .Select(a => new { a.Id, a.Tag, a.Name, a.FiscalGroup, a.FiscalMethod, a.Currency, Cost = a.AcquisitionCost!.Value, a.DepreciationStart, a.AcquisitionDate, a.Status, a.UpdatedAt }).ToListAsync(ct);
         var truncated = assets.Count > Cap; if (truncated) assets = assets.Take(Cap).ToList();
         var ids = assets.Select(a => a.Id).ToList();
         var from = new DateOnly(y, 1, 1); var to = new DateOnly(y, 12, 1);
         var booked = await db.DepreciationEntries.AsNoTracking().Where(e => ids.Contains(e.AssetId) && e.Period >= from && e.Period <= to).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
         var adj = await db.DepreciationAdjustments.AsNoTracking().Where(e => ids.Contains(e.AssetId) && e.Period >= from && e.Period <= to).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
+        // an asset that has left the books stops depreciating in the month it left
+        var left = await db.Disposals.AsNoTracking().Where(d => ids.Contains(d.AssetId) && d.Status == DisposalStatus.Approved).Select(d => new { d.AssetId, d.DisposalDate }).ToDictionaryAsync(d => d.AssetId, d => d.DisposalDate, ct);
         var rows = new List<FiscalRow>();
         foreach (var a in assets)
         {
@@ -286,6 +288,11 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
             if (start is null) continue;
             var sched = DepreciationCalculator.FiscalSchedule(a.Cost, a.FiscalGroup, a.FiscalMethod); if (sched.Count == 0) continue;
             var firstIdx = DepreciationCalculator.MonthsBetween(start.Value, from); var lastIdx = DepreciationCalculator.MonthsBetween(start.Value, to);
+            if (a.Status is AssetStatus.Disposed or AssetStatus.WrittenOff)
+            {
+                var gone = left.TryGetValue(a.Id, out var dd) ? DepreciationCalculator.PeriodOf(dd) : DepreciationCalculator.PeriodOf(DateOnly.FromDateTime(a.UpdatedAt.UtcDateTime));
+                lastIdx = Math.Min(lastIdx, DepreciationCalculator.MonthsBetween(start.Value, gone));
+            }
             decimal Sum(int fromIdx, int toIdx) { var t = 0m; for (var i = Math.Max(0, fromIdx); i <= Math.Min(toIdx, sched.Count - 1); i++) t += sched[i]; return t; }
             var forYear = Sum(firstIdx, lastIdx); var acc = Sum(0, lastIdx);
             var commercial = booked.GetValueOrDefault(a.Id) + adj.GetValueOrDefault(a.Id);
@@ -345,7 +352,7 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         if (corrects is null) f["correctsPeriod"] = "Choose the closed month this corrects.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
 
-        var a = await db.Assets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == assetId, ct) ?? throw DomainException.NotFound("Asset");
+        var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == assetId, ct) ?? throw DomainException.NotFound("Asset");
         if (a.ArchivedAt is not null || a.Status is AssetStatus.Disposed or AssetStatus.WrittenOff) throw DomainException.Invariant("This asset is out of the books; its figures can't be corrected.");
         if (a.AcquisitionCost is null || a.UsefulLifeMonths is null || a.DepreciationStart is null || a.DepreciationMethod == DepreciationMethod.None) throw DomainException.Conflict("This asset has no depreciation to correct.");
         if (!await db.FiscalPeriods.AnyAsync(x => x.Period == corrects && x.Status == PeriodStatus.Closed, ct))
@@ -365,7 +372,8 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         db.DepreciationAdjustments.Add(x);
         db.AssetEvents.Add(new AssetEvent { AssetId = assetId, Ts = x.CreatedAt, ActorId = actor.UserId, ActorLabel = actor.Email, Type = "depreciation_adjusted", Reason = $"Correction of {corrects:yyyy-MM}: {reason}" }); // the amount stays out of the timeline
         audit.Record("finance.depreciation_adjust", "asset", assetId.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = a.Tag, ["corrects"] = corrects.Value.ToString("yyyy-MM"), ["booked"] = booked.ToString("yyyy-MM") });
-        await db.SaveChangesAsync(ct);
+        a.Version++; // the asset's version is a concurrency token: a second correction posted at the same moment fails instead of slipping past the ceiling check
+        try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw DomainException.Conflict("Another change to this asset was saved at the same moment. Check the figures and try again."); }
         return new AdjustmentRow(x.Id, a.Id, a.Tag, a.Name, x.Period, x.CorrectsPeriod, x.Amount, x.Currency, x.Reason, actor.Name, x.CreatedAt);
     }
 

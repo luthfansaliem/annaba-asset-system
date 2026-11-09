@@ -78,7 +78,13 @@ public sealed class WebhookDispatcher(IServiceScopeFactory scopes, IOptions<Inte
         foreach (var d in batch)
         {
             var ep = await db.WebhookEndpoints.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == d.EndpointId, ct);
-            if (ep is null || !ep.Active) { await FailAsync(db, d.Id, null, "endpoint_off", ct); continue; }
+            if (ep is null) { await FailAsync(db, d.Id, null, "endpoint_gone", ct); continue; }
+            if (!ep.Active)
+            {
+                // paused or switched off: keep the event and look again later (the try does not count), so switching the endpoint back on does not lose it
+                await db.WebhookDeliveries.IgnoreQueryFilters().Where(x => x.Id == d.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Attempts, d.Attempts - 1).SetProperty(x => x.NextAttemptAt, clock.UtcNow.AddMinutes(15)), ct);
+                continue;
+            }
             int? status = null; string? error = null;
             try
             {
@@ -112,8 +118,8 @@ public sealed class WebhookDispatcher(IServiceScopeFactory scopes, IOptions<Inte
                 await FailAsync(db, d.Id, status, error, ct);
                 var failures = ep.ConsecutiveFailures + 1;
                 var off = error == "blocked_address" || failures >= Math.Max(1, opt.FailuresToDisable);
-                await db.WebhookEndpoints.IgnoreQueryFilters().Where(x => x.Id == ep.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ConsecutiveFailures, failures)
-                    .SetProperty(x => x.Active, !off).SetProperty(x => x.DisabledReason, off ? (error == "blocked_address" ? "The address is not public." : "Switched off after repeated failures.") : null), ct);
+                if (off) await db.WebhookEndpoints.IgnoreQueryFilters().Where(x => x.Id == ep.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ConsecutiveFailures, failures).SetProperty(x => x.Active, false).SetProperty(x => x.DisabledReason, error == "blocked_address" ? "The address is not public." : "Switched off after repeated failures."), ct);
+                else await db.WebhookEndpoints.IgnoreQueryFilters().Where(x => x.Id == ep.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ConsecutiveFailures, failures), ct);
                 log.LogWarning("Webhook {Endpoint} delivery {Delivery} failed for good ({Error}).", ep.Id, d.Id, error);
             }
             else
@@ -133,6 +139,6 @@ public sealed class WebhookDispatcher(IServiceScopeFactory scopes, IOptions<Inte
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AnnabaAssetDbContext>();
         var cutoff = clock.UtcNow - Retention;
-        await db.WebhookDeliveries.IgnoreQueryFilters().Where(x => (x.DeliveredAt != null && x.DeliveredAt < cutoff) || (x.FailedAt != null && x.FailedAt < cutoff)).ExecuteDeleteAsync(ct);
+        await db.WebhookDeliveries.IgnoreQueryFilters().Where(x => (x.DeliveredAt != null && x.DeliveredAt < cutoff) || (x.FailedAt != null && x.FailedAt < cutoff) || (x.DeliveredAt == null && x.FailedAt == null && x.CreatedAt < cutoff)).ExecuteDeleteAsync(ct);   // events that waited a week for a paused endpoint are dropped
     }
 }

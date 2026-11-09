@@ -17,7 +17,7 @@ public sealed record Trend(string Name, List<Point> Points);
 public sealed record RegisterAnalytics(int Total, int Archived, double UtilizationPercent, List<Count> ByStatus, List<Count> ByCategory, List<Count> ByLocation, List<Count> ByAge, List<Point> AddedPerMonth,
     int WarrantyExpired, int WarrantyWithin30, int WarrantyWithin90, int WithoutWarranty, List<Count> TopVendors, List<Count> TopModels,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Money>? CostByCurrency,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Count>? CostByCategory);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Point>? CostByCategory);
 
 public sealed record CustodyAnalytics(int HeldNow, int OverdueNow, int DueIn7Days, double? AvgHoldingDays, List<Point> HandOversPerMonth, List<Point> ReturnsPerMonth, List<Point> TransfersPerMonth,
     List<Count> ReturnCondition, List<Count> TopHolders, int RequestsPending, List<Count> RequestsByStatus, double? AvgDecisionHours, List<Point> RequestsPerMonth, int ReceiptsUnconfirmed);
@@ -26,10 +26,10 @@ public sealed record StocktakeAnalytics(int Counts, int Open, double? LatestAccu
 
 public sealed record MaintenanceAnalytics(int Open, int Overdue, double? AvgDaysToComplete, double PreventiveSharePercent, List<Count> ByStatus, List<Count> ByPriority, List<Point> CreatedPerMonth, List<Point> CompletedPerMonth,
     List<Count> TopAssets, int ActiveSchedules, int SchedulesDueIn30Days, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Trend>? CostPerMonth,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Count>? CostByKind);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<Point>? CostByKind);
 
 public sealed record FinanceCurrencyBlock(string Currency, decimal Cost, decimal Accumulated, decimal BookValue, List<Point> DepreciationPerMonth, List<Point> BookValueTrend);
-public sealed record FinanceAnalytics(int Depreciating, int NoPolicy, int BelowThreshold, List<FinanceCurrencyBlock> Currencies, List<Count> BookValueByCategory, List<Count> Disposals, List<Trend> GainLossPerMonth,
+public sealed record FinanceAnalytics(int Depreciating, int NoPolicy, int BelowThreshold, List<FinanceCurrencyBlock> Currencies, List<Point> BookValueByCategory, List<Count> Disposals, List<Trend> GainLossPerMonth,
     int OpenMonths, int ClosedMonths, int Corrections, List<Money> CorrectionTotals);
 
 /// <summary>What the dashboard shows: only the sections the signed-in person may see, plus their own assets.</summary>
@@ -55,6 +55,13 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var sorted = rows.Where(r => r.Value > 0).OrderByDescending(r => r.Value).ThenBy(r => r.Label).ToList();
         if (sorted.Count <= n) return sorted;
         var head = sorted.Take(n - 1).ToList(); head.Add(new Count(other, sorted.Skip(n - 1).Sum(r => r.Value))); return head;
+    }
+    /// <summary>Same as <see cref="Top(IEnumerable{Count},int,string)"/> for money, which must not be squeezed into an int.</summary>
+    private static List<Point> TopMoney(IEnumerable<Point> rows, int n, string other = "Other")
+    {
+        var sorted = rows.Where(r => r.Value > 0).OrderByDescending(r => r.Value).ThenBy(r => r.Label).ToList();
+        if (sorted.Count <= n) return sorted;
+        var head = sorted.Take(n - 1).ToList(); head.Add(new Point(other, sorted.Skip(n - 1).Sum(r => r.Value))); return head;
     }
     private async Task<HashSet<string>> PermsAsync(SessionPrincipal actor, CancellationToken ct) => (await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).ToHashSet();
 
@@ -113,7 +120,7 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var models = await db.AssetModels.AsNoTracking().ToDictionaryAsync(m => m.Id, m => m.Brand + " " + m.Name, ct);
         var byModel = await live.Where(a => a.ModelId != null).GroupBy(a => a.ModelId!.Value).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);
 
-        List<Money>? cost = null; List<Count>? costByCat = null;
+        List<Money>? cost = null; List<Point>? costByCat = null;
         if (canCost)
         {
             cost = (await live.Where(a => a.AcquisitionCost != null).GroupBy(a => a.Currency).Select(g => new { g.Key, Sum = g.Sum(a => a.AcquisitionCost!.Value) }).ToListAsync(ct)).Select(x => new Money(x.Key, x.Sum)).OrderBy(x => x.Currency).ToList();
@@ -121,7 +128,7 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
             if (main is not null)
             {
                 var rows = await live.Where(a => a.AcquisitionCost != null && a.Currency == main).GroupBy(a => a.CategoryId).Select(g => new { g.Key, Sum = g.Sum(a => a.AcquisitionCost!.Value) }).ToListAsync(ct);
-                costByCat = Top(rows.Select(r => new Count($"{cats.GetValueOrDefault(r.Key, "—")} ({main})", (int)Math.Min(int.MaxValue, Math.Round(r.Sum)))), 8);
+                costByCat = TopMoney(rows.Select(r => new Point($"{cats.GetValueOrDefault(r.Key, "—")} ({main})", Math.Round(r.Sum))), 8);
             }
         }
 
@@ -229,13 +236,13 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var assets = await db.Assets.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Tag + " " + a.Name, ct);
         var sched = db.MaintenanceSchedules.AsNoTracking().Where(s => s.Active);
 
-        List<Trend>? costTrend = null; List<Count>? costKind = null;
+        List<Trend>? costTrend = null; List<Point>? costKind = null;
         if (canCost)
         {
             var costs = await db.WorkOrderCosts.AsNoTracking().Where(c => c.CreatedAt >= from).Select(c => new { c.CreatedAt, c.Amount, c.Currency, c.Kind }).ToListAsync(ct);
             costTrend = costs.GroupBy(c => c.Currency).Select(g => new Trend(g.Key, Fill(g.Select(c => (Key(c.CreatedAt.UtcDateTime.Year, c.CreatedAt.UtcDateTime.Month), c.Amount))))).OrderBy(t => t.Name).ToList();
             var main = costs.GroupBy(c => c.Currency).OrderByDescending(g => g.Sum(c => c.Amount)).FirstOrDefault()?.Key;
-            costKind = main is null ? [] : costs.Where(c => c.Currency == main).GroupBy(c => c.Kind).Select(g => new Count($"{g.Key} ({main})", (int)Math.Min(int.MaxValue, Math.Round(g.Sum(c => c.Amount))))).OrderByDescending(c => c.Value).ToList();
+            costKind = main is null ? [] : costs.Where(c => c.Currency == main).GroupBy(c => c.Kind).Select(g => new Point($"{g.Key} ({main})", Math.Round(g.Sum(c => c.Amount)))).OrderByDescending(c => c.Value).ToList();
         }
         return new MaintenanceAnalytics(openN, overdue, done.Count == 0 ? null : Math.Round(done.Average(d => (d.Done - d.CreatedAt).TotalDays), 1), kindTotal == 0 ? 0 : Math.Round(100.0 * prev / kindTotal, 1),
             byStatus.Select(s => new Count(s.Key.ToString(), s.N)).OrderByDescending(c => c.Value).ToList(), prio.Select(s => new Count(s.Key.ToString(), s.N)).OrderByDescending(c => c.Value).ToList(),
@@ -259,6 +266,9 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var adjs = await db.DepreciationAdjustments.AsNoTracking().Where(e => liveIds.Contains(e.AssetId)).GroupBy(e => e.Currency).Select(g => new { Cur = g.Key, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         var monthly = await db.DepreciationEntries.AsNoTracking().Where(e => e.Period >= fromDate).GroupBy(e => new { e.Currency, e.Period }).Select(g => new { g.Key.Currency, g.Key.Period, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
         var monthlyAdj = await db.DepreciationAdjustments.AsNoTracking().Where(e => e.Period >= fromDate).GroupBy(e => new { e.Currency, e.Period }).Select(g => new { g.Key.Currency, g.Key.Period, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
+        // the walk back from today's book value must use only the assets that value is made of
+        var monthlyLive = await db.DepreciationEntries.AsNoTracking().Where(e => e.Period >= fromDate && liveIds.Contains(e.AssetId)).GroupBy(e => new { e.Currency, e.Period }).Select(g => new { g.Key.Currency, g.Key.Period, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
+        var monthlyAdjLive = await db.DepreciationAdjustments.AsNoTracking().Where(e => e.Period >= fromDate && liveIds.Contains(e.AssetId)).GroupBy(e => new { e.Currency, e.Period }).Select(g => new { g.Key.Currency, g.Key.Period, Sum = g.Sum(e => e.Amount) }).ToListAsync(ct);
 
         var blocks = new List<FinanceCurrencyBlock>();
         foreach (var c in costs.OrderBy(c => c.Cur))
@@ -266,14 +276,15 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
             var acc = accs.FirstOrDefault(x => x.Cur == c.Cur)?.Sum ?? 0m; acc += adjs.FirstOrDefault(x => x.Cur == c.Cur)?.Sum ?? 0m;
             var dep = Fill(monthly.Where(m => m.Currency == c.Cur).Select(m => (Key(m.Period.Year, m.Period.Month), m.Sum)).Concat(monthlyAdj.Where(m => m.Currency == c.Cur).Select(m => (Key(m.Period.Year, m.Period.Month), m.Sum))));
             // book value over the last 12 months, walked backwards from today
+            var liveSeries = Fill(monthlyLive.Where(m => m.Currency == c.Cur).Select(m => (Key(m.Period.Year, m.Period.Month), m.Sum)).Concat(monthlyAdjLive.Where(m => m.Currency == c.Cur).Select(m => (Key(m.Period.Year, m.Period.Month), m.Sum))));
             var bv = new List<Point>(); var running = c.Sum - acc; var rev = new List<Point>();
-            for (var i = dep.Count - 1; i >= 0; i--) { rev.Add(new Point(dep[i].Label, running)); running += dep[i].Value; }
+            for (var i = liveSeries.Count - 1; i >= 0; i--) { rev.Add(new Point(liveSeries[i].Label, running)); running += liveSeries[i].Value; }
             rev.Reverse(); bv.AddRange(rev);
             blocks.Add(new FinanceCurrencyBlock(c.Cur, c.Sum, acc, c.Sum - acc, dep, bv));
         }
 
         // book value by category for the largest currency
-        List<Count> bvCat = [];
+        List<Point> bvCat = [];
         var main = blocks.OrderByDescending(b => b.Cost).FirstOrDefault()?.Currency;
         if (main is not null)
         {
@@ -281,8 +292,8 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
             var perAsset = await db.DepreciationEntries.AsNoTracking().Where(e => e.Currency == main && liveIds.Contains(e.AssetId)).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
             var perAssetAdj = await db.DepreciationAdjustments.AsNoTracking().Where(e => e.Currency == main && liveIds.Contains(e.AssetId)).GroupBy(e => e.AssetId).Select(g => new { g.Key, Sum = g.Sum(e => e.Amount) }).ToDictionaryAsync(x => x.Key, x => x.Sum, ct);
             var cats = await db.AssetCategories.AsNoTracking().ToDictionaryAsync(c => c.Id, c => c.Name, ct);
-            var rows = assets.GroupBy(a => a.CategoryId).Select(g => new Count($"{cats.GetValueOrDefault(g.Key, "—")} ({main})", (int)Math.Min(int.MaxValue, Math.Round(g.Sum(a => a.Cost - perAsset.GetValueOrDefault(a.Id) - perAssetAdj.GetValueOrDefault(a.Id))))));
-            bvCat = Top(rows, 8);
+            var rows = assets.GroupBy(a => a.CategoryId).Select(g => new Point($"{cats.GetValueOrDefault(g.Key, "—")} ({main})", Math.Round(g.Sum(a => a.Cost - perAsset.GetValueOrDefault(a.Id) - perAssetAdj.GetValueOrDefault(a.Id)))));
+            bvCat = TopMoney(rows, 8);
         }
 
         var disp = await db.Disposals.AsNoTracking().GroupBy(d => d.Status).Select(g => new { g.Key, N = g.Count() }).ToListAsync(ct);

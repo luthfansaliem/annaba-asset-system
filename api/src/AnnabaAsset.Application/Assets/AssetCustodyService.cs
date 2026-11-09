@@ -144,6 +144,8 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
         if (open.HolderUserId == req.ToUserId) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["toUserId"] = "This person already holds the asset." });
         var to = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == req.ToUserId, ct);
         if (to is null || to.Status != UserStatus.Active) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["toUserId"] = "Choose an active person." });
+        if ((req.LocationId is not null || req.CostCenterId is not null) && !(await authz.GetEffectivePermissionsAsync(actor.UserId, ct)).Contains(Permissions.AssetsUpdate))
+            throw DomainException.DeniedBecause("Changing the location or cost center needs permission to edit assets.");
         if (req.LocationId is { } loc && !await db.Locations.AnyAsync(l => l.Id == loc && l.ArchivedAt == null, ct)) f["locationId"] = "Choose an active location.";
         if (req.CostCenterId is { } cc && !await db.CostCenters.AnyAsync(c => c.Id == cc && c.ArchivedAt == null, ct)) f["costCenterId"] = "Choose an active cost center.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
@@ -192,7 +194,9 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
         if (x.AcknowledgedAt is not null) return;
         if (x.ReturnedAt is not null) throw DomainException.Invariant("You no longer hold this asset.");
         var tag = await db.Assets.AsNoTracking().Where(s => s.Id == x.AssetId).Select(s => s.Tag).FirstAsync(ct);
-        var now = clock.UtcNow; x.AcknowledgedAt = now;
+        var now = clock.UtcNow;
+        // claim it in one statement so two simultaneous confirmations produce one event
+        if (await db.AssetAssignments.Where(r => r.Id == assignmentId && r.AcknowledgedAt == null).ExecuteUpdateAsync(u => u.SetProperty(r => r.AcknowledgedAt, now), ct) == 0) return;
         db.AssetEvents.Add(Event(x.AssetId, actor, "receipt_confirmed", null, null, null, new { receipt = x.ReceiptNo }));
         audit.Record("asset.receipt_confirm", "asset", x.AssetId.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["tag"] = tag, ["receipt"] = x.ReceiptNo ?? "" });
         await SaveAsync(ct);

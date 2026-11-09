@@ -179,7 +179,7 @@ public sealed class StocktakeService(IAppDb db, IClock clock, AuditWriter audit,
         var item = await db.StocktakeItems.FirstOrDefaultAsync(i => i.StocktakeId == id && i.AssetId == asset.Id, ct);
         var now = clock.UtcNow; var at = req.CountedAt is { } c && c >= s.StartedAt && c <= now ? c : now;
         // a scan replayed from an offline phone must not overwrite something counted more recently by someone else
-        if (req.CountedAt is not null && item is { CountedAt: { } was } && was > at && item.Result != StocktakeResult.Pending)
+        if (req.CountedAt is not null && item is { CountedAt: { } was } && was >= at && item.Result is not (StocktakeResult.Pending or StocktakeResult.Missing))   // "missing" is only ever the default from finishing the count, never a real observation
             return new CountResult((await RowsAsync(db.StocktakeItems.AsNoTracking().Where(i => i.Id == item.Id), ct))[0], true);
         var recount = item is { Result: not StocktakeResult.Pending };
         if (item is null && s.SamplePercent is not null && await (await ScopeAsync(s.ScopeLocationId, s.ScopeCategoryId, ct)).AnyAsync(a => a.Id == asset.Id, ct))

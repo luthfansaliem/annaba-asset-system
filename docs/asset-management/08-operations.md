@@ -45,19 +45,24 @@ Gunakan `deploy/pull-backups.sh` (dump harian, simpan 14 hari). Semua data asset
 ## 6. Performa (diukur 2026-11-09, PostgreSQL 16 lokal, 100.000 asset dalam satu organisasi, setelah `ANALYZE`)
 | Permintaan | Median |
 |---|---|
-| daftar terbaru / halaman 40 / urut nama | 54 / 51 / 41 ms |
-| pencarian teks ("needle", ±1.000 hasil) | 167 ms |
-| filter status / kategori | 26 / 58 ms |
-| ringkasan register | 297 ms |
-| laporan per lokasi / garansi | 71 / 33 ms |
-Target PRD (p95 < 300 ms untuk daftar) terpenuhi untuk daftar dan pencarian; ringkasan mendekati batas dan bisa di-cache per organisasi bila perlu. Ulangi dengan `ASSET_SCALE_ROWS=100000 dotnet test --filter AssetScaleTests`. Setelah impor besar, jalankan `ANALYZE assets`.
+| daftar terbaru / halaman 40 / urut nama | 21 / 23 / 24 ms |
+| pencarian teks ("needle", ±1.000 hasil) | 27 ms |
+| filter status / kategori | 12 / 24 ms |
+| ringkasan register | 160 ms |
+| analitik: register / custody / keuangan | 419 / 7 / 204 ms |
+| **dasbor** (semua analitik sekaligus) | 705 ms (terburuk 922 ms) |
+| laporan per lokasi / garansi | 56 / 20 ms |
+Target PRD (p95 < 300 ms untuk daftar) terpenuhi untuk daftar dan pencarian. Dasbor dan analitik register menjalankan belasan agregat; di 100.000 asset masih di bawah 1 detik. Bila lebih besar atau lebih ramai, simpan hasil ringkasannya (cache 30–60 detik per organisasi) sebelum menambah perangkat keras. Ulangi dengan `ASSET_SCALE_ROWS=100000 dotnet test --filter AssetScaleTests`. Setelah impor besar, jalankan `ANALYZE assets`.
+
+**Beban serentak dan beberapa instance (diukur di mesin dev, satu PostgreSQL, dua host API di proses yang sama):** 60 orang × 12 permintaan campuran (daftar, detail, dasbor, ringkasan, buat asset, daftar stocktake) = 720 permintaan dalam 4,5 detik, tanpa kesalahan server; median 64 ms, p95 1,5 detik, terburuk 3,2 detik; semua asset yang dikonfirmasi ada dan tag tidak ada yang ganda. Tes `MultiInstanceTests` membuktikan di dua instance sekaligus: sesi dari satu instance diterima yang lain; 60 pendaftaran paralel menghasilkan tag unik berurutan; dari 8 serah-keluar bersamaan hanya satu menang; jadwal stocktake jatuh tempo memulai tepat satu hitungan; webhook dari antrean yang sama dikirim tepat sekali; batas laju API key dihitung bersama. Ini simulasi di satu mesin, **bukan** uji beban di server sungguhan.
 
 ## 7. Batasan yang diketahui (belum production ready penuh)
-- Belum ada: lampiran foto/dokumen; vendor, model, hierarki asset, bulk create; transfer dan berita acara serah terima; API key/webhook/integrasi ERP; jadwal dan sampling stocktake; mode offline; entri penyesuaian penyusutan; penyusutan fiskal.
+- Tidak dibuat: integrasi bawaan ke ERP tertentu (tersedia API baca-saja dan webhook generik, lihat `10-integration-api.md`), penyusutan fiskal dengan konvensi lanjutan (prorata bulan pertama, penggantian ke garis lurus), mode offline untuk modul selain pemindaian stocktake (halaman harus sudah terbuka; tidak di-cache karena kebijakan keamanan service worker).
 - Pemindaian kamera memakai `BarcodeDetector` (Chrome/Edge/Android) dan belum diuji di perangkat nyata. Scanner USB dan ketik manual teruji.
-- Belum diuji: deploy ke server sungguhan (Coolify), email lewat SMTP nyata, beban banyak pengguna bersamaan, beberapa instance API sekaligus, browser selain Chromium, uji penetrasi pihak ketiga.
-- Aturan akuntansi (konvensi bulan pertama penuh, saldo menurun ganda, ambang kapitalisasi) harus divalidasi akuntan klien sebelum angka dipakai sebagai pembukuan.
-- Isi email asset tidak memuat biaya; email berisi tautan ke aplikasi.
+- Belum dijalankan (perlu lingkungan nyata): deploy ke server sungguhan (Coolify), email lewat SMTP nyata, uji beban di server sungguhan, uji penetrasi pihak ketiga. Firefox dan WebKit terpasang di mesin dev tetapi tidak bisa dijalankan di sana (butuh komponen runtime Windows yang tidak bisa dipasang tanpa hak admin), sehingga **hanya Chromium yang teruji**; jalankan `E2E_BROWSER=firefox npx playwright test` (atau `webkit`) di mesin yang bisa.
+- Aturan akuntansi dan pajak (konvensi bulan pertama penuh, saldo menurun ganda, ambang kapitalisasi, golongan fiskal) harus divalidasi akuntan/konsultan pajak klien sebelum angka dipakai sebagai pembukuan atau pelaporan.
+- Isi email dan webhook asset tidak memuat biaya; email berisi tautan ke aplikasi.
+- Batas laju API key dan antrean webhook memakai PostgreSQL; tidak ada penyeimbang beban khusus yang diuji.
 
 ## 8. Pemecahan masalah
 | Gejala | Penyebab/tindakan |

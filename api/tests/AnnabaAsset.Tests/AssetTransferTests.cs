@@ -1,5 +1,6 @@
 using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using AnnabaAsset.Domain.Entities;
 using AnnabaAsset.Tests.Infra;
 using Xunit;
@@ -121,5 +122,32 @@ public sealed class AssetTransferTests(PostgresFixture fx)
         var assignmentId = (await (await aB.Get("/api/me/assets")).Body())[0].GetProperty("assignmentId").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await mgr.Post($"/api/assets/{id}/check-in", new { condition = "Good", version = await Version(mgr, id) })).StatusCode);
         Assert.Equal((HttpStatusCode)409, (await aB.Post($"/api/assignments/{assignmentId}/acknowledge")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Changing_the_location_while_transferring_needs_permission_to_edit_assets()
+    {
+        var (_, a) = await Person(); var (_, b) = await Person();
+        var (mgr, id) = await HeldBy(a);
+        var loc = await Created(await mgr.Post("/api/locations", new { code = "TX-" + Guid.NewGuid().ToString("N")[..5], name = "Dock " + Guid.NewGuid().ToString("N")[..4] }));
+        var tenant = (await _seed.UserAsync(role: "user")).TenantId;
+        // a custom role that may hand assets out but not edit them
+        var email = $"asn{Guid.NewGuid():N}@test.local"; Guid roleId = default;
+        await _seed.Db(async db =>
+        {
+            using var scope = fx.Factory.Services.CreateScope();
+            var hasher = scope.ServiceProvider.GetRequiredService<AnnabaAsset.Application.Abstractions.IPasswordHasher>();
+            var now = fx.Clock.UtcNow; var role = new Role { TenantId = tenant, Key = "as_" + Guid.NewGuid().ToString("N")[..8], Name = "Assigner " + Guid.NewGuid().ToString("N")[..6], CreatedAt = now, UpdatedAt = now };
+            foreach (var p in new[] { "assets.read", "assets.assign" }) role.Permissions.Add(new RolePermission { PermissionKey = p, GrantedAt = now });
+            db.Roles.Add(role); roleId = role.Id;
+            var u = new User { TenantId = tenant, Email = email, Name = "Assigner", Status = UserStatus.Active, CreatedAt = now, UpdatedAt = now, EmailVerifiedAt = now };
+            u.Credential = new UserCredential { PasswordHash = hasher.Hash(Seed.Password), PasswordChangedAt = now }; u.Profile = new UserProfile();
+            u.UserRoles.Add(new UserRole { Role = role, AssignedAt = now }); db.Users.Add(u); return await db.SaveChangesAsync();
+        });
+        _ = roleId;
+        var assigner = TestBrowser.Create(fx.Factory); Assert.Equal(HttpStatusCode.OK, (await assigner.LoginAsync(email, Seed.Password)).StatusCode);
+        var v = await Version(mgr, id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await assigner.Post($"/api/assets/{id}/transfer", new { toUserId = b.Id, locationId = loc, version = v })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await assigner.Post($"/api/assets/{id}/transfer", new { toUserId = b.Id, version = v })).StatusCode);          // a plain hand-over is fine
     }
 }

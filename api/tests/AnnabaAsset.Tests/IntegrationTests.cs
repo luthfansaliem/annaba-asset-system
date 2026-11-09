@@ -305,4 +305,67 @@ public sealed class IntegrationTests(PostgresFixture fx)
         Assert.Empty(await _seed.Db(db => db.WebhookDeliveries.IgnoreQueryFilters().Where(d => d.EndpointId == id).ToListAsync()));                  // its history goes with it
         foreach (var a in new[] { "webhook.create", "webhook.rotate_secret", "webhook.delete" }) Assert.NotEmpty(await _seed.Db(db => db.AuditEvents.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && e.Action == a).ToListAsync()));
     }
+
+    private async Task<TestBrowser> LoginWithPermissions(Guid tenant, params string[] permissions)
+    {
+        var email = $"cr{Guid.NewGuid():N}@test.local";
+        await _seed.Db(async db =>
+        {
+            using var scope = fx.Factory.Services.CreateScope();
+            var hasher = scope.ServiceProvider.GetRequiredService<AnnabaAsset.Application.Abstractions.IPasswordHasher>();
+            var now = fx.Clock.UtcNow; var role = new Role { TenantId = tenant, Key = "cr_" + Guid.NewGuid().ToString("N")[..8], Name = "Custom " + Guid.NewGuid().ToString("N")[..6], CreatedAt = now, UpdatedAt = now };
+            foreach (var p in permissions) role.Permissions.Add(new RolePermission { PermissionKey = p, GrantedAt = now });
+            db.Roles.Add(role);
+            var u = new User { TenantId = tenant, Email = email, Name = "Custom role", Status = UserStatus.Active, CreatedAt = now, UpdatedAt = now, EmailVerifiedAt = now };
+            u.Credential = new UserCredential { PasswordHash = hasher.Hash(Seed.Password), PasswordChangedAt = now }; u.Profile = new UserProfile();
+            u.UserRoles.Add(new UserRole { Role = role, AssignedAt = now }); db.Users.Add(u); return await db.SaveChangesAsync();
+        });
+        var b = TestBrowser.Create(fx.Factory); Assert.Equal(HttpStatusCode.OK, (await b.LoginAsync(email, Seed.Password)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await b.Post("/api/auth/reauth", new { password = Seed.Password })).StatusCode); return b;
+    }
+
+    [Fact]
+    public async Task A_key_cannot_be_given_more_access_than_its_creator_has()
+    {
+        var w = await NewWorld();
+        var limited = await LoginWithPermissions(w.Tenant, "integrations.manage", "assets.read");                    // may read assets but not costs or finance
+        var greedy = await limited.Post("/api/api-keys", new { name = "Greedy key", scopes = new[] { "assets:read", "costs:read" } });
+        Assert.Equal((HttpStatusCode)422, greedy.StatusCode); Assert.Contains("only give a key access you have", await greedy.Content.ReadAsStringAsync());
+        Assert.Equal((HttpStatusCode)422, (await limited.Post("/api/api-keys", new { name = "Finance key", scopes = new[] { "assets:read", "costs:read", "finance:read" } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await limited.Post("/api/api-keys", new { name = "Fair key", scopes = new[] { "assets:read" } })).StatusCode);
+        var noRead = await LoginWithPermissions(w.Tenant, "integrations.manage");
+        Assert.Equal((HttpStatusCode)422, (await noRead.Post("/api/api-keys", new { name = "No read key", scopes = new[] { "assets:read" } })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Pointing_a_webhook_somewhere_else_or_switching_it_back_on_needs_the_password_again()
+    {
+        var w = await NewWorld();
+        var hook = await (await w.Admin.Post("/api/webhooks", new { name = "Guarded", url = "https://example.com/a" })).Body();
+        var id = hook.GetProperty("webhook").GetProperty("id").GetGuid(); var version = hook.GetProperty("webhook").GetProperty("version").GetInt32();
+        var stale = await LoginIn(w.Tenant, "super_admin");                                                          // signed in, no recent password confirmation
+        var moved = await stale.SendAsync(HttpMethod.Put, $"/api/webhooks/{id}", new { name = "Guarded", url = "https://attacker.example.net/steal", version });
+        Assert.Equal(HttpStatusCode.Forbidden, moved.StatusCode); Assert.Contains("reauth_required", await moved.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.OK, (await stale.SendAsync(HttpMethod.Put, $"/api/webhooks/{id}", new { name = "Renamed only", url = "https://example.com/a", version })).StatusCode);   // other edits are fine
+        Assert.Equal("https://example.com/a", (await (await w.Admin.Get("/api/webhooks")).Body())[0].GetProperty("url").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await w.Admin.SendAsync(HttpMethod.Put, $"/api/webhooks/{id}", new { name = "Renamed only", url = "https://example.com/b", version = version + 1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Events_wait_for_a_paused_endpoint_and_are_sent_when_it_is_switched_back_on()
+    {
+        using var sink = new WebhookSink(); var w = await NewWorld();
+        var hook = await (await w.Admin.Post("/api/webhooks", new { name = "Pausable", url = sink.Url })).Body(); var id = hook.GetProperty("webhook").GetProperty("id").GetGuid();
+        await NewAsset(w);
+        var v = (await (await w.Admin.Get("/api/webhooks")).Body())[0].GetProperty("version").GetInt32();
+        Assert.Equal(HttpStatusCode.OK, (await w.Admin.SendAsync(HttpMethod.Put, $"/api/webhooks/{id}", new { name = "Pausable", url = sink.Url, active = false, version = v })).StatusCode);
+        var dispatcher = fx.Factory.Services.GetRequiredService<WebhookDispatcher>();
+        await dispatcher.DispatchBatchAsync(CancellationToken.None);
+        Assert.Empty(sink.Hits);
+        var kept = (await _seed.Db(db => db.WebhookDeliveries.IgnoreQueryFilters().Where(d => d.TenantId == w.Tenant).ToListAsync()))[0];
+        Assert.Null(kept.FailedAt); Assert.Null(kept.DeliveredAt); Assert.NotEqual("", kept.PayloadJson); Assert.Equal(0, kept.Attempts);               // still waiting, nothing used up
+        await _seed.Db(async db => await db.WebhookDeliveries.IgnoreQueryFilters().Where(d => d.Id == kept.Id).ExecuteUpdateAsync(u => u.SetProperty(d => d.NextAttemptAt, fx.Clock.UtcNow.AddMinutes(-1))));
+        Assert.Equal(HttpStatusCode.OK, (await w.Admin.SendAsync(HttpMethod.Put, $"/api/webhooks/{id}", new { name = "Pausable", url = sink.Url, active = true, version = v + 1 })).StatusCode);
+        Assert.True(await dispatcher.DispatchBatchAsync(CancellationToken.None)); Assert.Single(sink.Hits);
+    }
 }

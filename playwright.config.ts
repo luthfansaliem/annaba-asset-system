@@ -14,7 +14,7 @@ export default defineConfig({
   expect: { timeout: 8_000 },
   reporter: [["list"], ["html", { open: "never" }]],
   globalSetup: "./e2e/global-setup.ts",
-  use: { baseURL: `http://localhost:${WEB}`, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "en-GB", timezoneId: "Asia/Jakarta", ...devices["Desktop Chrome"], channel: process.env.E2E_CHANNEL || undefined },
+  use: { baseURL: `http://localhost:${WEB}`, trace: "retain-on-failure", screenshot: "only-on-failure", locale: "en-GB", timezoneId: "Asia/Jakarta", ...devices[({ firefox: "Desktop Firefox", webkit: "Desktop Safari" } as Record<string, string>)[process.env.E2E_BROWSER ?? ""] ?? "Desktop Chrome"], channel: process.env.E2E_CHANNEL || undefined },
   webServer: [
     { command: "bash e2e/scripts/start-api.sh", url: `http://localhost:${API}/health`, timeout: 180_000, reuseExistingServer: false, env: { E2E_API_PORT: String(API), E2E_WEB_PORT: String(WEB), E2E_PROXY_KEY: KEY } },
     { command: `npx next start -p ${WEB}`, url: `http://localhost:${WEB}/login`, timeout: 60_000, reuseExistingServer: false, env: { API_URL: `http://localhost:${API}`, API_PROXY_KEY: KEY, PORT: String(WEB), CSP_MODE: "enforce" } },

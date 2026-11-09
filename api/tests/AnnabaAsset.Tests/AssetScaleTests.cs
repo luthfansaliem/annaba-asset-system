@@ -44,7 +44,7 @@ public sealed class AssetScaleTests(PostgresFixture fx, ITestOutputHelper output
         {
             ("list, newest first", "/api/assets?pageSize=25"), ("list, page 40", "/api/assets?pageSize=25&page=40"), ("list, sort by name", "/api/assets?pageSize=25&sort=name"),
             ("list, search 'needle'", "/api/assets?q=needle&pageSize=25"), ("list, filter by status", "/api/assets?status=InUse&pageSize=25"), ("list, filter by category", $"/api/assets?categoryId={cat}&pageSize=25"),
-            ("summary", "/api/assets/summary"), ("report: by location", "/api/reports/by-location"), ("report: warranty", "/api/reports/warranty?days=30"),
+            ("summary", "/api/assets/summary"), ("analytics: register", "/api/analytics/register"), ("analytics: custody", "/api/analytics/custody"), ("analytics: finance", "/api/analytics/finance"), ("analytics: overview (dashboard)", "/api/analytics/overview"), ("report: by location", "/api/reports/by-location"), ("report: warranty", "/api/reports/warranty?days=30"),
         })
             if (await Time(name, url) > 1500) slow.Add(name);
         Assert.True(slow.Count == 0, "Too slow at " + rows + " assets: " + string.Join(", ", slow));

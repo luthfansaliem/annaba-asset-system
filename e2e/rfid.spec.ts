@@ -40,6 +40,18 @@ test.describe("rfid tags", () => {
     expect((await apiPost(request, `/api/assets/${other.id}/identifiers`, { epc: first })).status()).toBe(409);
   });
 
+  test("a code that is not a tag code says why, in the dialog", async ({ page, request }) => {
+    const cat = await (await apiPost(request, "/api/asset-categories", { name: `Rfid Bad ${stamp}`, codePrefix: `B${stamp.slice(-4)}` })).json() as { id: string };
+    const asset = await (await apiPost(request, "/api/assets", { name: `Bad code asset ${stamp}`, categoryId: cat.id, status: "InStock" })).json() as { id: string };
+    await page.goto(`/assets/${asset.id}`);
+    await page.getByRole("button", { name: "Pair tag" }).click();
+    const dlg = page.getByRole("dialog", { name: "Pair tag" });
+    await dlg.getByLabel("Tag code").fill("IT-2026-000001");   // an asset tag is not a chip code
+    await dlg.getByRole("button", { name: "Pair tag" }).click();
+    await expect(dlg.getByRole("alert")).toContainText("8 to 64 hexadecimal characters");
+    await expect(dlg.getByRole("alert")).not.toContainText("Please correct the highlighted fields");
+  });
+
   test("a plain user cannot pair tags", async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: authFile("member") });
     expect((await apiPost(ctx.request, "/api/assets/00000000-0000-0000-0000-000000000000/identifiers", { epc: hex(1) })).status()).toBe(403);

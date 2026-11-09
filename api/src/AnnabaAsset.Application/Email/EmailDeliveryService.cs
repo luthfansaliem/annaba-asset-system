@@ -13,7 +13,7 @@ public sealed record EmailDeliveryPage(EmailDeliverySummary Summary, IReadOnlyLi
 /// </summary>
 public sealed class EmailDeliveryService(IAppDb db, IClock clock, IEmailInfo info)
 {
-    public async Task<EmailDeliveryPage> ListAsync(string? status, int page, int pageSize, CancellationToken ct = default)
+    public async Task<EmailDeliveryPage> ListAsync(string? status, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
         var now = clock.UtcNow;
@@ -29,6 +29,11 @@ public sealed class EmailDeliveryService(IAppDb db, IClock clock, IEmailInfo inf
             "failed" => rows.Where(r => r.FailedAt != null),
             _ => rows,
         };
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim().ToLowerInvariant(); // Contains() is parameterised and wildcard-safe in EF
+            q = q.Where(r => r.ToAddress.ToLower().Contains(term) || r.Subject.ToLower().Contains(term));
+        }
         var total = await q.CountAsync(ct);
         var data = await q.OrderByDescending(r => r.CreatedAt).ThenBy(r => r.Id).Skip((page - 1) * pageSize).Take(pageSize)
             .Select(r => new EmailDeliveryRow(r.Id, r.ToAddress, r.Subject, r.SentAt != null ? "sent" : r.FailedAt != null ? "failed" : "queued", r.Attempts, r.CreatedAt, r.SentAt, r.FailedAt, r.SentAt == null && r.FailedAt == null ? r.NextAttemptAt : null, r.LastError))

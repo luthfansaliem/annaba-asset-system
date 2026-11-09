@@ -1,5 +1,7 @@
 "use client";
 
+import { useShowMore } from "@/lib/list-view";
+import { ShowMore } from "@/components/data/list-view";
 import { Suspense, use, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -43,7 +45,8 @@ function Sessions({ id, canRevoke }: { id: string; canRevoke: boolean }) {
 
 function Activity({ id }: { id: string }) {
   const q = useQuery(() => get<ActivityItem[]>(`/api/users/${id}/activity`), [id]);
-  return <QueryBoundary q={q} rows={3}>{(rows) => rows.length ? <ul className="mini-list">{rows.map((a) => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target} · {fmtDateTime(a.ts)}{a.actor ? t(" · by {actor}", { actor: a.actor }) : ""}</small></div><OutcomeBadge outcome={a.outcome} /></li>)}</ul> : <p className="tab-placeholder">{t("No activity recorded.")}</p>}</QueryBoundary>;
+  const more = useShowMore(q.data, 20);
+  return <QueryBoundary q={q} rows={3}>{(rows) => rows.length ? <><ul className="mini-list">{more.shown.map((a) => <li key={a.id}><div><strong>{a.action}</strong><small>{a.target} · {fmtDateTime(a.ts)}{a.actor ? t(" · by {actor}", { actor: a.actor }) : ""}</small></div><OutcomeBadge outcome={a.outcome} /></li>)}</ul><ShowMore more={more} /></> : <p className="tab-placeholder">{t("No activity recorded.")}</p>}</QueryBoundary>;
 }
 
 function Detail({ id }: { id: string }) {

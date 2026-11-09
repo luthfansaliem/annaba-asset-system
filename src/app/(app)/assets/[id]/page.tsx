@@ -1,5 +1,7 @@
 "use client";
 
+import { useShowMore } from "@/lib/list-view";
+import { ShowMore } from "@/components/data/list-view";
 import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -56,6 +58,7 @@ function Detail() {
   const a = useQuery(() => get<AssetDetail>(`/api/assets/${id}`), [id]);
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const ev = useQuery(() => get<AssetEventItem[]>(`/api/assets/${id}/events`), [id, a.data?.version]);
+  const more = useShowMore(ev.data, 20);
 
   if (a.error) return <ErrorState message={a.error.message} onRetry={a.reload} />;
   if (!a.data) return <SkeletonRows rows={6} />;
@@ -116,9 +119,9 @@ function Detail() {
         <Panel title={t("History")} description={t("Everything that happened to this asset, newest first.")}>
           {ev.error ? <ErrorState message={ev.error.message} onRetry={ev.reload} /> : !ev.data ? <SkeletonRows rows={4} /> : ev.data.length === 0
             ? <EmptyState title={t("No history yet")} description="" />
-            : <ol className="timeline">{ev.data.map((e) => (
+            : <><ol className="timeline">{more.shown.map((e) => (
                 <li key={e.id}><b>{t(EVENT[e.type] ?? e.type)}</b>{e.toStatus && e.fromStatus ? ` · ${e.fromStatus} → ${e.toStatus}` : ""}
-                  <small className="sub">{e.actor} · {fmtDateTime(e.ts)}{e.reason ? ` · ${e.reason}` : ""}</small></li>))}</ol>}
+                  <small className="sub">{e.actor} · {fmtDateTime(e.ts)}{e.reason ? ` · ${e.reason}` : ""}</small></li>))}</ol><ShowMore more={more} /></>}
         </Panel>
       )}
       <AssetFormDrawer open={dlg === "edit"} onClose={() => setDlg(null)} asset={x} onDone={reload} />

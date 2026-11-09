@@ -36,8 +36,8 @@ public static class SelfServiceEndpoints
             var n = await svc.SignOutEverywhereAsync(who, ctx.Client(), ctx.RequestAborted); CookieHelper.Clear(ctx, api.Value);
             return Results.Ok(new { revoked = n, signedOut = true });
         }).RequireAuthorization();
-        s.MapGet("/", async (Guid? userId, int? page, int? pageSize, SessionsService svc, HttpContext ctx)
-            => Results.Ok(await svc.AllAsync(new SessionQuery(userId, page ?? 1, pageSize ?? 25), ctx.RequestAborted))).RequirePermission(Permissions.SessionsReadAll);
+        s.MapGet("/", async (Guid? userId, string? q, int? page, int? pageSize, SessionsService svc, HttpContext ctx)
+            => Results.Ok(await svc.AllAsync(new SessionQuery(userId, page ?? 1, pageSize ?? 25, q), ctx.RequestAborted))).RequirePermission(Permissions.SessionsReadAll);
 
         // ------------------------------------------------------------ monitoring
         app.MapGet("/api/audit", async (string? q, string? outcome, string? category, Guid? actorId, DateTimeOffset? from, DateTimeOffset? to, int? page, int? pageSize, MonitoringService svc, HttpContext ctx)
@@ -50,8 +50,8 @@ public static class SelfServiceEndpoints
             return Results.File(System.Text.Encoding.UTF8.GetBytes(r.Content), r.ContentType + "; charset=utf-8", r.FileName);
         }).RequirePermission(Permissions.AuditRead);
         app.MapGet("/api/audit/{id:long}", async (long id, MonitoringService svc, HttpContext ctx) => Results.Ok(await svc.AuditDetailAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AuditRead);
-        app.MapGet("/api/security-events", async (string? severity, bool? acknowledged, int? page, int? pageSize, MonitoringService svc, HttpContext ctx)
-            => Results.Ok(await svc.SecurityAsync(new SecurityQuery(severity, acknowledged, page ?? 1, pageSize ?? 25), ctx.RequestAborted))).RequirePermission(Permissions.SecurityRead);
+        app.MapGet("/api/security-events", async (string? severity, bool? acknowledged, string? q, int? page, int? pageSize, MonitoringService svc, HttpContext ctx)
+            => Results.Ok(await svc.SecurityAsync(new SecurityQuery(severity, acknowledged, page ?? 1, pageSize ?? 25, q), ctx.RequestAborted))).RequirePermission(Permissions.SecurityRead);
         app.MapPost("/api/security-events/{id:guid}/ack", async (Guid id, MonitoringService svc, HttpContext ctx) =>
         {
             await svc.AcknowledgeAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
@@ -100,7 +100,7 @@ public static class SelfServiceEndpoints
         // ------------------------------------------------------------ system settings
         app.MapGet("/api/settings/public", async (SettingsService svc, HttpContext ctx) => Results.Ok(await svc.PublicAsync(ctx.RequestAborted))).AllowAnonymous();
         app.MapGet("/api/settings", async (SettingsService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(ctx.RequestAborted))).RequirePermission(Permissions.SettingsManage);
-        app.MapGet("/api/email-deliveries", async (string? status, int? page, int? pageSize, AnnabaAsset.Application.Email.EmailDeliveryService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(status, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.SettingsManage);
+        app.MapGet("/api/email-deliveries", async (string? status, string? q, int? page, int? pageSize, AnnabaAsset.Application.Email.EmailDeliveryService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(status, q, page ?? 1, pageSize ?? 25, ctx.RequestAborted))).RequirePermission(Permissions.SettingsManage);
         // an organisation's own (stricter) security policy; the platform organisation uses the system-wide settings above
         app.MapGet("/api/settings/tenant", async (SettingsService svc, HttpContext ctx) => Results.Ok(await svc.GetTenantPolicyAsync(ctx.RequestAborted))).RequirePermission(Permissions.SettingsManage);
         app.MapPatch("/api/settings/tenant", async (SaveTenantPolicy body, SettingsService svc, HttpContext ctx)

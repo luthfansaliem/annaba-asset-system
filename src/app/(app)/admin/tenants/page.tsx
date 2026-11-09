@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView } from "@/lib/list-view";
+import { ListBar, ListPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -50,7 +52,8 @@ function CreateDrawer({ open, onClose, onDone }: { open: boolean; onClose: () =>
 
 function Tenants() {
   const { user, refresh } = useAuth(); const router = useRouter();
-  const run = useRun(); const q = useQuery(() => get<TenantItem[]>("/api/tenants"), []); const [open, setOpen] = useState(false); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
+  const run = useRun(); const q = useQuery(() => get<TenantItem[]>("/api/tenants"), []);
+  const view = useListView(q.data, { text: (tn) => `${tn.name} ${tn.slug}` }); const [open, setOpen] = useState(false); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   async function toggle(tn: TenantItem) {
     const r = await run(() => post(`/api/tenants/${tn.id}/${tn.status === "active" ? "suspend" : "activate"}`), tn.status === "active" ? "Tenant suspended. Its sessions were ended." : "Tenant re-activated.");
     if (r.ok) q.reload();
@@ -76,7 +79,7 @@ function Tenants() {
     <>
       <PageHeader title={t("Tenants")} description={t("Each tenant is a separate organisation: its people, roles, sessions and audit trail are invisible to the others.")}
         actions={<Button variant="primary" onClick={() => setOpen(true)}><Plus size={16} /> {t("New tenant")}</Button>} />
-      <Panel><DataTable label={t("Tenants")} columns={cols} rows={q.data ?? []} rowKey={(tn) => tn.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} /></Panel>
+      <Panel>{(q.data?.length ?? 0) > 0 && <ListBar view={view} label={t("Search tenants")} placeholder={t("Search by name or slug…")} />}<DataTable label={t("Tenants")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(tn) => tn.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} /><ListPager view={view} noun={t("tenants")} /></Panel>
       <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
       <CreateDrawer open={open} onClose={() => setOpen(false)} onDone={q.reload} />
     </>

@@ -6,7 +6,7 @@ namespace AnnabaAsset.Application.Monitoring;
 
 public sealed record MySession(Guid Id, bool Current, string Device, string Browser, string? Ip, DateTimeOffset CreatedAt, DateTimeOffset LastActiveAt, DateTimeOffset ExpiresAt, bool Locked, bool Remember);
 public sealed record AllSessionItem(Guid Id, Guid UserId, string UserName, string UserEmail, string Device, string Browser, string? Ip, DateTimeOffset CreatedAt, DateTimeOffset LastActiveAt, DateTimeOffset ExpiresAt, bool Locked);
-public sealed record SessionQuery(Guid? UserId, int Page = 1, int PageSize = 25);
+public sealed record SessionQuery(Guid? UserId, int Page = 1, int PageSize = 25, string? Q = null);
 
 public sealed record AuditQuery(string? Q, string? Outcome, string? Category, Guid? ActorId, DateTimeOffset? From, DateTimeOffset? To, int Page = 1, int PageSize = 25);
 public sealed record AuditListItem(long Id, DateTimeOffset Ts, Guid? ActorId, string Actor, string Action, string TargetType, string? TargetId, string Outcome);
@@ -14,7 +14,7 @@ public sealed record AuditDetail(long Id, DateTimeOffset Ts, Guid? ActorId, stri
 
 public sealed record AuditExport(string Content, string ContentType, string FileName, int Count, bool Truncated);
 
-public sealed record SecurityQuery(string? Severity, bool? Acknowledged, int Page = 1, int PageSize = 25);
+public sealed record SecurityQuery(string? Severity, bool? Acknowledged, int Page = 1, int PageSize = 25, string? Q = null);
 public sealed record SecurityEventItem(Guid Id, DateTimeOffset Ts, string Type, string Severity, Guid? UserId, string? UserName, string Detail, bool Acknowledged, string? AcknowledgedBy, DateTimeOffset? AcknowledgedAt);
 
 public sealed record RetentionResult(int Audit, int Security, int Tokens, int Sessions, int RateBuckets);

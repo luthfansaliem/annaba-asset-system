@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView } from "@/lib/list-view";
+import { ListBar, ListPager } from "@/components/data/list-view";
 import { useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -29,6 +31,7 @@ export default function ReportsPage() {
   const k = current?.key;
   const query = { days: current?.filters.includes("days") ? days : undefined, from: current?.filters.includes("from") ? from : undefined, to: current?.filters.includes("to") ? to : undefined };
   const res = useQuery(() => (k ? get<ReportResult>(`/api/reports/${k}`, query) : Promise.resolve(undefined)), [k, query.days, query.from, query.to]);
+  const view = useListView(res.data?.rows, { text: (r) => r.map((c) => String(c ?? "")).join(" ") });
   const csvQuery = new URLSearchParams(Object.entries(query).filter(([, v]) => v) as [string, string][]).toString();
 
   return (
@@ -47,13 +50,17 @@ export default function ReportsPage() {
           {res.error ? <ErrorState message={res.error.message} onRetry={res.reload} /> : res.loading && !res.data ? <SkeletonRows rows={5} />
             : !res.data || res.data.rows.length === 0 ? <EmptyState title={t("Nothing to show")} description={t("No rows match these filters.")} />
             : (
+              <>
+              <ListBar view={view} label={t("Search rows")} placeholder={t("Search rows…")} />
               <div className="tbl-wrap">
                 <table className="tbl" aria-label={t(res.data.title)}>
                   <thead><tr>{res.data.columns.map((c) => <th key={c}>{t(COLUMN[c] ?? c)}</th>)}</tr></thead>
-                  <tbody>{res.data.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c ?? "—"}</td>)}</tr>)}</tbody>
+                  <tbody>{view.pageRows.length === 0 ? <tr><td colSpan={res.data.columns.length} className="tbl-empty">{t("Nothing matches your search.")}</td></tr> : view.pageRows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c ?? "—"}</td>)}</tr>)}</tbody>
                 </table>
                 {res.data.truncated && <p className="field-help">{t("Only the first rows are shown. Download the CSV for the rest.")}</p>}
               </div>
+              <ListPager view={view} noun={t("rows")} />
+              </>
             )}
         </Panel>
       )}

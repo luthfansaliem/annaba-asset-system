@@ -2,6 +2,9 @@
 const idAssets: Record<string, string> = {
   // sign-in screens
   "Confirm now": "Konfirmasi sekarang",
+  "Show {n} more": "Tampilkan {n} lagi", "{n} left": "sisa {n}", "Modules": "Modul", "permissions": "izin", "roles": "peran", "tenants": "tenant", "rows": "baris", "keys": "kunci", "hand-overs": "serah terima", "deliveries": "pengiriman", "webhooks": "webhook",
+  "Search roles": "Cari peran", "Search roles…": "Cari peran…", "Search tenants": "Cari tenant", "Search by name or slug…": "Cari berdasarkan nama atau slug…", "Search rows": "Cari baris", "Search rows…": "Cari baris…",
+  "Search sessions": "Cari sesi", "Search by user, device or IP…": "Cari berdasarkan pengguna, perangkat, atau IP…", "Search events": "Cari kejadian", "Search events…": "Cari kejadian…", "Search e-mail": "Cari email", "Search by recipient or subject…": "Cari berdasarkan penerima atau subjek…",
   "Search…": "Cari…", "All {name}": "Semua {name}", "Search {noun}": "Cari {noun}", "Search {noun}…": "Cari {noun}…", "Nothing matches your search.": "Tidak ada yang cocok dengan pencarian.",
   "items": "item", "counts": "hitungan", "schedules": "jadwal", "invitations": "undangan", "disposals": "pelepasan", "Statuses": "Status", "Receipts": "Tanda terima", "Tax groups": "Golongan pajak",
   "Search my assets": "Cari aset saya", "Search by tag, name or location…": "Cari berdasarkan tag, nama, atau lokasi…", "Search counts": "Cari hitungan", "Search by name or scope…": "Cari berdasarkan nama atau cakupan…", "Search my requests": "Cari permintaan saya", "Search schedules": "Cari jadwal", "Search by job or asset…": "Cari berdasarkan pekerjaan atau aset…", "Search invitations": "Cari undangan", "Search by email or role…": "Cari berdasarkan email atau peran…",

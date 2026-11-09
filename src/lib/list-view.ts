@@ -54,3 +54,11 @@ export type ListView<T> = ReturnType<typeof useListView<T>>;
 export function useClampPage(total: number | undefined, size: number, page: number, setPage: (p: number) => void) {
   useEffect(() => { if (total !== undefined && total > 0 && (page - 1) * size >= total) setPage(Math.max(1, Math.ceil(total / size))); }, [total, size, page, setPage]);
 }
+
+/** A long list shown a few at a time, with a button for the next few (history timelines, activity feeds). */
+export function useShowMore<T>(rows: T[] | undefined, step = 20) {
+  const [n, setN] = useState(step);
+  const all = rows ?? [];
+  return { shown: all.slice(0, n), total: all.length, remaining: Math.max(0, all.length - n), step, showMore: () => setN((x) => x + step) };
+}
+export type ShowMoreState<T> = ReturnType<typeof useShowMore<T>>;

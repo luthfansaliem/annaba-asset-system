@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView } from "@/lib/list-view";
+import { ListBar, ListPager } from "@/components/data/list-view";
 import { useEffect, useState } from "react";
 import { Overlay } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
@@ -126,14 +128,15 @@ export function CheckInDrawer({ open, onClose, onDone, asset }: { open: boolean;
 /** Who has it now and who had it before (CUS-001/002 history). */
 export function CustodyPanel({ asset, refreshKey }: { asset: AssetDetail; refreshKey: number }) {
   const q = useQuery(() => get<AssignmentItem[]>(`/api/assets/${asset.id}/assignments`), [asset.id, refreshKey]);
+  const view = useListView(q.data, { pageSize: 10 });
   return (
     <Panel title={t("Custody")} description={asset.holderName ? t("With {name} right now.", { name: asset.holderName }) : t("Nobody holds this asset right now.")}>
       {q.error ? <ErrorState message={q.error.message} onRetry={q.reload} /> : !q.data ? <SkeletonRows rows={3} /> : q.data.length === 0
         ? <EmptyState title={t("Never handed out")} description="" />
         : (
-          <table className="tbl" aria-label={t("Custody history")}>
+          <><table className="tbl" aria-label={t("Custody history")}>
             <thead><tr><th>{t("Person")}</th><th>{t("From")}</th><th>{t("To")}</th><th className="hide-sm">{t("Condition")}</th><th className="hide-sm">{t("Notes")}</th><th>{t("Receipt")}</th></tr></thead>
-            <tbody>{q.data.map((r) => (
+            <tbody>{view.pageRows.map((r) => (
               <tr key={r.id}>
                 <td><b>{r.holderName}</b>{r.assignedByName && <small className="sub">{t("by {name}", { name: r.assignedByName })}</small>}{r.transferredFromName && <small className="sub">{t("transferred from {name}", { name: r.transferredFromName })}</small>}</td>
                 <td>{fmtDateTime(r.assignedAt)}{r.dueDate && <small className="sub">{t("due {date}", { date: fmtDate(r.dueDate) })}</small>}</td>
@@ -142,7 +145,7 @@ export function CustodyPanel({ asset, refreshKey }: { asset: AssetDetail; refres
                 <td className="hide-sm">{[r.noteOut, r.noteIn].filter(Boolean).join(" · ") || "—"}</td>
                 <td>{r.receiptNo ? <Link href={`/assets/receipt/${r.id}`}>{r.receiptNo}</Link> : "—"}{r.acknowledgedAt && <small className="sub">{t("Confirmed {date}", { date: fmtDate(r.acknowledgedAt) })}</small>}</td>
               </tr>))}</tbody>
-          </table>)}
+          </table><ListPager view={view} noun={t("hand-overs")} /></>)}
     </Panel>
   );
 }

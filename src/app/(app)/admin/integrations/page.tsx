@@ -1,5 +1,7 @@
 "use client";
 
+import { useListView } from "@/lib/list-view";
+import { ListBar, ListPager } from "@/components/data/list-view";
 import { useEffect, useState } from "react";
 import { Copy, KeyRound, Plus, Webhook } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -71,6 +73,7 @@ function KeyDrawer({ open, onClose, onMade, catalog }: { open: boolean; onClose:
 
 function KeysPanel({ catalog }: { catalog: IntegrationCatalog | undefined }) {
   const run = useRun(); const q = useQuery(() => get<ApiKeyRow[]>("/api/api-keys"), []);
+  const view = useListView(q.data, { pageSize: 10 });
   const [open, setOpen] = useState(false); const [token, setToken] = useState<string | null>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const revoke = (k: ApiKeyRow) => setConfirm({
     title: t("Revoke {name}?", { name: k.name }), danger: true, confirmLabel: t("Revoke"), body: <>{t("Anything using this key stops working at once. This can't be undone.")}</>,
@@ -80,16 +83,16 @@ function KeysPanel({ catalog }: { catalog: IntegrationCatalog | undefined }) {
     <Panel title={t("API keys")} description={t("Let another system read your asset data. Calls go to /api/integration/v1 with an Authorization: Bearer header.")}
       actions={<Button size="sm" variant="primary" onClick={() => setOpen(true)}><Plus size={14} /> {t("New API key")}</Button>}>
       {q.error ? <ErrorState message={q.error.message} onRetry={q.reload} /> : !q.data ? <SkeletonRows rows={2} /> : q.data.length === 0 ? <p className="muted">{t("No API keys yet.")}</p> : (
-        <table className="tbl" aria-label={t("API keys")}>
+        <><table className="tbl" aria-label={t("API keys")}>
           <thead><tr><th>{t("Name")}</th><th>{t("Key")}</th><th className="hide-sm">{t("Scopes")}</th><th className="hide-md">{t("Last used")}</th><th>{t("Status")}</th><th /></tr></thead>
-          <tbody>{q.data.map((k) => (
+          <tbody>{view.pageRows.map((k) => (
             <tr key={k.id}>
               <td><b>{k.name}</b><small className="sub">{k.createdByName ?? "—"} · {fmtDateTime(k.createdAt)}</small></td>
               <td><code>{k.prefix}…</code></td><td className="hide-sm">{k.scopes.join(", ")}</td><td className="hide-md">{k.lastUsedAt ? fmtDateTime(k.lastUsedAt) : t("Never")}</td>
               <td>{k.revokedAt ? <Badge tone="gray">{t("Revoked")}</Badge> : !k.active ? <Badge tone="orange">{t("Expired")}</Badge> : <Badge tone="green">{t("Active")}</Badge>}{k.expiresAt && k.active && <small className="sub">{t("expires {date}", { date: fmtDateTime(k.expiresAt) })}</small>}</td>
               <td>{k.active && <Button size="sm" variant="danger-outline" aria-label={t("Revoke {name}", { name: k.name })} onClick={() => revoke(k)}>{t("Revoke")}</Button>}</td>
             </tr>))}</tbody>
-        </table>)}
+        </table><ListPager view={view} noun={t("keys")} /></>)}
       <KeyDrawer open={open} onClose={() => setOpen(false)} catalog={catalog} onMade={(tk) => { setToken(tk); q.reload(); }} />
       <OnceDialog title={t("Your new API key")} label={t("API key")} value={token} onClose={() => setToken(null)} />
       <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
@@ -139,21 +142,23 @@ function HookDrawer({ open, item, onClose, onDone, onSecret, catalog }: { open: 
 
 function DeliveriesDrawer({ hook, onClose }: { hook: WebhookRow | null; onClose: () => void }) {
   const q = useQuery(() => (hook ? get<DeliveryRow[]>(`/api/webhooks/${hook.id}/deliveries`) : Promise.resolve([] as DeliveryRow[])), [hook?.id]);
+  const view = useListView(q.data, { pageSize: 10 });
   return (
     <Overlay open={!!hook} onClose={onClose} side="right" title={t("Recent deliveries")} description={hook?.name}
       footer={<Button onClick={onClose}>{t("Close")}</Button>}>
       {q.error ? <ErrorState message={q.error.message} onRetry={q.reload} /> : !q.data ? <SkeletonRows rows={3} /> : q.data.length === 0 ? <p className="muted">{t("Nothing sent yet.")}</p> : (
-        <table className="tbl" aria-label={t("Recent deliveries")}>
+        <><table className="tbl" aria-label={t("Recent deliveries")}>
           <thead><tr><th>{t("Event")}</th><th>{t("Status")}</th><th>{t("Tries")}</th></tr></thead>
-          <tbody>{q.data.map((d) => <tr key={d.id}><td><code>{d.eventType}</code><small className="sub">{fmtDateTime(d.createdAt)}</small></td>
+          <tbody>{view.pageRows.map((d) => <tr key={d.id}><td><code>{d.eventType}</code><small className="sub">{fmtDateTime(d.createdAt)}</small></td>
             <td><Badge tone={d.status === "Delivered" ? "green" : d.status === "Failed" ? "red" : "orange"}>{t(d.status)}</Badge>{d.lastError && <small className="sub">{d.lastError}{d.lastStatus ? ` (${d.lastStatus})` : ""}</small>}</td><td>{d.attempts}</td></tr>)}</tbody>
-        </table>)}
+        </table><ListPager view={view} noun={t("deliveries")} /></>)}
     </Overlay>
   );
 }
 
 function HooksPanel({ catalog }: { catalog: IntegrationCatalog | undefined }) {
   const run = useRun(); const q = useQuery(() => get<WebhookRow[]>("/api/webhooks"), []);
+  const view = useListView(q.data, { pageSize: 10 });
   const [edit, setEdit] = useState<WebhookRow | null>(null); const [open, setOpen] = useState(false); const [secret, setSecret] = useState<string | null>(null);
   const [log, setLog] = useState<WebhookRow | null>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const rotate = (w: WebhookRow) => setConfirm({
@@ -170,9 +175,9 @@ function HooksPanel({ catalog }: { catalog: IntegrationCatalog | undefined }) {
     <Panel title={t("Webhooks")} description={t("Send events to another system when assets change. Each request carries an X-Annaba-Signature header.")}
       actions={<Button size="sm" variant="primary" onClick={() => { setEdit(null); setOpen(true); }}><Plus size={14} /> {t("New webhook")}</Button>}>
       {q.error ? <ErrorState message={q.error.message} onRetry={q.reload} /> : !q.data ? <SkeletonRows rows={2} /> : q.data.length === 0 ? <p className="muted">{t("No webhooks yet.")}</p> : (
-        <table className="tbl" aria-label={t("Webhooks")}>
+        <><table className="tbl" aria-label={t("Webhooks")}>
           <thead><tr><th>{t("Name")}</th><th className="hide-sm">{t("Events")}</th><th>{t("Status")}</th><th /></tr></thead>
-          <tbody>{q.data.map((w) => (
+          <tbody>{view.pageRows.map((w) => (
             <tr key={w.id}>
               <td><b>{w.name}</b><small className="sub">{w.url}</small></td>
               <td className="hide-sm">{w.events.includes("*") ? t("All events") : w.events.length}</td>
@@ -186,7 +191,7 @@ function HooksPanel({ catalog }: { catalog: IntegrationCatalog | undefined }) {
                 <Button size="sm" variant="danger-outline" aria-label={t("Remove {name}", { name: w.name })} onClick={() => remove(w)}>{t("Remove")}</Button>
               </span></td>
             </tr>))}</tbody>
-        </table>)}
+        </table><ListPager view={view} noun={t("webhooks")} /></>)}
       <HookDrawer open={open} item={edit} catalog={catalog} onClose={() => setOpen(false)} onDone={q.reload} onSecret={setSecret} />
       <DeliveriesDrawer hook={log} onClose={() => setLog(null)} />
       <OnceDialog title={t("Signing secret")} label={t("Signing secret")} value={secret} onClose={() => setSecret(null)} />

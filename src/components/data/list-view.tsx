@@ -1,8 +1,9 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/data/filter-bar";
 import { Pagination } from "@/components/data/pagination";
-import { ALL, type ListView } from "@/lib/list-view";
+import { ALL, type ListView, type ShowMoreState } from "@/lib/list-view";
 import { t } from "@/i18n";
 
 /** Search box plus one drop-down per named filter. `filters` maps a filter name to its label; "All …" is the first choice. */
@@ -36,4 +37,14 @@ export function ServerPager({ page, size, total, onPage, noun }: { page: number;
   if (total <= size) return null;
   const pageCount = Math.max(1, Math.ceil(total / size)); const p = Math.min(page, pageCount);
   return <Pagination page={p} pageCount={pageCount} onPageChange={onPage} pageSize={size} pageSizeOptions={[size]} summary={`Showing ${(p - 1) * size + 1}–${Math.min(p * size, total)} of ${total} ${noun}`} />;
+}
+
+/** The button under a long list that reveals the next few. */
+export function ShowMore<T>({ more }: { more: ShowMoreState<T> }) {
+  if (more.remaining <= 0) return null;
+  return (
+    <div style={{ textAlign: "center", marginTop: 12 }}>
+      <Button onClick={more.showMore}>{t("Show {n} more", { n: Math.min(more.step, more.remaining) })} · {t("{n} left", { n: more.remaining })}</Button>
+    </div>
+  );
 }

@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useListView } from "@/lib/list-view";
+import { ListBar, ListPager } from "@/components/data/list-view";
+import { ServerPager } from "@/components/data/list-view";
+import { useEffect, useState } from "react";
 import { Archive, Lock, Plus, Users } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -22,11 +25,13 @@ import { t } from "@/i18n";
 type Draft = { id?: string; name: string; description: string; permissions: string[]; version?: number };
 
 function RoleUsers({ role, onClose }: { role: RoleListItem | null; onClose: () => void }) {
-  const q = useQuery(() => (role ? get<Paged<RoleUser>>(`/api/roles/${role.id}/users`, { pageSize: 50 }) : Promise.resolve(undefined as unknown as Paged<RoleUser>)), [role?.id]);
+  const [page, setPage] = useState(1);
+  useEffect(() => { setPage(1); }, [role?.id]);
+  const q = useQuery(() => (role ? get<Paged<RoleUser>>(`/api/roles/${role.id}/users`, { page, pageSize: 25 }) : Promise.resolve(undefined as unknown as Paged<RoleUser>)), [role?.id, page]);
   return (
     <Overlay open={!!role} onClose={onClose} title={t("Users with {v0}", { v0: role?.name ?? "" })}>
       {q.error ? <p className="tab-placeholder">{q.error.message}</p> : !q.data ? <p className="tab-placeholder">{t("Loading…")}</p> : q.data.data.length === 0 ? <p className="tab-placeholder">{t("No users have this role.")}</p>
-        : <ul className="mini-list">{q.data.data.map((u) => <li key={u.id}><div><strong>{u.name}</strong><small>{u.email}</small></div></li>)}</ul>}
+        : <><ul className="mini-list">{q.data.data.map((u) => <li key={u.id}><div><strong>{u.name}</strong><small>{u.email}</small></div></li>)}</ul><ServerPager page={page} size={25} total={q.data.total} onPage={setPage} noun={t("users")} /></>}
     </Overlay>
   );
 }
@@ -68,12 +73,15 @@ export default function RolesPage() {
   }
   const mods = [...new Set(perms.map((p) => p.module))];
   const locked = !can("permissions.assign");
+  const view = useListView(roles, { text: (r) => `${r.name} ${r.description ?? ""}` });
 
   return (
     <Require perm="roles.read">
       <PageHeader title={t("Roles")} description={t("Bundles of permissions that you assign to users.")} actions={can("roles.create") && <Button variant="primary" onClick={() => edit()}><Plus size={16} /> {t("Create role")}</Button>} />
       <Panel>
-        <DataTable label={t("Roles")} columns={cols} rows={roles} rowKey={(r) => r.id} loading={list.data === undefined && list.loading} error={list.error?.message ?? null} onRetry={list.reload} />
+        {roles.length > 0 && <ListBar view={view} label={t("Search roles")} placeholder={t("Search roles…")} />}
+        <DataTable label={t("Roles")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(r) => r.id} loading={list.data === undefined && list.loading} error={list.error?.message ?? null} onRetry={list.reload} />
+        <ListPager view={view} noun={t("roles")} />
         {archived.length > 0 && <p className="field-help" style={{ marginTop: 14 }}><Archive size={12} style={{ verticalAlign: -1 }} /> {t("Archived:")}{" "}{archived.map((r) => r.name).join(", ")}</p>}
       </Panel>
       <Overlay open={!!draft} onClose={() => setDraft(null)} side="right" title={draft?.id ? t("Edit role") : t("Create role")} description={t("Permissions use resource.action identifiers.")}

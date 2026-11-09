@@ -95,6 +95,11 @@ public sealed class MonitoringService(IAppDb db, IClock clock, SettingsProvider 
             query = query.Where(e => e.Severity == s);
         }
         if (q.Acknowledged is { } ack) query = ack ? query.Where(e => e.AcknowledgedAt != null) : query.Where(e => e.AcknowledgedAt == null);
+        if (!string.IsNullOrWhiteSpace(q.Q))
+        {
+            var term = q.Q.Trim().ToLowerInvariant(); // Contains() is parameterised and wildcard-safe in EF
+            query = query.Where(e => e.Type.ToLower().Contains(term) || e.Detail.ToLower().Contains(term));
+        }
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(e => e.Ts).Skip((page - 1) * size).Take(size).ToListAsync(ct);
         var uids = rows.Where(r => r.UserId != null).Select(r => r.UserId!.Value).Concat(rows.Where(r => r.AcknowledgedBy != null).Select(r => r.AcknowledgedBy!.Value)).Distinct().ToList();

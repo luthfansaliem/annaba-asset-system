@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { FilterBar, SearchBox } from "@/components/data/filter-bar";
+import { useEffect, useState } from "react";
 import { Laptop, Smartphone } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import { QueryBoundary } from "@/components/query-boundary";
 import { del, get } from "@/lib/api/client";
 import type { AllSession, MySession, Paged } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
-import { useQuery } from "@/lib/hooks";
+import { useDebounced, useQuery } from "@/lib/hooks";
 import { fmtDateTime, rel } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
@@ -58,8 +59,9 @@ function Mine() {
 
 function Everyone() {
   const { can } = useAuth(); const run = useRun();
-  const [page, setPage] = useState(1); const [size, setSize] = useState(25);
-  const q = useQuery(() => get<Paged<AllSession>>("/api/sessions", { page, pageSize: size }), [page, size]);
+  const [page, setPage] = useState(1); const [size, setSize] = useState(25); const [text, setText] = useState(""); const dq = useDebounced(text, 250);
+  useEffect(() => { setPage(1); }, [dq]);
+  const q = useQuery(() => get<Paged<AllSession>>("/api/sessions", { q: dq.trim() || undefined, page, pageSize: size }), [dq, page, size]);
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const cols: Column<AllSession>[] = [
     { key: "d", header: t("Device"), cell: (s) => <div className="who">{icon(s.device)}<span><b>{s.device}</b><small className="sub">{s.browser}</small></span></div> },
@@ -70,6 +72,8 @@ function Everyone() {
   ];
   const total = q.data?.total ?? 0; const pageCount = Math.max(1, Math.ceil(total / size));
   return (
+    <>
+    <FilterBar><SearchBox label={t("Search sessions")} placeholder={t("Search by user, device or IP…")} value={text} onChange={setText} /></FilterBar>
     <QueryBoundary q={q} rows={4}>{(r) => (
       <>
         {r.data.length === 0 ? <EmptyState title={t("No active sessions")} description={t("Nobody is signed in.")} /> : <DataTable label={t("All sessions")} columns={cols} rows={r.data} rowKey={(s) => s.id} />}
@@ -77,6 +81,7 @@ function Everyone() {
         <ConfirmOverlay spec={confirm} onClose={() => setConfirm(null)} />
       </>
     )}</QueryBoundary>
+    </>
   );
 }
 

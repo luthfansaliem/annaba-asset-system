@@ -50,6 +50,11 @@ public sealed class SessionsService(IAppDb db, IClock clock, SessionService sess
     {
         var page = Math.Max(1, q.Page); var size = Math.Clamp(q.PageSize, 1, 100);
         var query = Live(db.Sessions.AsNoTracking()); if (q.UserId is { } uid) query = query.Where(s => s.UserId == uid);
+        if (!string.IsNullOrWhiteSpace(q.Q))
+        {
+            var term = q.Q.Trim().ToLowerInvariant(); // Contains() is parameterised and wildcard-safe in EF
+            query = query.Where(s => s.User!.Name.ToLower().Contains(term) || s.User.Email.ToLower().Contains(term) || s.DeviceLabel.ToLower().Contains(term) || s.BrowserLabel.ToLower().Contains(term) || (s.Ip != null && s.Ip.Contains(term)));
+        }
         var total = await query.CountAsync(ct);
         var rows = await query.OrderByDescending(s => s.LastActiveAt).ThenBy(s => s.Id).Skip((page - 1) * size).Take(size)
             .Select(s => new { s.Id, s.UserId, s.User!.Name, s.User.Email, s.DeviceLabel, s.BrowserLabel, s.Ip, s.CreatedAt, s.LastActiveAt, s.IdleExpiresAt, s.AbsoluteExpiresAt, Locked = s.LockedAt != null }).ToListAsync(ct);

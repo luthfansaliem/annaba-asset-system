@@ -1,4 +1,4 @@
-# Annaba Digital UI (Next.js 15, standalone output). Build context: repository root.
+# Annaba Asset UI (Next.js 15, standalone output). Build context: repository root.
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./

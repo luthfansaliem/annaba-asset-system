@@ -26,7 +26,7 @@
 | `dotnet test` | **257 passed** (re-run after adding `RoleListItem.Permissions`) |
 
 ## Playwright suite (`e2e/`)
-Runs against a real stack: API on :5180 with a throw-away database `annaba_digital_e2e` (recreated on every run), Next production server on :3100, e-mails captured from the console sender log.
+Runs against a real stack: API on :5180 with a throw-away database `annaba_asset_e2e` (recreated on every run), Next production server on :3100, e-mails captured from the console sender log.
 - `auth` — returnTo, open-redirect rejection, generic login error, sign-out revokes server session, lock screen (423 until password), registration closed, forgot/reset (single-use link, password policy), proxy ignores forged key.
 - `admin` — add user → invitation e-mail → accept → sign in; list search; suspend/activate (sessions revoked); role create + matrix change with re-auth dialog + audit; protected role locked; system settings; all-sessions view; CSRF/Origin rejection.
 - `rbac` — plain user, auditor and user-admin visibility and server-side denial.
@@ -40,7 +40,7 @@ npm run db:up
 npx playwright install chromium   # once
 npm run build && npm run test:e2e
 ```
-Needs Docker (container `annaba-digital-dev-db`) and the .NET SDK.
+Needs Docker (container `annaba-asset-dev-db`) and the .NET SDK.
 
 ## Honest gaps
 - Axe finds only what automation can: keyboard-only and screen-reader passes, zoom/reflow at 400 %, and RTL are not covered. Only Chromium is tested.

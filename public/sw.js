@@ -1,9 +1,9 @@
-/* Annaba Digital service worker — deliberately minimal.
+/* Annaba Asset service worker — deliberately minimal.
  * SECURITY POLICY: this is an identity/access app. We NEVER cache HTML documents, RSC payloads, API
  * responses or anything personalised. Only (a) public, content-hashed build assets and (b) one static
  * offline page are cached. Everything else goes straight to the network. */
 const VERSION = "v1";
-const STATIC_CACHE = `annaba-digital-static-${VERSION}`;
+const STATIC_CACHE = `annaba-asset-static-${VERSION}`;
 const OFFLINE_URL = "/offline";
 
 self.addEventListener("install", (event) => {

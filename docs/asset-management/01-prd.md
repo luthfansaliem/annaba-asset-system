@@ -81,8 +81,8 @@ Ini menentukan pekerjaan kita lebih ringan, jadi dicatat eksplisit.
 | Kebutuhan | Sudah ada di template | Yang ditambah |
 |---|---|---|
 | Login, MFA, SSO (OIDC), sesi, lock screen | Ya (`AuthService`, `MfaService`, `SsoEndpoints`) | Tidak ada |
-| User, undangan, role, permission, access matrix | Ya; katalog di `api/src/AnnabaDigital.Domain/Security/Permissions.cs` | Permission dan role asset baru (§6.1) |
-| Multi-tenant | Ya; entitas `ITenantScoped` + query filter otomatis per tenant di `AnnabaDigitalDbContext` | Semua tabel asset **wajib** `ITenantScoped` |
+| User, undangan, role, permission, access matrix | Ya; katalog di `api/src/AnnabaAsset.Domain/Security/Permissions.cs` | Permission dan role asset baru (§6.1) |
+| Multi-tenant | Ya; entitas `ITenantScoped` + query filter otomatis per tenant di `AnnabaAssetDbContext` | Semua tabel asset **wajib** `ITenantScoped` |
 | Audit trail append-only | Ya (`AuditWriter`, trigger DB) | Event asset (`asset.created`, `asset.assigned`, dst.) |
 | Alur permintaan & persetujuan | Ya (`AccessRequestService`, `ApprovalService`) | Pola yang sama untuk permintaan asset, pelepasan |
 | Tinjauan berkala | Ya (`AccessReviewService`, jadwal per tenant) | Pola dipakai ulang untuk **audit fisik** (stocktake) |
@@ -303,7 +303,7 @@ Setiap butir punya rekomendasi default. Bila PO setuju "sesuai rekomendasi", pek
 | AD-09 | Metode penyusutan awal | Garis lurus + saldo menurun; fiskal P2 | Hanya garis lurus |
 | AD-10 | Pemegang asset | Satu pemegang aktif (user) + lokasi/departemen | Pemegang jamak, asset bersama |
 | AD-11 | Integrasi pertama | API REST + ekspor file | Konektor ERP spesifik (perlu tahu ERP klien) |
-| AD-12 | Rebrand template | Jalankan `scripts/init-project.mjs` di Fase 0 dengan nama dan domain produk final | Pertahankan nama "Annaba Digital" |
+| AD-12 | Rebrand template | Jalankan `scripts/init-project.mjs` di Fase 0 dengan nama dan domain produk final | Pertahankan nama "Annaba Asset" |
 
 **Pertanyaan ke PO:** (1) siapa pengguna & berapa perkiraan jumlah asset? (2) apa ERP/akuntansi yang dipakai klien? (3) apakah ada kebijakan kapitalisasi & umur manfaat yang sudah baku? (4) apakah ada template label/QR dan standar kode asset yang sudah berjalan? (5) data asset lama ada di mana (Excel?) dan seberapa bersih?
 

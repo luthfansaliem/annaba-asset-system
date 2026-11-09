@@ -1,14 +1,14 @@
-# Annaba Digital API (ASP.NET Core, .NET 10)
+# Annaba Asset API (ASP.NET Core, .NET 10)
 
 Backend for the Identity & Access starter kit (see `docs/13-adr-dotnet-backend.md`). **Phase 4, slices 1–3** — see `docs/14-…`, `docs/15-…` and `docs/16-phase4-slice3-report.md` for exactly what exists.
 
 ## Layout
 ```
-src/AnnabaDigital.Domain          entities, permission catalog, error codes (no dependencies)
-src/AnnabaDigital.Application     use-cases (AuthService, SessionService, AuthorizationService, AuditWriter), ports
-src/AnnabaDigital.Infrastructure  EF Core + Npgsql, migrations, Argon2id, tokens, Postgres rate limiter, seeder
-src/AnnabaDigital.Api             HTTP: auth handler, middleware (proxy gate, CSRF, session state), endpoints
-tests/AnnabaDigital.Tests         xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL)
+src/AnnabaAsset.Domain          entities, permission catalog, error codes (no dependencies)
+src/AnnabaAsset.Application     use-cases (AuthService, SessionService, AuthorizationService, AuditWriter), ports
+src/AnnabaAsset.Infrastructure  EF Core + Npgsql, migrations, Argon2id, tokens, Postgres rate limiter, seeder
+src/AnnabaAsset.Api             HTTP: auth handler, middleware (proxy gate, CSRF, session state), endpoints
+tests/AnnabaAsset.Tests         xUnit + WebApplicationFactory + Testcontainers (real PostgreSQL)
 ```
 
 ## Run locally
@@ -29,7 +29,7 @@ npm run api:test        # needs Docker running (Testcontainers starts postgres:1
 ## Migrations
 ```bash
 cd api && dotnet tool restore
-dotnet tool run dotnet-ef migrations add <Name> -p src/AnnabaDigital.Infrastructure -s src/AnnabaDigital.Infrastructure -o Persistence/Migrations
+dotnet tool run dotnet-ef migrations add <Name> -p src/AnnabaAsset.Infrastructure -s src/AnnabaAsset.Infrastructure -o Persistence/Migrations
 ```
 Production: apply migrations as a release step (never at app boot). `Api:AutoMigrate`/`SeedDevUsers` are Development-only and `StartupChecks` refuses insecure Production config.
 

@@ -319,7 +319,7 @@ test("privacy: a person downloads their data and asks to close their account; an
   const download = mp.waitForEvent("download");
   await mp.getByRole("button", { name: /Download my data/ }).click();
   await reauthIfAsked(mp);
-  const file = await download; expect(file.suggestedFilename()).toMatch(/^annaba-digital-my-data-\d{8}|annaba-digital-my-data-\d{4}-\d{2}-\d{2}\.json$/);
+  const file = await download; expect(file.suggestedFilename()).toMatch(/^annaba-asset-my-data-\d{8}|annaba-asset-my-data-\d{4}-\d{2}-\d{2}\.json$/);
 
   const cancel = mp.getByRole("button", { name: /Cancel my request/ });
   if (await cancel.isVisible().catch(() => false)) { await cancel.click(); }
@@ -360,7 +360,7 @@ test("dark mode: the toggle switches theme, the choice survives a reload, and 's
   await expect(html).toHaveAttribute("data-theme", "dark"); // and follows it live
   await page.getByRole("button", { name: "Light", exact: true }).click();
   await expect(html).toHaveAttribute("data-theme", "light");
-  await page.evaluate(() => localStorage.removeItem("annaba-digital-theme"));
+  await page.evaluate(() => localStorage.removeItem("annaba-asset-theme"));
 });
 
 test.describe("bahasa Indonesia", () => {
@@ -400,7 +400,7 @@ test.describe("bahasa Indonesia", () => {
       await page.getByLabel("Bahasa").selectOption("en");
       await page.getByRole("button", { name: "Simpan pengaturan" }).click();
       await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-      await page.evaluate(() => localStorage.removeItem("annaba-digital-lang"));
+      await page.evaluate(() => localStorage.removeItem("annaba-asset-lang"));
     }
   });
 });

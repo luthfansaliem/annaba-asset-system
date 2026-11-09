@@ -127,8 +127,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const drawer = useRef<HTMLElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
 
-  useEffect(() => { setCompact(localStorage.getItem("annaba-digital-sidebar") === "compact"); }, []);
-  const toggleCompact = () => setCompact((c) => { localStorage.setItem("annaba-digital-sidebar", c ? "expanded" : "compact"); return !c; });
+  useEffect(() => { setCompact(localStorage.getItem("annaba-asset-sidebar") === "compact"); }, []);
+  const toggleCompact = () => setCompact((c) => { localStorage.setItem("annaba-asset-sidebar", c ? "expanded" : "compact"); return !c; });
 
   // accordion: only the group(s) containing the current page stay open
   useEffect(() => { const trail = activeTrail(tree, path); setOpen(trail ? Object.fromEntries(trail.map((t) => [t, true])) : {}); }, [path, tree]);

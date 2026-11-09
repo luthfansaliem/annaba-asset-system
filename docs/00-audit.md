@@ -1,6 +1,6 @@
 # 00 — Repository Audit (baseline)
 
-Repo: `luthfansaliem/annaba-application-template` · branch `main` @ `06a7230` · audited 2026-11-04.
+Repo: `luthfansaliem/annaba-asset-system` · branch `main` @ `06a7230` · audited 2026-11-04.
 
 ## 1. Stack
 Next.js 15.5 (App Router) · React 19 · TypeScript (strict) · lucide-react · Vitest + Testing Library · ESLint 9. No Tailwind, no UI kit. Styling is a single `src/app/globals.css` (263 lines) with CSS variables.

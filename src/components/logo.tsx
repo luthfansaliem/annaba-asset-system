@@ -14,14 +14,14 @@ function Art({ light, dark, ratio, height, alt }: { light: string; dark: string;
 
 /** The shield alone (collapsed sidebar). */
 export function LogoMark({ size = 34 }: { size?: number }) {
-  return <Art light="/brand/mark-light.png" dark="/brand/mark-dark.png" ratio={548 / 664} height={size} alt="Annaba Digital Indonesia" />;
+  return <Art light="/brand/mark-light.png" dark="/brand/mark-dark.png" ratio={548 / 664} height={size} alt="Annaba Asset" />;
 }
 
 /** Shield + "ANNABA DIGITAL INDONESIA". `size` is the height of the shield, so existing callers keep their scale. */
 export function Logo({ size = 34 }: { size?: number }) {
   return (
     <div className="logo">
-      <Art light="/brand/logo-light.png" dark="/brand/logo-dark.png" ratio={2396 / 532} height={Math.round(size * 1.15)} alt="Annaba Digital Indonesia" />
+      <Art light="/brand/logo-light.png" dark="/brand/logo-dark.png" ratio={2396 / 532} height={Math.round(size * 1.15)} alt="Annaba Asset" />
     </div>
   );
 }

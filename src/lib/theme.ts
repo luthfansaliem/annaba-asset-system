@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type ThemeChoice = "system" | "light" | "dark";
-const KEY = "annaba-digital-theme";
+const KEY = "annaba-asset-theme";
 
 export function resolveTheme(choice: ThemeChoice): "light" | "dark" {
   if (choice === "system") return typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";

@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import id from "./id";
 
 export type Lang = "en" | "id";
-const KEY = "annaba-digital-lang";
+const KEY = "annaba-asset-lang";
 const dicts: Record<Lang, Record<string, string>> = { en: {}, id };
 
 let lang: Lang = "en";

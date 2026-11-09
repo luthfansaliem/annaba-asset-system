@@ -1,15 +1,15 @@
 # syntax=docker/dockerfile:1
-# Build context: ./api   →   docker build -t annaba-digital-api ./api
+# Build context: ./api   →   docker build -t annaba-asset-api ./api
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY AnnabaDigital.sln ./
-COPY src/AnnabaDigital.Domain/AnnabaDigital.Domain.csproj src/AnnabaDigital.Domain/
-COPY src/AnnabaDigital.Application/AnnabaDigital.Application.csproj src/AnnabaDigital.Application/
-COPY src/AnnabaDigital.Infrastructure/AnnabaDigital.Infrastructure.csproj src/AnnabaDigital.Infrastructure/
-COPY src/AnnabaDigital.Api/AnnabaDigital.Api.csproj src/AnnabaDigital.Api/
-RUN dotnet restore src/AnnabaDigital.Api/AnnabaDigital.Api.csproj
+COPY AnnabaAsset.sln ./
+COPY src/AnnabaAsset.Domain/AnnabaAsset.Domain.csproj src/AnnabaAsset.Domain/
+COPY src/AnnabaAsset.Application/AnnabaAsset.Application.csproj src/AnnabaAsset.Application/
+COPY src/AnnabaAsset.Infrastructure/AnnabaAsset.Infrastructure.csproj src/AnnabaAsset.Infrastructure/
+COPY src/AnnabaAsset.Api/AnnabaAsset.Api.csproj src/AnnabaAsset.Api/
+RUN dotnet restore src/AnnabaAsset.Api/AnnabaAsset.Api.csproj
 COPY src ./src
-RUN dotnet publish src/AnnabaDigital.Api/AnnabaDigital.Api.csproj -c Release -o /out --no-restore /p:UseAppHost=false
+RUN dotnet publish src/AnnabaAsset.Api/AnnabaAsset.Api.csproj -c Release -o /out --no-restore /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS run
 WORKDIR /app
@@ -21,5 +21,5 @@ EXPOSE 8080
 USER $APP_UID
 # /health is served by the API itself and never goes through the UI proxy.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
-  CMD ["dotnet", "AnnabaDigital.Api.dll", "--healthcheck"]
-ENTRYPOINT ["dotnet", "AnnabaDigital.Api.dll"]
+  CMD ["dotnet", "AnnabaAsset.Api.dll", "--healthcheck"]
+ENTRYPOINT ["dotnet", "AnnabaAsset.Api.dll"]

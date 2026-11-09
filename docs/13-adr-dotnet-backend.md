@@ -30,7 +30,7 @@ Browser ──(same origin)──▶ Next.js (Vercel)  ── rewrite /api/* ─
 - CSRF: SameSite + `Origin` check + per-session token (HMAC of session id with server secret) — unchanged.
 
 ## Consequences for existing documents
-- **06 Architecture:** layers are the same but become .NET projects: `AnnabaDigital.Domain`, `AnnabaDigital.Application`, `AnnabaDigital.Infrastructure`, `AnnabaDigital.Api`, `AnnabaDigital.Tests`. The TypeScript layout (`src/server/*`) is **not** built. Next.js becomes UI-only (+ proxy + prototype until cutover).
+- **06 Architecture:** layers are the same but become .NET projects: `AnnabaAsset.Domain`, `AnnabaAsset.Application`, `AnnabaAsset.Infrastructure`, `AnnabaAsset.Api`, `AnnabaAsset.Tests`. The TypeScript layout (`src/server/*`) is **not** built. Next.js becomes UI-only (+ proxy + prototype until cutover).
 - **07 Data model:** unchanged logically. Implementation notes: `citext` → `text` + unique index on `lower(email)` with `email = lower(email)` check (avoids extension dependency); `inet` stored as `text`; token/session hashes stored as `bytea`/hex; EF Core migrations replace drizzle-kit.
 - **08 API spec:** unchanged contract. `Server Actions` references are dropped — the UI calls the HTTP API.
 - **10 Threat model:** controls unchanged; add T25 *API bypass of the UI proxy* (mitigated by proxy key + network restriction) and T26 *spoofed `X-Forwarded-For`* (mitigated by trusted-proxy configuration).

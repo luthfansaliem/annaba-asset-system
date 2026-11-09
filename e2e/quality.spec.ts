@@ -22,7 +22,7 @@ test.describe("accessibility (axe, WCAG 2.1 A/AA — serious & critical)", () =>
 
 test.describe("accessibility in dark mode (contrast holds on both palettes)", () => {
   test.use({ storageState: authFile("admin") });
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("annaba-digital-theme", "dark")); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => localStorage.setItem("annaba-asset-theme", "dark")); });
   for (const p of ["/login", ...appPages.filter((x) => !x.startsWith("/design"))]) test(`dark ${p}`, async ({ page }) => {
     await page.goto(p); await page.waitForLoadState("networkidle");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");

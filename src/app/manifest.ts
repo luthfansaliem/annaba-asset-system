@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Annaba Digital Identity & Access",
-    short_name: "Annaba Digital",
+    name: "Annaba Asset Identity & Access",
+    short_name: "Annaba Asset",
     description: "Enterprise authentication and user management workspace",
     start_url: "/dashboard",
     scope: "/",

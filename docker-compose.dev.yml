@@ -2,17 +2,17 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: annaba-digital-dev-db
+    container_name: annaba-asset-dev-db
     environment:
-      POSTGRES_USER: annaba_digital
-      POSTGRES_PASSWORD: annaba_digital_dev   # dev only
-      POSTGRES_DB: annaba_digital
+      POSTGRES_USER: annaba_asset
+      POSTGRES_PASSWORD: annaba_asset_dev   # dev only
+      POSTGRES_DB: annaba_asset
     ports: ["5432:5432"]
-    volumes: ["annaba-digital-dev-data:/var/lib/postgresql/data"]
+    volumes: ["annaba-asset-dev-data:/var/lib/postgresql/data"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U annaba_digital -d annaba_digital"]
+      test: ["CMD-SHELL", "pg_isready -U annaba_asset -d annaba_asset"]
       interval: 5s
       timeout: 3s
       retries: 10
 volumes:
-  annaba-digital-dev-data:
+  annaba-asset-dev-data:

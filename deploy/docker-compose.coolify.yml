@@ -1,8 +1,8 @@
-# Annaba Digital UI + API + PostgreSQL for Coolify (Docker Compose resource).
-# In Coolify: New resource → Docker Compose → repo luthfansaliem/annaba-application-template, branch main,
+# Annaba Asset UI + API + PostgreSQL for Coolify (Docker Compose resource).
+# In Coolify: New resource → Docker Compose → repo luthfansaliem/annaba-asset-system, branch main,
 # compose file /deploy/docker-compose.coolify.yml, base directory /. Coolify runs compose with --project-directory = the
 # repository root, so build contexts below are relative to the repo root (locally: docker compose --project-directory . -f deploy/...). Put the variables from deploy/env.example in
-# the resource's Environment Variables, and set the domain of the `ui` service (port 3000) to https://template-staging.annabadigital.io.
+# the resource's Environment Variables, and set the domain of the `ui` service (port 3000) to https://staging.annabadigital.io.
 # Only the UI is public (through Coolify's proxy). The API and PostgreSQL are reachable only on the compose network;
 # the UI proxies /api/* to http://api:8080 with the shared proxy key.
 services:
@@ -10,13 +10,13 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: annaba_digital
-      POSTGRES_USER: annaba_digital
+      POSTGRES_DB: annaba_asset
+      POSTGRES_USER: annaba_asset
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
-      - annaba-digital-db:/var/lib/postgresql/data
+      - annaba-asset-db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U annaba_digital -d annaba_digital"]
+      test: ["CMD-SHELL", "pg_isready -U annaba_asset -d annaba_asset"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -32,20 +32,20 @@ services:
         condition: service_healthy
     environment:
       PGHOST: db
-      PGUSER: annaba_digital
-      PGDATABASE: annaba_digital
+      PGUSER: annaba_asset
+      PGDATABASE: annaba_asset
       PGPASSWORD: ${POSTGRES_PASSWORD}
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
-      - annaba-digital-backups:/backups
+      - annaba-asset-backups:/backups
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         set -eu
         sleep 30
         while true; do
-          f=/backups/annaba_digital-$$(date -u +%Y%m%d-%H%M%S).dump
+          f=/backups/annaba_asset-$$(date -u +%Y%m%d-%H%M%S).dump
           if pg_dump -Fc -f "$$f.tmp"; then mv "$$f.tmp" "$$f"; echo "backup ok: $$f"; else echo "backup FAILED" >&2; fi
           find /backups \( -name '*.dump' -o -name '*.tmp' \) -mtime +$$BACKUP_KEEP_DAYS -delete
           sleep $$((BACKUP_INTERVAL_HOURS * 3600))
@@ -67,7 +67,7 @@ services:
     expose: ["8080"]
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_digital;Username=annaba_digital;Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_asset;Password=${POSTGRES_PASSWORD}
       Api__Origin: ${API_ORIGIN:?set API_ORIGIN to the public https origin of the UI}
       Api__ProxyKey: ${API_PROXY_KEY:?set API_PROXY_KEY}
       Api__AutoMigrate: ${API_AUTOMIGRATE:-true}
@@ -105,5 +105,5 @@ services:
       API_PROXY_KEY: ${API_PROXY_KEY:?set API_PROXY_KEY}
 
 volumes:
-  annaba-digital-backups:
-  annaba-digital-db:
+  annaba-asset-backups:
+  annaba-asset-db:

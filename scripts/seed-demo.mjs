@@ -99,7 +99,7 @@ async function main() {
     const row = { id: a.id, tag: a.tag, c, cost, acquired, name, version: a.version }; made.push(row); return row;
   }
   for (let i = 0; i < 28; i++) { const m = pick(["Lenovo ThinkPad T14", "Dell Latitude 5440", "MacBook Air M2"]); const mm = m.startsWith("Len") ? "ThinkPad T14" : m.startsWith("Dell") ? "Latitude 5440" : "MacBook Air M2";
-    await asset(`${m} #${i + 1}`, "Laptop & Komputer", between(11, 26) * 1_000_000, monthsAgo(between(1, 40)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.IT, vendor: vendors[0], model: models[mm], fields: { ram_gb: pick([8, 16, 32]), processor: pick(["Core i5", "Core i7", "Apple M2"]) } }); }
+    await asset(`${m} #${i + 1}`, "Laptop & Komputer", between(11, 26) * 1_000_000, monthsAgo(between(1, 40)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.IT, vendor: vendors[0], model: models[mm], fields: { ram_gb: pick([8, 16, 32]), processor: m.startsWith("Mac") ? "Apple M2" : pick(["Core i5", "Core i7"]) } }); }
   for (let i = 0; i < 8; i++) await asset(`${i % 2 ? "Switch Catalyst 9200" : "Access Point UniFi U6 Pro"} #${i + 1}`, "Perangkat Jaringan", between(4, 38) * 1_000_000, monthsAgo(between(3, 36)), { loc: i % 2 ? loc["HQ-SR"] : loc["HQ-L2"], cc: cc.IT, vendor: vendors[1], model: models[i % 2 ? "Catalyst 9200" : "UniFi U6 Pro"], fields: { ip: `10.10.${i}.${between(2, 250)}` } });
   const vehicles = [];
   for (let i = 0; i < 6; i++) vehicles.push(await asset(i < 4 ? `Toyota Avanza B ${1000 + i * 37} DEM` : `Mitsubishi L300 B ${9000 + i} DEM`, "Kendaraan", i < 4 ? between(210, 260) * 1_000_000 : between(270, 320) * 1_000_000, monthsAgo(between(6, 44)), { loc: loc.gudang, cc: cc.LOG, vendor: vendors[2], model: models[i < 4 ? "Avanza" : "L300"], fields: { plat: `B ${1000 + i * 37} DEM`, bbm: i < 4 ? "Bensin" : "Solar" } }));
@@ -178,7 +178,7 @@ async function main() {
     const items = (await api("GET", `/api/stocktakes/${st.id}/items?pageSize=100`)).data;
     for (const [i, it] of items.entries()) {
       if (i % 12 === 7) continue; // tidak ditemukan -> hilang
-      const body = { tag: it.tag, result: i % 17 === 3 ? "Damaged" : "Found", note: i % 17 === 3 ? "Layar retak" : null, locationId: i % 11 === 5 ? loc.gudang : loc.hq };
+      const body = { tag: it.tag, result: i % 17 === 3 ? "Damaged" : "Found", note: i % 17 === 3 ? "Layar retak" : null, locationId: i % 11 === 5 ? loc.gudang : undefined }; // no place given = found where the register expects it (giving the head-office root made nearly every asset "found elsewhere")
       await api("POST", `/api/stocktakes/${st.id}/count`, body, { soft: true });
     }
     await api("POST", `/api/stocktakes/${st.id}/finish-counting`, undefined, { soft: true });

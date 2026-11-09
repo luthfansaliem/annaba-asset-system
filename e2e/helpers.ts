@@ -46,9 +46,25 @@ export async function uiLogin(page: Page, email: string, password = PASSWORD, re
 }
 
 /** Admin invites `email`; returns after the invitee has accepted and set `password`. */
+import { execFileSync } from "node:child_process";
+
+/**
+ * Every spec accepts its invitations from the same address, and the server allows only so many per address in 15 minutes. A long run used that up and the
+ * later specs saw "Too many attempts". Clear that one counter before accepting an invitation (the unit tests cover the limit itself).
+ */
+export function clearInviteThrottle() {
+  const sql = `DELETE FROM rate_limit_buckets WHERE "key" LIKE 'invite:ip:%'`;
+  const host = process.env.E2E_PG_HOST ?? "localhost", port = process.env.E2E_PG_PORT ?? "5432", user = process.env.E2E_PG_USER ?? "annaba_asset", pass = process.env.E2E_PG_PASSWORD ?? "annaba_asset_dev";
+  try {
+    if (process.env.E2E_PSQL) execFileSync(process.env.E2E_PSQL, ["-h", host, "-p", port, "-U", user, "-d", "annaba_asset_e2e", "-v", "ON_ERROR_STOP=1", "-qc", sql], { env: { ...process.env, PGPASSWORD: pass }, stdio: "ignore" });
+    else execFileSync("docker", ["exec", "annaba-asset-dev-db", "psql", "-U", "annaba_asset", "-d", "annaba_asset_e2e", "-qc", sql], { stdio: "ignore" });
+  } catch { /* no database access from here: the counter stays as it is */ }
+}
+
 export async function provisionUser(adminReq: APIRequestContext, page: Page, email: string, name: string, password = "Sup3r-Secret!pass-9", roleKey = "user") {
   const roles = await (await adminReq.get("/api/roles")).json() as { id: string; key: string }[];
   const role = roles.find((r) => r.key === roleKey)!;
+  clearInviteThrottle();
   const r = await apiPost(adminReq, "/api/invitations", { email, roleIds: [role.id] }); expect(r.status()).toBe(201);
   const link = await emailedLink(email, "/invite");
   await page.goto(link);

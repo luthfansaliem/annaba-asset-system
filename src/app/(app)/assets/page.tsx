@@ -1,8 +1,8 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Copy, Download, Plus, Printer, Upload } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -12,13 +12,13 @@ import { DataTable, type Column, type Sort } from "@/components/data/data-table"
 import { Pagination } from "@/components/data/pagination";
 import { FilterBar, FilterSelect, SearchBox } from "@/components/data/filter-bar";
 import { EmptyState } from "@/components/data/empty-state";
-import { AssetFormDrawer } from "@/components/assets/asset-form-drawer";
+import { AssetFormDrawer, paths } from "@/components/assets/asset-form-drawer";
 import { AssetStatusBadge } from "@/components/assets/asset-status";
 import { AssetSummaryPanel } from "@/components/assets/asset-summary";
 import { ImportAssetsDrawer } from "@/components/assets/import-assets-drawer";
 import { Require } from "@/components/page-guard";
 import { get } from "@/lib/api/client";
-import type { AssetCategory, AssetListItem, Paged } from "@/lib/api/types";
+import type { AssetCategory, AssetListItem, AssetLocation, Paged } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useDebounced, useQuery } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
@@ -27,22 +27,49 @@ import { t } from "@/i18n";
 const ALL = { cat: "All categories", status: "All statuses", scope: "Active assets" };
 const STATUS: Record<string, string> = { "In stock": "InStock", "In use": "InUse", "In maintenance": "InMaintenance", Lost: "Lost", Stolen: "Stolen", "Pending disposal": "PendingDisposal" };
 const SORT_KEY: Record<string, string> = { tag: "tag", name: "name", warranty: "warranty", created: "created" };
+const WARRANTY = () => [{ id: "expired", name: t("Expired") }, { id: "soon", name: t("Ending within 30 days") }, { id: "active", name: t("Active") }, { id: "none", name: t("No warranty date") }];
+
+/** A drop-down over {id, name} items that keeps the id as its value (the FilterSelect underneath works on the names). */
+function IdSelect({ label, all, value, onChange, items }: { label: string; all: string; value: string; onChange: (id: string) => void; items: { id: string; name: string }[] }) {
+  const current = items.find((i) => i.id === value)?.name ?? all;
+  return <FilterSelect label={label} value={current} onChange={(n) => onChange(n === all ? "" : (items.find((i) => i.name === n)?.id ?? ""))} options={[all, ...items.map((i) => i.name)]} />;
+}
 
 function Register() {
-  const { can } = useAuth(); const router = useRouter();
-  const [q, setQ] = useState(""); const dq = useDebounced(q, 250);
-  const [cat, setCat] = useState(ALL.cat); const [status, setStatus] = useState(ALL.status); const [scope, setScope] = useState(ALL.scope);
-  const [sort, setSort] = useState<Sort>({ key: "created", dir: "desc" });
-  const [page, setPage] = useState(1); const [size, setSize] = useState(25);
+  const { can } = useAuth(); const router = useRouter(); const params = useSearchParams();
+  // the filters live in the address bar, so a filtered list can be shared, bookmarked and survives going back from a detail page
+  const [q, setQ] = useState(params.get("q") ?? ""); const dq = useDebounced(q, 250);
+  const [cat, setCat] = useState(params.get("category") ?? ALL.cat);
+  const [status, setStatus] = useState(Object.entries(STATUS).find(([, v]) => v === params.get("status"))?.[0] ?? ALL.status);
+  const [scope, setScope] = useState(params.get("show") === "archived" ? "Archived" : ALL.scope);
+  const [locId, setLocId] = useState(params.get("location") ?? ""); const [holderId, setHolderId] = useState(params.get("holder") ?? ""); const [warranty, setWarranty] = useState(params.get("warranty") ?? "");
+  const [sort, setSort] = useState<Sort>(() => { const s = params.get("sort") ?? ""; const key = s.replace(/^-/, ""); return SORT_KEY[key] ? { key, dir: s.startsWith("-") ? "desc" : "asc" } : { key: "created", dir: "desc" }; });
+  const [page, setPage] = useState(Math.max(1, Number(params.get("page")) || 1)); const [size, setSize] = useState([10, 25, 50, 100].includes(Number(params.get("size"))) ? Number(params.get("size")) : 25);
   const [add, setAdd] = useState(false); const [several, setSeveral] = useState(false); const [sel, setSel] = useState<string[]>([]); const [imp, setImp] = useState(false); const [k, setK] = useState(0);
-  useEffect(() => { setPage(1); setSel([]); }, [dq, cat, status, scope, size]);
+  const firstRun = useRef(true);
+  useEffect(() => { if (firstRun.current) { firstRun.current = false; return; } setPage(1); setSel([]); }, [dq, cat, status, scope, locId, holderId, warranty, size]);
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (dq.trim()) p.set("q", dq.trim());
+    if (cat !== ALL.cat) p.set("category", cat);
+    if (status !== ALL.status) p.set("status", STATUS[status]);
+    if (scope === "Archived") p.set("show", "archived");
+    if (locId) p.set("location", locId); if (holderId) p.set("holder", holderId); if (warranty) p.set("warranty", warranty);
+    if (sort.key !== "created" || sort.dir !== "desc") p.set("sort", `${sort.dir === "desc" ? "-" : ""}${sort.key}`);
+    if (page > 1) p.set("page", String(page)); if (size !== 25) p.set("size", String(size));
+    const qs = p.toString(); router.replace(qs ? `/assets?${qs}` : "/assets", { scroll: false });
+  }, [dq, cat, status, scope, locId, holderId, warranty, sort.key, sort.dir, page, size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cats = useQuery(() => (can("asset_master.read") ? get<AssetCategory[]>("/api/asset-categories") : Promise.resolve([] as AssetCategory[])), []);
   const catId = cat === ALL.cat ? undefined : cats.data?.find((c) => c.name === cat)?.id;
+  const locs = useQuery(() => (can("asset_master.read") ? get<AssetLocation[]>("/api/locations") : Promise.resolve([] as AssetLocation[])), []);
+  const holders = useQuery(() => get<{ id: string; name: string }[]>("/api/assets/holders/current"), []);
+  const locItems = paths(locs.data ?? []).map((p) => ({ id: p.value, name: p.label }));
   const list = useQuery(() => get<Paged<AssetListItem>>("/api/assets", {
     q: dq.trim() || undefined, categoryId: catId, status: status === ALL.status ? undefined : STATUS[status], archived: scope === "Archived" ? true : undefined,
+    locationId: locId || undefined, holderId: holderId || undefined, warranty: warranty || undefined,
     sort: `${sort.dir === "desc" ? "-" : ""}${SORT_KEY[sort.key] ?? "created"}`, page, pageSize: size,
-  }), [dq, catId, status, scope, sort.key, sort.dir, page, size]);
+  }), [dq, catId, status, scope, locId, holderId, warranty, sort.key, sort.dir, page, size]);
   const rows = list.data?.data ?? []; const total = list.data?.total ?? 0; const pageCount = Math.max(1, Math.ceil(total / size));
 
   const columns: Column<AssetListItem>[] = [
@@ -57,9 +84,9 @@ function Register() {
       <RowMenu label={t("Actions for {name}", { name: a.name })} items={[{ label: t("View details"), onSelect: () => router.push(`/assets/${a.id}`) }]} />) },
   ];
 
-  const exportQuery = new URLSearchParams({ ...(dq.trim() ? { q: dq.trim() } : {}), ...(catId ? { categoryId: catId } : {}), ...(status !== ALL.status ? { status: STATUS[status] } : {}), ...(scope === "Archived" ? { archived: "true" } : {}) }).toString();
+  const exportQuery = new URLSearchParams({ ...(dq.trim() ? { q: dq.trim() } : {}), ...(catId ? { categoryId: catId } : {}), ...(status !== ALL.status ? { status: STATUS[status] } : {}), ...(scope === "Archived" ? { archived: "true" } : {}), ...(locId ? { locationId: locId } : {}), ...(holderId ? { holderId } : {}), ...(warranty ? { warranty } : {}) }).toString();
   const empty = !list.loading && !list.error && rows.length === 0;
-  const filtered = !!dq.trim() || cat !== ALL.cat || status !== ALL.status || scope !== ALL.scope;
+  const filtered = !!dq.trim() || cat !== ALL.cat || status !== ALL.status || scope !== ALL.scope || !!locId || !!holderId || !!warranty;
   return (
     <Require perm="assets.read">
       <PageHeader title={t("Asset Register")} description={t("Every asset, where it is and what state it is in.")}
@@ -69,12 +96,15 @@ function Register() {
           {can("assets.create") && <Button onClick={() => setSeveral(true)}><Copy size={16} /> {t("Create several")}</Button>}
           {can("assets.create") && <Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> {t("Add Asset")}</Button>}
         </div>} />
-      <AssetSummaryPanel refreshKey={k} />
+      <AssetSummaryPanel refreshKey={k} onFilter={(w) => { setWarranty(w); window.scrollTo({ top: 0 }); }} />
       <Panel>
         <FilterBar>
           <SearchBox label={t("Search assets")} placeholder={t("Search by tag, name or serial number…")} value={q} onChange={setQ} />
           <FilterSelect label={t("Category")} value={cat} onChange={setCat} options={[ALL.cat, ...(cats.data ?? []).filter((c) => !c.archived).map((c) => c.name)]} />
           <FilterSelect label={t("Status")} value={status} onChange={setStatus} options={[ALL.status, "In stock", "In use", "In maintenance", "Lost", "Stolen", "Pending disposal"]} />
+          {locItems.length > 0 && <IdSelect label={t("Location")} all={t("All locations")} value={locId} onChange={setLocId} items={locItems} />}
+          {(holders.data?.length ?? 0) > 0 && <IdSelect label={t("Held by")} all={t("All people")} value={holderId} onChange={setHolderId} items={holders.data ?? []} />}
+          <IdSelect label={t("Warranty")} all={t("Any warranty")} value={warranty} onChange={setWarranty} items={WARRANTY()} />
           <FilterSelect label={t("Show")} value={scope} onChange={setScope} options={[ALL.scope, "Archived"]} />
         </FilterBar>
         {sel.length > 0 && (

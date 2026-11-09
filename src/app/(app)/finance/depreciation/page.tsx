@@ -24,7 +24,7 @@ const monthOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 
 const METHOD: Record<string, string> = { StraightLine: "Straight line", DecliningBalance: "Declining balance" };
 
 function Tile({ label, value, hint }: { label: string; value: React.ReactNode; hint?: string }) {
-  return <Card className="stat"><div><small>{label}</small><div className="v">{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
+  return <Card className="stat"><div><small>{label}</small><div className={typeof value === "string" && value.length > 10 ? "v long" : "v"}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
 }
 
 function SettingsPanel({ onSaved }: { onSaved: () => void }) {

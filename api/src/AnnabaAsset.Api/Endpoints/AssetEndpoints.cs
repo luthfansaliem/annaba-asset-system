@@ -21,13 +21,13 @@ public static class AssetEndpoints
         MapFiles(app);
 
         var g = app.MapGroup("/api/assets");
-        g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, Guid? parentId, AssetService svc, HttpContext ctx)
-            => Results.Ok(await svc.ListAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, sort, page ?? 1, pageSize ?? 25, parentId), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, Guid? parentId, Guid? holderId, string? warranty, AssetService svc, HttpContext ctx)
+            => Results.Ok(await svc.ListAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, sort, page ?? 1, pageSize ?? 25, parentId, HolderUserId: holderId, Warranty: warranty), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapPost("/bulk", async (BulkCreateAssets body, AssetService svc, HttpContext ctx) => Results.Ok(await svc.BulkCreateAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsCreate);
         g.MapGet("/summary", async (AssetService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
-        g.MapGet("/export", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, AssetImportService svc, HttpContext ctx) =>
+        g.MapGet("/export", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, Guid? holderId, string? warranty, AssetImportService svc, HttpContext ctx) =>
         {
-            var csv = await svc.ExportAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, "tag", 1, 100), ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
+            var csv = await svc.ExportAsync(new AssetQuery(q, categoryId, status, locationId, costCenterId, archived ?? false, "tag", 1, 100, HolderUserId: holderId, Warranty: warranty), ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted);
             return Results.File(System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", $"assets-{DateTime.UtcNow:yyyyMMdd}.csv");
         }).RequirePermission(Permissions.AssetsExport);
         g.MapPost("/import", async (ImportAssetsRequest body, AssetImportService svc, HttpContext ctx)
@@ -44,6 +44,7 @@ public static class AssetEndpoints
             => Results.Ok(await svc.UpdateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
         // custody and lifecycle (slice 2.x)
         g.MapGet("/holders", async (string? q, AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.HoldersAsync(q, ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        g.MapGet("/holders/current", async (AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.CurrentHoldersAsync(ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/{id:guid}/finance", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
         g.MapPut("/{id:guid}/finance/fiscal", async (Guid id, SaveFiscal body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SetFiscalAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);
         g.MapGet("/{id:guid}/finance/adjustments", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AdjustmentsForAssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);

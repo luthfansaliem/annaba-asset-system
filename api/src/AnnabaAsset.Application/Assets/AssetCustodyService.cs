@@ -10,6 +10,7 @@ using AnnabaAsset.Domain.Security;
 namespace AnnabaAsset.Application.Assets;
 
 public sealed record HolderOption(Guid Id, string Name, string Email, string? Department);
+public sealed record HolderName(Guid Id, string Name);
 public sealed record CheckOutRequest(Guid? HolderUserId, string? Condition, string? Note, DateOnly? DueDate, int? Version);
 public sealed record TransferRequest(Guid? ToUserId, Guid? LocationId, Guid? CostCenterId, string? Condition, string? Note, int? Version);
 public sealed record CheckInRequest(string? Condition, string? Note, int? Version);
@@ -32,6 +33,13 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // ───────── reads ─────────
+    /// <summary>The people who hold at least one live asset right now, for the register's "Held by" filter. Names only: the register already shows who holds what, and an address would be new information.</summary>
+    public async Task<List<HolderName>> CurrentHoldersAsync(CancellationToken ct = default)
+    {
+        var ids = db.Assets.AsNoTracking().Where(a => a.ArchivedAt == null && a.HolderUserId != null).Select(a => a.HolderUserId!.Value).Distinct();
+        return await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).OrderBy(u => u.Name).Take(200).Select(u => new HolderName(u.Id, u.Name)).ToListAsync(ct);
+    }
+
     public async Task<List<HolderOption>> HoldersAsync(string? q, CancellationToken ct = default)
     {
         var term = (q ?? "").Trim().ToLowerInvariant();

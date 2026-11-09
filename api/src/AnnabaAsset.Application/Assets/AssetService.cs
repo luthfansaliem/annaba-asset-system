@@ -37,7 +37,7 @@ public sealed record CostItem(string Currency, decimal Total);
 public sealed record AssetSummary(int Total, int Archived, List<CountItem> ByStatus, List<CountItem> ByCategory, List<CountItem> ByLocation, int WarrantyExpiringSoon, int WarrantyExpired, int WithoutLocation,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostByCurrency);
 
-public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize, Guid? ParentId = null, DateTimeOffset? UpdatedSince = null);
+public sealed record AssetQuery(string? Q, Guid? CategoryId, string? Status, Guid? LocationId, Guid? CostCenterId, bool Archived, string? Sort, int Page, int PageSize, Guid? ParentId = null, DateTimeOffset? UpdatedSince = null, Guid? HolderUserId = null, string? Warranty = null);
 
 /// <summary>PRD AST-001…004, 008, 012, 013. Tag numbering is atomic, edits use optimistic concurrency, nothing is deleted, every change is audited and put on the asset's timeline in the same transaction.</summary>
 public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, AuthorizationService authz, ITenantContext tenant)
@@ -56,6 +56,20 @@ public sealed class AssetService(IAppDb db, IClock clock, AuditWriter audit, Aut
         if (q.CostCenterId is { } cc) query = query.Where(a => a.CostCenterId == cc);
         if (q.ParentId is { } par) query = query.Where(a => a.ParentAssetId == par);
         if (q.UpdatedSince is { } since) query = query.Where(a => a.UpdatedAt >= since);
+        if (q.HolderUserId is { } holder) query = query.Where(a => a.HolderUserId == holder);
+        if (!string.IsNullOrWhiteSpace(q.Warranty))
+        {
+            // the same day boundaries as the summary tiles: "soon" is today..today+30, "expired" is before today
+            var today = DateOnly.FromDateTime(clock.UtcNow.UtcDateTime); var soon = today.AddDays(30);
+            query = q.Warranty.Trim().ToLowerInvariant() switch
+            {
+                "expired" => query.Where(a => a.WarrantyUntil != null && a.WarrantyUntil < today),
+                "soon" => query.Where(a => a.WarrantyUntil != null && a.WarrantyUntil >= today && a.WarrantyUntil <= soon),
+                "active" => query.Where(a => a.WarrantyUntil != null && a.WarrantyUntil >= today),
+                "none" => query.Where(a => a.WarrantyUntil == null),
+                _ => throw DomainException.Validation("Unknown warranty filter.", new Dictionary<string, string> { ["warranty"] = "Use expired, soon, active or none." }),
+            };
+        }
         if (!string.IsNullOrWhiteSpace(q.Status) && !q.Status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
             if (!Enum.TryParse<AssetStatus>(q.Status, true, out var st)) throw DomainException.Validation("Unknown status.", new Dictionary<string, string> { ["status"] = "Use a valid asset status." });

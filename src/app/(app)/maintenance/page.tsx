@@ -25,7 +25,7 @@ type View = "active" | "open" | "inprogress" | "toclose" | "done" | "all";
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 0 }).format(n); } catch { return `${cur} ${n}`; } };
 
 function Tile({ label, value, tone, hint }: { label: string; value: React.ReactNode; tone?: string; hint?: string }) {
-  return <Card className="stat"><div><small>{label}</small><div className="v" style={tone ? { color: tone } : undefined}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
+  return <Card className="stat"><div><small>{label}</small><div className={typeof value === "string" && value.length > 10 ? "v long" : "v"} style={tone ? { color: tone } : undefined}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
 }
 
 function WorkOrders() {
@@ -77,7 +77,7 @@ function WorkOrders() {
         </div>
         {!list.loading && !list.error && rows.length === 0 ? <EmptyState title={t("No work orders")} description={t("Nothing matches this view.")} />
           : <DataTable label={t("Work orders")} columns={cols} rows={rows} rowKey={(w) => w.id} loading={list.data === undefined && list.loading} error={list.error?.message ?? null} onRetry={list.reload} />}
-        {rows.length > 0 && <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} pageSize={25} pageSizeOptions={[25]} summary={`Showing ${(page - 1) * 25 + 1}–${Math.min(page * 25, total)} of ${total} work orders`} />}
+        {total > 25 && <Pagination page={Math.min(page, pageCount)} pageCount={pageCount} onPageChange={setPage} pageSize={25} pageSizeOptions={[25]} summary={`Showing ${(page - 1) * 25 + 1}–${Math.min(page * 25, total)} of ${total} work orders`} />}
       </Panel>
       <WorkOrderDrawer open={add} presetAsset={preset} onClose={() => { setAdd(false); if (newFor) router.replace("/maintenance"); }} onDone={(id) => router.push(`/maintenance/${id}`)} />
     </Require>

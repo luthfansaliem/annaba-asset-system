@@ -512,3 +512,10 @@ a.hero-chip:hover{filter:brightness(.96)}
 .main>.card+.card,.main>.card+.stack,.main>.stack+.card{margin-top:14px}
 .main>.stack{gap:14px}
 .field-help+.tbl-wrap,.field-help+.card{margin-top:10px}
+/* more filters than fit on one line wrap instead of squeezing */
+.toolbar{flex-wrap:wrap}
+.sum-stats .link-btn{font:inherit;color:var(--blue-ink);text-decoration:underline;text-underline-offset:2px}
+/* touch screens: checkboxes and row menus big enough to hit */
+@media(max-width:700px),(pointer:coarse){.tbl input[type=checkbox]{width:22px;height:22px}.row-menu .icon-btn{width:40px;height:40px}}
+/* a long money figure shrinks instead of running out of its card */
+.stat .v.long{font-size:24px}

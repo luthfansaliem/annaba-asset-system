@@ -35,6 +35,25 @@ public sealed class MaintenanceTests(PostgresFixture fx)
     private static async Task<string> AssetStatus(TestBrowser b, Guid id) => (await Get(b, $"/api/assets/{id}")).GetProperty("status").GetString()!;
 
     [Fact]
+    public async Task Quick_ticks_on_different_steps_all_stick_even_when_sent_at_the_same_time()
+    {
+        var (mgr, asset) = await NewAsset(); var (tech, techUser) = await As("technician");
+        var steps = Enumerable.Range(1, 6).Select(i => $"Step {i}").ToArray();
+        var id = await Created(await mgr.Post("/api/work-orders", new { assetId = asset, title = "Many steps", priority = "Low", assignedTo = techUser.Id, checklist = steps }));
+        Assert.Equal(HttpStatusCode.NoContent, (await tech.Post($"/api/work-orders/{id}/start", new { })).StatusCode);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, steps.Length).Select(i => tech.SendAsync(HttpMethod.Put, $"/api/work-orders/{id}/checklist", new { index = i, done = true })));
+        Assert.All(results, r => Assert.Equal(HttpStatusCode.NoContent, r.StatusCode));
+        var saved = (await Get(tech, $"/api/work-orders/{id}")).GetProperty("checklist").EnumerateArray().Select(s => s.GetProperty("done").GetBoolean()).ToList();
+        Assert.All(saved, Assert.True);
+
+        Assert.Equal((HttpStatusCode)422, (await tech.SendAsync(HttpMethod.Put, $"/api/work-orders/{id}/checklist", new { index = steps.Length, done = true })).StatusCode);
+        Assert.Equal((HttpStatusCode)422, (await tech.SendAsync(HttpMethod.Put, $"/api/work-orders/{id}/checklist", new { index = 0 })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await tech.SendAsync(HttpMethod.Put, $"/api/work-orders/{id}/checklist", new { index = 0, done = false })).StatusCode);
+        Assert.False((await Get(tech, $"/api/work-orders/{id}")).GetProperty("checklist")[0].GetProperty("done").GetBoolean());
+    }
+
+    [Fact]
     public async Task A_corrective_order_runs_from_open_to_closed_and_the_asset_follows_the_work()
     {
         var (mgr, asset) = await NewAsset(); var (tech, techUser) = await As("technician");

@@ -11,6 +11,11 @@ public sealed class ApiOptions
     /// <summary>Optional: when the database has no users, e-mail a super-admin invitation to this address (see Bootstrap).</summary>
     public string? BootstrapAdminEmail { get; set; }
     public string DevPassword { get; set; } = "Passw0rd!demo";
+    /// <summary>
+    /// How many reverse proxies in front of the UI append to X-Forwarded-For. The client IP is the entry this many places from the right:
+    /// 1 = one edge proxy such as Coolify's Traefik (default); 2 = a CDN such as Cloudflare in front of it. Entries further left are written by the client and never trusted.
+    /// </summary>
+    public int ForwardedForHops { get; set; } = 1;
 
     public bool SecureCookies => Origin.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
     /// <summary>`__Host-` prefix requires Secure + Path=/ + no Domain; used whenever the origin is HTTPS.</summary>

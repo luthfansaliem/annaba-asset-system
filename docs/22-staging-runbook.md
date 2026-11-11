@@ -17,7 +17,7 @@ Generate secrets once, store them in the host's secret store, never in the repo 
 
 ## First start
 1. Provision PostgreSQL 16 (managed, backups on, TLS).
-2. Set `Api__AutoMigrate=true` for the first start **with exactly one instance** (it migrates and seeds roles/permissions; concurrent instances could race). Afterwards you may set it back to `false` and scale out, but then run migrations as a release step.
+2. *(Annaba Asset: diganti oleh layanan `migrate` di `deploy/docker-compose.coolify.yml`, lihat `docs/asset-management/11-deploy-coolify.md`.)* Set `Api__AutoMigrate=true` for the first start **with exactly one instance** (it migrates and seeds roles/permissions; concurrent instances could race). Afterwards you may set it back to `false` and scale out, but then run migrations as a release step.
 3. Set `Api__BootstrapAdminEmail=you@company.com`. With an empty database the API e-mails one normal super-admin invitation there. Open the link, set your own password, and enrol MFA straight away. Restarting before acceptance re-issues the invitation (the old link stops working). Once any user exists the setting does nothing; remove it anyway.
 4. `Api__SeedDevUsers` must stay `false` (the API refuses otherwise).
 

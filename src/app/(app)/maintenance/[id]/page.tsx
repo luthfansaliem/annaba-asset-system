@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, CirclePlay, DollarSign, UserCog, XCircle } from "lucide-react";
@@ -32,6 +32,8 @@ function Detail() {
   const [dlg, setDlg] = useState<Dlg>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<ChecklistStep[] | null>(null); // ticks show at once; the server answer replaces them
   useEffect(() => setLocal(null), [q.data]);
+  // Ticks are sent one step at a time and strictly in order, so quick ticks never overtake (and undo) each other.
+  const ticks = useRef<{ chain: Promise<void>; pending: number; failed: boolean }>({ chain: Promise.resolve(), pending: 0, failed: false });
   const [resolution, setResolution] = useState(""); const [reason, setReason] = useState(""); const [who, setWho] = useState("");
   const [cost, setCost] = useState({ kind: "Parts", description: "", amount: "", hours: "" });
   const people = useQuery(() => (dlg === "assign" ? get<HolderOption[]>("/api/work-orders/assignees") : Promise.resolve([] as HolderOption[])), [dlg]);
@@ -44,14 +46,18 @@ function Detail() {
 
   async function act(fn: () => Promise<unknown>, ok: string) {
     setBusy(true); setErr("");
+    await ticks.current.chain; // finish saving ticks before completing
     const r = await run(fn, ok, { silent: true });
     setBusy(false);
     if (r.ok) { setDlg(null); q.reload(); } else setErr([r.error, r.fields?.resolution, r.fields?.reason, r.fields?.amount, r.fields?.description, r.fields?.assignedTo].filter(Boolean).join(" "));
   }
-  const toggle = async (i: number, done: boolean) => {
-    const steps = (local ?? w.checklist).map((s, j) => (j === i ? { ...s, done } : s));
-    setLocal(steps);
-    if ((await run(() => put(`/api/work-orders/${id}/checklist`, { steps }))).ok) q.reload(); else setLocal(null);
+  const toggle = (i: number, done: boolean) => {
+    setLocal((prev) => (prev ?? w.checklist).map((s, j) => (j === i ? { ...s, done } : s)));
+    const tk = ticks.current; tk.pending++;
+    tk.chain = tk.chain.then(async () => {
+      if (!(await run(() => put(`/api/work-orders/${id}/checklist`, { index: i, done }))).ok) tk.failed = true;
+      if (--tk.pending === 0) { if (tk.failed) setLocal(null); tk.failed = false; q.reload(); } // show the saved state once the queue is empty
+    });
   };
   const simple = (path: string, ok: string, title: string, label: string, body: string) => setConfirm({ title, confirmLabel: label, body: <>{body}</>, onConfirm: async () => { if ((await run(() => post(`/api/work-orders/${id}/${path}`), ok)).ok) q.reload(); } });
 
@@ -82,7 +88,7 @@ function Detail() {
           <Panel title={t("Checklist")} description={running ? t("Tick every step before completing.") : undefined}>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: 8 }}>
               {(local ?? w.checklist).map((s, i) => (
-                <li key={i}><label className="row" style={{ gap: 8 }}><Checkbox checked={s.done} disabled={!(running && mineOrManager)} onChange={(e) => void toggle(i, e.target.checked)} aria-label={s.text} /> <span style={s.done ? { textDecoration: "line-through" } : undefined}>{s.text}</span></label></li>
+                <li key={i}><label className="row" style={{ gap: 8 }}><Checkbox checked={s.done} disabled={!(running && mineOrManager)} onChange={(e) => toggle(i, e.target.checked)} aria-label={s.text} /> <span style={s.done ? { textDecoration: "line-through" } : undefined}>{s.text}</span></label></li>
               ))}
             </ul>
           </Panel>

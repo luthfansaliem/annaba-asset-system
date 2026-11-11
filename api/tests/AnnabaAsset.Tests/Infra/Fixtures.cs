@@ -47,7 +47,7 @@ public sealed class InMemoryEmailSender : IEmailSender
     public System.Collections.Concurrent.ConcurrentQueue<EmailMessage> Sent { get; } = new();
     public Task SendAsync(EmailMessage message, CancellationToken ct = default) { Sent.Enqueue(message); return Task.CompletedTask; }
 
-    public async Task<EmailMessage> WaitFor(string to, string subjectContains, int timeoutMs = 5000)
+    public async Task<EmailMessage> WaitFor(string to, string subjectContains, int timeoutMs = 15000) // the outbox worker polls; under a full parallel run 5 s was too tight
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
         while (sw.ElapsedMilliseconds < timeoutMs)

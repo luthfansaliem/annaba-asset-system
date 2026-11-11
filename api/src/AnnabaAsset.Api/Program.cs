@@ -45,6 +45,7 @@ async Task MigrateAsync()
     var db = scope.ServiceProvider.GetRequiredService<AnnabaAssetDbContext>();
     await db.Database.MigrateAsync();
     await Seeder.SeedReferenceDataAsync(db, DateTimeOffset.UtcNow);
+    await DatabaseRoles.EnsureAppRoleAsync(db, app.Configuration["Database:AppUser"], app.Configuration["Database:AppPassword"]); // least-privilege login for the running API
     if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.SeedDevUsers && app.Environment.IsDevelopment())
         await DevData.SeedAsync(scope.ServiceProvider);
     await Bootstrap.RunAsync(scope.ServiceProvider, app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.BootstrapAdminEmail);

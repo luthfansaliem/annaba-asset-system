@@ -5,6 +5,40 @@
 # the resource's Environment Variables, and set the domain of the `ui` service (port 3000) to https://asset.annabadigital.io.
 # Only the UI is public (through Coolify's proxy). The API and PostgreSQL are reachable only on the compose network;
 # the UI proxies /api/* to http://api:8080 with the shared proxy key.
+# Settings shared by the migrate and api services (both run the API image).
+x-api-env: &api-env
+  ASPNETCORE_ENVIRONMENT: Production
+  Api__Origin: ${API_ORIGIN:?set API_ORIGIN to the public https origin of the UI}
+  Api__ProxyKey: ${API_PROXY_KEY:?set API_PROXY_KEY}
+  Api__AutoMigrate: "false"   # the migrate service below does it, once per deploy
+  Api__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
+  # reverse proxies in front of the UI that append to X-Forwarded-For: 1 = Coolify's Traefik; 2 = Cloudflare (proxied DNS) in front of it
+  Api__ForwardedForHops: ${FORWARDED_FOR_HOPS:-1}
+  Security__CsrfKey: ${SECURITY_CSRF_KEY:?set SECURITY_CSRF_KEY}
+  Security__PasswordPepper: ${SECURITY_PASSWORD_PEPPER:?set SECURITY_PASSWORD_PEPPER}
+  Security__EncryptionKeys__1: ${SECURITY_ENCRYPTION_KEY:?set SECURITY_ENCRYPTION_KEY}
+  Security__CurrentKeyVersion: "1"
+  Email__Provider: ${EMAIL_PROVIDER:-smtp}
+  Email__From: ${EMAIL_FROM:?set EMAIL_FROM}
+  Email__SmtpHost: ${SMTP_HOST:-}
+  Email__SmtpPort: ${SMTP_PORT:-587}
+  Email__SmtpSecurity: ${SMTP_SECURITY:-starttls}
+  Email__SmtpUsername: ${SMTP_USERNAME:-}
+  Email__SmtpPassword: ${SMTP_PASSWORD:-}
+  Email__ResendApiKey: ${RESEND_API_KEY:-}
+  Email__LogBodies: "false"
+  Sso__Issuer: ${SSO_ISSUER:-}
+  Sso__ClientId: ${SSO_CLIENT_ID:-}
+  Sso__ClientSecret: ${SSO_CLIENT_SECRET:-}
+  Sso__DisplayName: ${SSO_DISPLAY_NAME:-Single sign-on}
+  Sso__RequireVerifiedEmail: ${SSO_REQUIRE_VERIFIED_EMAIL:-true}
+  # Background work (preventive maintenance, scheduled stocktakes) and the webhook sender run inside the API. Run ONE api instance, or leave the defaults: every claim is safe with several.
+  ReviewScheduler__Enabled: ${SCHEDULERS_ENABLED:-true}
+  Integrations__WebhooksEnabled: ${WEBHOOKS_ENABLED:-true}
+  Integrations__ApiRequestsPerMinute: ${API_KEY_REQUESTS_PER_MINUTE:-300}
+  # never true in Production: the API refuses to start if it is
+  Integrations__AllowPrivateTargets: "false"
+
 services:
   db:
     image: postgres:16-alpine
@@ -57,6 +91,24 @@ services:
       retries: 1
       start_period: 3m
 
+  # Release step: runs once per deploy as the database OWNER, applies migrations, seeds reference data, sends the first
+  # super-admin invitation when there are no users, and (re)creates the least-privilege role the api connects with. Then exits.
+  migrate:
+    build:
+      context: ./api
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["dotnet", "AnnabaAsset.Api.dll", "--migrate"]
+    healthcheck:
+      disable: true
+    environment:
+      <<: *api-env
+      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_asset;Password=${POSTGRES_PASSWORD}
+      Database__AppUser: annaba_app
+      Database__AppPassword: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+
   api:
     build:
       context: ./api
@@ -64,38 +116,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     expose: ["8080"]
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_asset;Password=${POSTGRES_PASSWORD}
-      Api__Origin: ${API_ORIGIN:?set API_ORIGIN to the public https origin of the UI}
-      Api__ProxyKey: ${API_PROXY_KEY:?set API_PROXY_KEY}
-      Api__AutoMigrate: ${API_AUTOMIGRATE:-true}
-      Api__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
-      Security__CsrfKey: ${SECURITY_CSRF_KEY:?set SECURITY_CSRF_KEY}
-      Security__PasswordPepper: ${SECURITY_PASSWORD_PEPPER:?set SECURITY_PASSWORD_PEPPER}
-      Security__EncryptionKeys__1: ${SECURITY_ENCRYPTION_KEY:?set SECURITY_ENCRYPTION_KEY}
-      Security__CurrentKeyVersion: "1"
-      Email__Provider: ${EMAIL_PROVIDER:-smtp}
-      Email__From: ${EMAIL_FROM:?set EMAIL_FROM}
-      Email__SmtpHost: ${SMTP_HOST:-}
-      Email__SmtpPort: ${SMTP_PORT:-587}
-      Email__SmtpSecurity: ${SMTP_SECURITY:-starttls}
-      Email__SmtpUsername: ${SMTP_USERNAME:-}
-      Email__SmtpPassword: ${SMTP_PASSWORD:-}
-      Email__ResendApiKey: ${RESEND_API_KEY:-}
-      Email__LogBodies: "false"
-      Sso__Issuer: ${SSO_ISSUER:-}
-      Sso__ClientId: ${SSO_CLIENT_ID:-}
-      Sso__ClientSecret: ${SSO_CLIENT_SECRET:-}
-      Sso__DisplayName: ${SSO_DISPLAY_NAME:-Single sign-on}
-      Sso__RequireVerifiedEmail: ${SSO_REQUIRE_VERIFIED_EMAIL:-true}
-      # Background work (preventive maintenance, scheduled stocktakes) and the webhook sender run inside the API. Run ONE api instance, or leave the defaults: every claim is safe with several.
-      ReviewScheduler__Enabled: ${SCHEDULERS_ENABLED:-true}
-      Integrations__WebhooksEnabled: ${WEBHOOKS_ENABLED:-true}
-      Integrations__ApiRequestsPerMinute: ${API_KEY_REQUESTS_PER_MINUTE:-300}
-      # never true in Production: the API refuses to start if it is
-      Integrations__AllowPrivateTargets: "false"
+      <<: *api-env
+      # least privilege: rows only, no schema changes, cannot switch off the append-only triggers (see the migrate service)
+      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
 
   ui:
     build:
@@ -109,6 +136,8 @@ services:
     environment:
       API_URL: http://api:8080
       API_PROXY_KEY: ${API_PROXY_KEY:?set API_PROXY_KEY}
+      # report-only until set to "enforce" (rollout: docs/22-staging-runbook.md, "CSP_MODE")
+      CSP_MODE: ${CSP_MODE:-report-only}
 
 volumes:
   annaba-asset-backups:

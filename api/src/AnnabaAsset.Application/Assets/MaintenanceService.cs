@@ -16,7 +16,8 @@ public sealed record CreateWorkOrder(Guid? AssetId, string? Title, string? Descr
 public sealed record AssignWorkOrder(Guid? AssignedTo);
 public sealed record CompleteWorkOrder(string? Resolution);
 public sealed record CancelWorkOrder(string? Reason);
-public sealed record SetChecklist(List<ChecklistStep>? Steps);
+/// <summary>Either one step (<c>Index</c> + <c>Done</c>, preferred: applied to the latest state, so quick ticks never undo each other) or the whole list (<c>Steps</c>).</summary>
+public sealed record SetChecklist(List<ChecklistStep>? Steps, int? Index = null, bool? Done = null);
 public sealed record AddCost(string? Kind, string? Description, decimal? Amount, string? Currency, decimal? Hours);
 public sealed record WorkOrderListItem(Guid Id, string Number, Guid AssetId, string AssetTag, string AssetName, string Title, string Kind, string Priority, string Status, DateOnly? DueDate,
     Guid? AssignedTo, string? AssignedToName, bool Overdue, DateTimeOffset CreatedAt);
@@ -173,6 +174,30 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
     }
 
     public async Task SetChecklistAsync(Guid id, SetChecklist req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
+    {
+        if (req.Index is { } index)
+        {
+            if (req.Done is not { } done) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["done"] = "Say whether the step is done." });
+            // One step at a time, applied to the row as it is now (locked), so two quick ticks - or two people - never overwrite each other.
+            await db.InTransactionAsync(async () =>
+            {
+                await db.ExecuteSqlAsync($"SELECT id FROM work_orders WHERE id = {id} FOR UPDATE", ct);
+                var w = await LoadAsync(id, ct); await RequireWorkerAsync(w, actor, ct);
+                if (w.Status != WorkOrderStatus.InProgress) throw DomainException.Conflict("The checklist can be ticked while the work is in progress.");
+                var steps = Steps(w.ChecklistJson);
+                if (index < 0 || index >= steps.Count) throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["index"] = "Only tick or untick the existing steps." });
+                if (steps[index].Done == done) return 0;
+                steps[index] = steps[index] with { Done = done };
+                w.ChecklistJson = JsonSerializer.Serialize(steps, Json); w.Version++;
+                await SaveAsync(ct);
+                return 0;
+            }, ct);
+            return;
+        }
+        await SetWholeChecklistAsync(id, req, actor, ct);
+    }
+
+    private async Task SetWholeChecklistAsync(Guid id, SetChecklist req, SessionPrincipal actor, CancellationToken ct)
     {
         var w = await LoadAsync(id, ct); await RequireWorkerAsync(w, actor, ct);
         if (w.Status != WorkOrderStatus.InProgress) throw DomainException.Conflict("The checklist can be ticked while the work is in progress.");

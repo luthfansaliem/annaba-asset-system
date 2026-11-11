@@ -38,7 +38,8 @@ public sealed class ExceptionEnvelopeMiddleware(RequestDelegate next, ILogger<Ex
 
 /// <summary>
 /// The API is only reachable through the UI proxy: requests must carry the shared key (constant-time compare), otherwise 404.
-/// Because the proxy is authenticated, X-Forwarded-For is trusted for the client IP. Health checks are exempt.
+/// The client IP comes from X-Forwarded-For, counted from the right (<see cref="ApiOptions.ForwardedForHops"/>): the UI passes the header on unchanged,
+/// so only what the edge proxy appended is trustworthy and anything a client wrote further left is ignored. Health checks are exempt.
 /// </summary>
 public sealed class ProxyGateMiddleware(RequestDelegate next, IOptions<ApiOptions> options, ITokenService tokens)
 {
@@ -49,10 +50,18 @@ public sealed class ProxyGateMiddleware(RequestDelegate next, IOptions<ApiOption
         {
             var sent = ctx.Request.Headers["X-Internal-Proxy-Key"].ToString();
             if (sent.Length == 0 || !tokens.ConstantTimeEquals(sent, key)) { ctx.Response.StatusCode = 404; return; }
-            var xff = ctx.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim();
-            if (IPAddress.TryParse(xff, out var ip)) ctx.Connection.RemoteIpAddress = ip;
+            if (ClientIp(ctx.Request.Headers["X-Forwarded-For"].ToString(), options.Value.ForwardedForHops) is { } ip) ctx.Connection.RemoteIpAddress = ip;
         }
         await next(ctx);
+    }
+
+    /// <summary>The entry <paramref name="hops"/> places from the right of an X-Forwarded-For list (the leftmost one when the list is shorter). Null when absent or not an IP.</summary>
+    public static IPAddress? ClientIp(string? forwardedFor, int hops)
+    {
+        var parts = (forwardedFor ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0) return null;
+        var pick = parts[Math.Max(0, parts.Length - Math.Max(1, hops))];
+        return IPAddress.TryParse(pick, out var ip) ? ip : null;
     }
 }
 

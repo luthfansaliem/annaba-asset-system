@@ -9,7 +9,7 @@ Untuk yang men-deploy dan menjalankan Annaba Asset. Pelengkap `docs/22-staging-r
 | Rahasia | Buat baru: `POSTGRES_PASSWORD`, `API_PROXY_KEY`, `SECURITY_CSRF_KEY`, `SECURITY_PASSWORD_PEPPER`, `SECURITY_ENCRYPTION_KEY` (jangan pakai ulang dari proyek lain) |
 | Admin pertama | Isi `BOOTSTRAP_ADMIN_EMAIL`; undangan dikirim bila database belum punya user |
 | Email | `EMAIL_PROVIDER=smtp` atau `resend`; tanpa email, notifikasi asset dan undangan tidak terkirim (outbox menahan) |
-| Migrasi | Layanan `migrate` di compose (sekali per deploy, sebagai pemilik DB). API berjalan sebagai role `annaba_app` (`APP_DB_PASSWORD`) tanpa hak DDL |
+| Migrasi | Layanan `migrate` di compose (sekali per deploy, sebagai pemilik DB). API berjalan sebagai role `annaba_app` tanpa hak DDL; passwordnya (`SERVICE_PASSWORD_APPDB`) dibuat otomatis oleh Coolify |
 | IP klien | `FORWARDED_FOR_HOPS`: jumlah reverse proxy di depan UI (1 = Traefik Coolify, 2 = Cloudflare + Traefik). IP diambil dari `X-Forwarded-For` dihitung dari kanan; nilai yang salah = batas login/audit memakai IP yang salah |
 | CSP | `CSP_MODE=report-only` dulu, `enforce` setelah log bersih |
 | PostgreSQL | Versi 16. Migrasi `AssetScale` membuat ekstensi `pg_trgm` (perlu hak `CREATE EXTENSION`, atau minta DBA menjalankannya lebih dulu) |

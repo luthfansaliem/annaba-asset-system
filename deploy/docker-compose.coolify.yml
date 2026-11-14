@@ -107,7 +107,8 @@ services:
       <<: *api-env
       ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_asset;Password=${POSTGRES_PASSWORD}
       Database__AppUser: annaba_app
-      Database__AppPassword: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      # Generated once by Coolify (SERVICE_PASSWORD_*), kept across deploys; nobody has to choose or remember it.
+      Database__AppPassword: ${SERVICE_PASSWORD_APPDB}
 
   api:
     build:
@@ -122,7 +123,7 @@ services:
     environment:
       <<: *api-env
       # least privilege: rows only, no schema changes, cannot switch off the append-only triggers (see the migrate service)
-      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_app;Password=${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+      ConnectionStrings__Default: Host=db;Port=5432;Database=annaba_asset;Username=annaba_app;Password=${SERVICE_PASSWORD_APPDB}
 
   ui:
     build:

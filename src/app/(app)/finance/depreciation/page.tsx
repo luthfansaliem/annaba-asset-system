@@ -1,5 +1,6 @@
 "use client";
 
+import { KpiRow } from "@/components/charts/analytics";
 import { useState } from "react";
 import { Download, Play } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -82,10 +83,10 @@ export default function DepreciationPageRoute() {
           {manage && !closed && <Button variant="primary" onClick={runNow}><Play size={15} /> {t("Run depreciation")}</Button>}
         </div>} />
       {sum.data && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 14 }}>
+        <KpiRow>
           <Tile label={t("Depreciating assets")} value={sum.data.depreciating} /><Tile label={t("Below threshold")} value={sum.data.belowThreshold} /><Tile label={t("Without a policy")} value={sum.data.noPolicy} hint={t("Cost is above the threshold")} />
           {sum.data.totals.map((c) => <Tile key={c.currency} label={t("Book value ({cur})", { cur: c.currency })} value={money(c.bookValue, c.currency)} hint={`${t("Cost")} ${money(c.cost, c.currency)} · ${t("Accumulated")} ${money(c.accumulated, c.currency)}`} />)}
-        </div>
+        </KpiRow>
       )}
       {manage && <div style={{ marginBottom: 14 }}><SettingsPanel onSaved={bump} /></div>}
       <Panel title={t("Month")} actions={manage && closed === false && total > 0 ? <Button size="sm" variant="danger-outline" onClick={close}>{t("Close month")}</Button> : undefined}>

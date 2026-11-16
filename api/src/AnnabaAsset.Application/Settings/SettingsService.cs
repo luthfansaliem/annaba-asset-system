@@ -17,7 +17,7 @@ public sealed record UpdateSettingsRequest(
     string? RegistrationMode, int? PasswordMinLength, bool? RequireBreachCheck, int? SessionIdleMinutes, int? SessionAbsoluteHours, int? RememberIdleDays, int? RememberAbsoluteDays,
     int? LockoutAttempts, int? LockoutMinutes, string? MfaPolicy, int? InvitationExpiryDays, int? AuditRetentionDays, string? EmailFrom, bool? RequireReauthForCritical);
 /// <summary>What the (unauthenticated) sign-in and registration screens need — nothing sensitive.</summary>
-public sealed record PublicSettings(bool RegistrationOpen, int PasswordMinLength, string MfaPolicy, bool EmailEnabled, bool SsoEnabled, string? SsoName);
+public sealed record PublicSettings(bool RegistrationOpen, int PasswordMinLength, string MfaPolicy, bool EmailEnabled, bool SsoEnabled, string? SsoName, string DefaultLanguage = "id");
 
 /// <summary>SET-002. Only authorised administrators; every change is validated, audited (secrets never), and requires recent re-authentication.</summary>
 public sealed record TenantPolicyItem(string Key, string Kind, string Strict, int Min, int Max, string[]? Options, object Platform, object? Own, object Effective);
@@ -51,7 +51,7 @@ public sealed partial class SettingsService(IAppDb db, IClock clock, SettingsPro
         var s = await provider.GetGlobalAsync(ct);
         // A Resend key stored by an administrator (database) also counts as configured.
         var emailEnabled = emailInfo.Configured || (emailInfo.Provider.Equals("resend", StringComparison.OrdinalIgnoreCase) && await HasDbKeyAsync(ct));
-        return new PublicSettings(s.RegistrationMode == "open", s.PasswordMinLength, s.MfaPolicy, emailEnabled, oidc.Enabled, oidc.Enabled ? oidc.DisplayName : null);
+        return new PublicSettings(s.RegistrationMode == "open", s.PasswordMinLength, s.MfaPolicy, emailEnabled, oidc.Enabled, oidc.Enabled ? oidc.DisplayName : null, UserProfile.DefaultLanguage);
     }
 
     public async Task<SettingsView> UpdateAsync(UpdateSettingsRequest req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)

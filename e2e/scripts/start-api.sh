@@ -20,4 +20,5 @@ export Api__ProxyKey="${E2E_PROXY_KEY:-e2e-proxy-key-0123456789-abcdefghijklmnop
 export Api__Origin="http://localhost:${E2E_WEB_PORT:-3100}"
 export ConnectionStrings__Default="Host=${PG_HOST};Port=${PG_PORT};Database=annaba_asset_e2e;Username=${PG_USER};Password=${PG_PASS}"
 export Email__LogBodies=true
+export Api__DefaultLanguage=en   # the specs read English text
 exec dotnet run --project api/src/AnnabaAsset.Api --no-launch-profile --urls "http://localhost:${E2E_API_PORT:-5180}" > e2e/.tmp/api.log 2>&1

@@ -1,5 +1,6 @@
 "use client";
 
+import { KpiRow } from "@/components/charts/analytics";
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -60,13 +61,13 @@ function WorkOrders() {
           {can("maintenance.manage") && <Button variant="primary" onClick={() => { setPreset(null); setAdd(true); }}><Plus size={16} /> {t("New work order")}</Button>}
         </div>} />
       {s && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))", gap: 12, marginBottom: 14 }}>
+        <KpiRow>
           <Tile label={t("Open")} value={s.open} /><Tile label={t("In progress")} value={s.inProgress} />
           <Tile label={t("Overdue")} value={s.overdue} tone={s.overdue ? "#ef4444" : undefined} /><Tile label={t("Completed (30 days)")} value={s.completedLast30Days} />
           <Tile label={t("Average repair time")} value={s.mttrHours === null ? "—" : `${s.mttrHours} h`} hint={s.correctiveCompleted90 ? t("{n} repairs, 90 days", { n: s.correctiveCompleted90 }) : t("No repairs yet")} />
           <Tile label={t("Preventive on time")} value={s.pmCompliancePercent === null ? "—" : `${s.pmCompliancePercent}%`} hint={s.pmDue90 ? t("{n} due, 90 days", { n: s.pmDue90 }) : undefined} />
           {s.costLast90Days?.map((c) => <Tile key={c.currency} label={t("Maintenance cost ({cur}, 90 days)", { cur: c.currency })} value={money(c.total, c.currency)} />)}
-        </div>
+        </KpiRow>
       )}
       <Panel>
         <Tabs variant="segmented" label={t("Show")} value={view} onChange={setView}

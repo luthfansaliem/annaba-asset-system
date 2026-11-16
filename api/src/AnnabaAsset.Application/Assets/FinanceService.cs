@@ -34,7 +34,7 @@ public sealed record PeriodRow(DateOnly Period, string Status, int Entries, deci
 public sealed record RequestDisposal(string? Kind, DateOnly? Date, decimal? Proceeds, string? Note);
 public sealed record DecideDisposal(string? Note);
 public sealed record DisposalRow(Guid Id, Guid AssetId, string Tag, string Name, string Kind, DateOnly Date, decimal Proceeds, string Currency, string? Note, string Status, string? RequestedByName, DateTimeOffset RequestedAt,
-    string? DecidedByName, DateTimeOffset? DecidedAt, string? DecisionNote, decimal? BookValue, decimal? GainLoss);
+    string? DecidedByName, DateTimeOffset? DecidedAt, string? DecisionNote, decimal? BookValue, decimal? GainLoss, Guid? RequestedById = null);
 public sealed record FinanceSummary(int Depreciating, int BelowThreshold, int NoPolicy, List<CurrencyTotal> Totals);
 public sealed record CurrencyTotal(string Currency, decimal Cost, decimal Accumulated, decimal BookValue);
 
@@ -419,7 +419,7 @@ public sealed class FinanceService(IAppDb db, IClock clock, AuditWriter audit, A
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         string? N(Guid? g) => g is { } x && names.TryGetValue(x, out var n) ? n : null;
         return new PagedResult<DisposalRow>(rows.Select(r => new DisposalRow(r.d.Id, r.d.AssetId, r.Tag, r.Name, r.d.Kind.ToString(), r.d.DisposalDate, r.d.Proceeds, r.d.Currency, r.d.Note, r.d.Status.ToString(), N(r.d.RequestedBy), r.d.RequestedAt,
-            N(r.d.DecidedBy), r.d.DecidedAt, r.d.DecisionNote, r.d.BookValueAtDisposal, r.d.GainLoss)).ToList(), page, pageSize, total);
+            N(r.d.DecidedBy), r.d.DecidedAt, r.d.DecisionNote, r.d.BookValueAtDisposal, r.d.GainLoss, r.d.RequestedBy)).ToList(), page, pageSize, total);
     }
 
     public async Task<DisposalRow> RequestDisposalAsync(Guid assetId, RequestDisposal req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)

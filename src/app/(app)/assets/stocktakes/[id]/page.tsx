@@ -1,5 +1,6 @@
 "use client";
 
+import { KpiRow } from "@/components/charts/analytics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -32,8 +33,8 @@ type Filter = "unresolved" | "pending" | "found" | "missing" | "elsewhere" | "da
 const RESULT: Record<StocktakeItemRow["result"], [BadgeTone, string]> = { Pending: ["gray", "Not counted"], Found: ["green", "Found"], Missing: ["red", "Missing"], FoundElsewhere: ["orange", "Found elsewhere"], Damaged: ["orange", "Damaged"] };
 const RESOLUTION: Record<StocktakeItemRow["resolution"], string> = { None: "", Corrected: "Location corrected", MarkedLost: "Marked lost", Maintenance: "Sent to maintenance", Explained: "Explained" };
 
-function Tile({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
-  return <Card className="stat"><div><small>{label}</small><div className="v" style={tone ? { color: tone } : undefined}>{value}</div></div></Card>;
+function Tile({ label, value, tone, hint }: { label: string; value: React.ReactNode; tone?: string; hint?: string }) {
+  return <Card className="stat"><div><small>{label}</small><div className="v" style={tone ? { color: tone } : undefined}>{value}</div>{hint && <div className="lbl">{hint}</div>}</div></Card>;
 }
 
 function ResolveDrawer({ stocktakeId, item, onClose, onDone }: { stocktakeId: string; item: StocktakeItemRow | null; onClose: () => void; onDone: () => void }) {
@@ -167,11 +168,11 @@ function Detail() {
           {open && can("stocktake.manage") && <Button variant="primary" onClick={close}>{t("Close count")}</Button>}
         </div>} />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 12, marginBottom: 14 }}>
-        <Tile label={t("Expected")} value={x.expected} /><Tile label={t("Found")} value={`${x.found} (${x.foundPercent}%)`} tone="#16a34a" /><Tile label={t("Not counted")} value={x.pending} />
+      <KpiRow>
+        <Tile label={t("Expected")} value={x.expected} /><Tile label={t("Found")} value={x.found} hint={t("{n}% of expected", { n: x.foundPercent })} tone="#16a34a" /><Tile label={t("Not counted")} value={x.pending} />
         <Tile label={t("Missing")} value={x.missing} tone={x.missing ? "#ef4444" : undefined} /><Tile label={t("Found elsewhere")} value={x.foundElsewhere} /><Tile label={t("Damaged")} value={x.damaged} />
         <Tile label={t("Not on the list")} value={x.unexpected} /><Tile label={t("To resolve")} value={x.unresolved} tone={x.unresolved ? "#f59e0b" : undefined} />
-      </div>
+      </KpiRow>
 
       {(queue.waiting.length > 0 || queue.refused.length > 0 || !online) && (
         <Panel title={online ? t("Scans waiting to be sent") : t("You are offline")} description={online ? undefined : t("Keep scanning. Scans are saved on this device and sent in order when the connection is back.")}>

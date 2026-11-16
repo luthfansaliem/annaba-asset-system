@@ -38,7 +38,9 @@ public class UserProfile
     public string? Phone { get; set; }
     public string? Department { get; set; }
     public string? JobTitle { get; set; }
-    public string Language { get; set; } = "en";
+    /// <summary>Language for people who have not chosen one (en or id). Indonesian unless the deployment sets Api:DefaultLanguage.</summary>
+    public static string DefaultLanguage { get; set; } = "id";
+    public string Language { get; set; } = DefaultLanguage;
     public string Timezone { get; set; } = "Asia/Jakarta";
     public bool NotifyEmail { get; set; } = true;
     public bool NotifySecurity { get; set; } = true;

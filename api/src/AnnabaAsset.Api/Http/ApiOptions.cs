@@ -11,6 +11,8 @@ public sealed class ApiOptions
     /// <summary>Optional: when the database has no users, e-mail a super-admin invitation to this address (see Bootstrap).</summary>
     public string? BootstrapAdminEmail { get; set; }
     public string DevPassword { get; set; } = "Passw0rd!demo";
+    /// <summary>Language (en or id) for sign-in screens and for people who have not chosen one. Default: Indonesian.</summary>
+    public string DefaultLanguage { get; set; } = "id";
     /// <summary>
     /// How many reverse proxies in front of the UI append to X-Forwarded-For. The client IP is the entry this many places from the right:
     /// 1 = one edge proxy such as Coolify's Traefik (default); 2 = a CDN such as Cloudflare in front of it. Entries further left are written by the client and never trusted.

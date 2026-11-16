@@ -27,7 +27,7 @@ const LABEL: Record<DisposalRow["status"], string> = { Requested: "Waiting", App
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
 export default function DisposalsPage() {
-  const { can } = useAuth(); const run = useRun(); const decide = can("disposal.approve");
+  const { can, user } = useAuth(); const run = useRun(); const decide = can("disposal.approve");
   const [status, setStatus] = useState<"Requested" | "all">("Requested"); const [k, setK] = useState(0);
   const [page, setPage] = useState(1);
   const q = useQuery(() => get<Paged<DisposalRow>>("/api/disposals", { status, page, pageSize: 25 }), [status, page, k]);
@@ -47,7 +47,7 @@ export default function DisposalsPage() {
     { key: "g", header: t("Gain / loss"), className: "hide-md", cell: (r) => (r.gainLoss === null ? "—" : <span style={{ color: r.gainLoss < 0 ? "#ef4444" : "#16a34a" }}>{money(r.gainLoss, r.currency)}</span>) },
     { key: "s", header: t("Status"), cell: (r) => <Badge tone={TONE[r.status]}>{t(LABEL[r.status])}</Badge> },
     { key: "r", header: t("Requested by"), className: "hide-md", cell: (r) => r.requestedByName ?? "—" },
-    { key: "x", header: "", cell: (r) => decide && r.status === "Requested" ? <span className="row" style={{ gap: 6 }}><Button size="sm" variant="primary" onClick={() => { setSel({ row: r, approve: true }); setNote(""); setErr(""); }}>{t("Approve")}</Button><Button size="sm" variant="danger-outline" onClick={() => { setSel({ row: r, approve: false }); setNote(""); setErr(""); }}>{t("Reject")}</Button></span> : null },
+    { key: "x", header: "", cell: (r) => decide && r.status === "Requested" && r.requestedById && r.requestedById === user?.id ? <small className="muted">{t("Your request: someone else decides")}</small> : decide && r.status === "Requested" ? <span className="row" style={{ gap: 6 }}><Button size="sm" variant="primary" onClick={() => { setSel({ row: r, approve: true }); setNote(""); setErr(""); }}>{t("Approve")}</Button><Button size="sm" variant="danger-outline" onClick={() => { setSel({ row: r, approve: false }); setNote(""); setErr(""); }}>{t("Reject")}</Button></span> : null },
   ];
   return (
     <Require perm="finance.read">

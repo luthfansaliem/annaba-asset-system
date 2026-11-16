@@ -1,5 +1,6 @@
 "use client";
 
+import { FileButton } from "@/components/ui/file-button";
 import { useEffect, useRef, useState } from "react";
 import { Overlay } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ export function ImportUsersDrawer({ open, onClose, onDone }: { open: boolean; on
         {!done && <>
           <div>
             <label htmlFor="imp-file" className="fl-label">{t("CSV file")}</label>
-            <input id="imp-file" ref={fileRef} type="file" accept=".csv,text/csv" onChange={pick} />
+            <div><FileButton id="imp-file" ref={fileRef} accept=".csv,text/csv" onChange={pick} /></div>
             <p className="field-help">{t("Columns:")}{" "}<code>name</code>, <code>email</code> {t("(required);")}{" "}<code>phone</code>, <code>department</code>, <code>jobTitle</code> {t("(optional). Up to 200 rows.")}{" "}{fileName && <b>{fileName}</b>}{" "}
               <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`} download="users-template.csv">{t("Download a template")}</a></p>
           </div>

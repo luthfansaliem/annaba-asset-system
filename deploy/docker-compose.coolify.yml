@@ -14,6 +14,7 @@ x-api-env: &api-env
   Api__BootstrapAdminEmail: ${BOOTSTRAP_ADMIN_EMAIL:-}
   # reverse proxies in front of the UI that append to X-Forwarded-For: 1 = Coolify's Traefik; 2 = Cloudflare (proxied DNS) in front of it
   Api__ForwardedForHops: ${FORWARDED_FOR_HOPS:-1}
+  Api__DefaultLanguage: ${DEFAULT_LANGUAGE:-id}   # id or en: sign-in screens and new accounts
   Security__CsrfKey: ${SECURITY_CSRF_KEY:?set SECURITY_CSRF_KEY}
   Security__PasswordPepper: ${SECURITY_PASSWORD_PEPPER:?set SECURITY_PASSWORD_PEPPER}
   Security__EncryptionKeys__1: ${SECURITY_ENCRYPTION_KEY:?set SECURITY_ENCRYPTION_KEY}

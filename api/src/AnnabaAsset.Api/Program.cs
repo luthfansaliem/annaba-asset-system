@@ -36,6 +36,7 @@ builder.Services.AddSingleton<IAuthorizationMiddlewareResultHandler, EnvelopeAut
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase);
 
 var app = builder.Build();
+{ var lang = app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.DefaultLanguage?.Trim().ToLowerInvariant(); AnnabaAsset.Domain.Entities.UserProfile.DefaultLanguage = lang is "en" or "id" ? lang : "id"; }
 
 StartupChecks.Validate(app.Services, app.Environment);
 

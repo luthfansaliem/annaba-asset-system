@@ -13,7 +13,7 @@ public sealed class InvitationAdminService(IAppDb db, IClock clock, ITokenServic
 {
     /// <summary>An invitee has no profile yet, so the invitation is written in the language of the person who sends it.</summary>
     private async Task<string> InviterLanguageAsync(SessionPrincipal actor, CancellationToken ct)
-        => await db.Profiles.AsNoTracking().Where(p => p.UserId == actor.UserId).Select(p => p.Language).FirstOrDefaultAsync(ct) ?? "en";
+        => await db.Profiles.AsNoTracking().Where(p => p.UserId == actor.UserId).Select(p => p.Language).FirstOrDefaultAsync(ct) ?? UserProfile.DefaultLanguage;
 
     private static string Link(IAppLinks l, string token) => $"{l.Origin.TrimEnd('/')}/invite?token={Uri.EscapeDataString(token)}";
     private static readonly string[] Statuses = ["pending", "accepted", "expired", "revoked"];

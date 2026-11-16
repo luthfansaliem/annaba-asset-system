@@ -1,5 +1,6 @@
 "use client";
 
+import { Children } from "react";
 import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import type { AnPoint, AnTrend } from "@/lib/api/types";
@@ -15,18 +16,24 @@ const monthName = (key: string) => { const [y, m] = key.split("-").map(Number); 
 /** A headline number. */
 export function Kpi({ label, value, hint, tone, href }: { label: string; value: React.ReactNode; hint?: string; tone?: "warn" | "bad" | "good"; href?: string }) {
   const color = tone === "bad" ? "var(--red, #dc2626)" : tone === "warn" ? "var(--orange, #d97706)" : tone === "good" ? "var(--green, #15803d)" : undefined;
-  return <Card className="stat"><div><small>{label}</small><div className="v" style={{ ...(color ? { color } : {}), overflowWrap: "anywhere", lineHeight: 1.15 }}>{value}</div>{hint && <div className="lbl">{href ? <Link href={href} style={{ color: "var(--blue-ink)", fontWeight: 600 }}>{hint}</Link> : hint}</div>}</div></Card>;
+  // long figures ("IDR 7.57bn", "1 / 45") get a smaller size and may only break at a space, never inside a number
+  const long = typeof value === "string" && value.length > 8;
+  return <Card className="stat"><div style={{ minWidth: 0 }}><small>{label}</small><div className={long ? "v long" : "v"} style={{ ...(color ? { color } : {}), lineHeight: 1.15 }}>{value}</div>{hint && <div className="lbl">{href ? <Link href={href} style={{ color: "var(--blue-ink)", fontWeight: 600 }}>{hint}</Link> : hint}</div>}</div></Card>;
 }
+/** Up to 6 figures share one row; more are split over two even rows, so no card is left alone on a line. Narrow screens wrap freely. */
 export function KpiRow({ children }: { children: React.ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 12, marginBottom: 14 }}>{children}</div>;
+  const n = Children.toArray(children).length;
+  return <div className="kpi-row" style={{ "--cols": n <= 6 ? Math.max(n, 1) : Math.ceil(n / 2) } as React.CSSProperties}>{children}</div>;
 }
 
 /** A titled card for one chart. */
 export function ChartCard({ title, subtitle, children }: { title: string; subtitle?: string; children: React.ReactNode }) {
   return <Card className="panel"><div style={{ marginBottom: 10 }}><b>{title}</b>{subtitle && <div className="field-help" style={{ margin: 0 }}>{subtitle}</div>}</div>{children}</Card>;
 }
+/** Three charts per row; a short last row stretches to fill it, and four charts become two by two, so there are no empty gaps. */
 export function ChartGrid({ children }: { children: React.ReactNode }) {
-  return <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 12, marginBottom: 12 }}>{children}</div>;
+  const n = Children.toArray(children).length;
+  return <div className={`chart-grid ${n === 4 ? "n4" : `r${n % 3}`} ${n % 2 ? "odd" : ""}`}>{children}</div>;
 }
 export const NoData = () => <p className="muted" style={{ margin: 0 }}>{t("Nothing to show yet.")}</p>;
 
@@ -77,6 +84,7 @@ export function Columns({ series, label, format = (n: number) => String(n), heig
 /** A line over months (area under it), for things that carry over from one month to the next, like book value. */
 export function Trendline({ points, label, color = PALETTE[0], format = (n: number) => String(n), height = 170, noDates = false }: { points: AnPoint[]; label: string; color?: string; format?: (n: number) => string; height?: number; noDates?: boolean }) {
   const nm = (l: string) => (noDates ? (l.length > 12 ? l.slice(0, 11) + "…" : l) : monthName(l));
+  if (points.length === 1) return <div className="single-point"><div className="v">{format(points[0].value)}</div><small>{noDates ? points[0].label : monthName(points[0].label)} · {t("The trend appears from the second point on.")}</small></div>;
   if (points.length < 2 || points.every((p) => p.value === 0)) return <NoData />;
   const W = 560, L = 6, B = 22, T = 10; const vals = points.map((p) => p.value); const min = Math.min(...vals); const max = Math.max(...vals); const span = max - min || 1;
   const x = (i: number) => L + (i * (W - L - 6)) / (points.length - 1); const y = (v: number) => T + (height - T - B) * (1 - (v - min) / span);
@@ -100,8 +108,9 @@ export function TrendColumns({ trends, label, format }: { trends: AnTrend[]; lab
   return <>{trends.map((tr, i) => <div key={tr.name}><small>{tr.name}</small><Columns series={[{ name: tr.name, color: PALETTE[i % PALETTE.length], points: tr.points }]} label={`${label} (${tr.name})`} format={format} /></div>)}</>;
 }
 
-/** A single percentage as a bar. */
-export function Gauge({ percent, label }: { percent: number; label: string }) {
+/** A single percentage as a bar. Progress is neutral blue (half-way is not a problem); `graded` colours it as a score (green / amber / red). */
+export function Gauge({ percent, label, graded = false }: { percent: number; label: string; graded?: boolean }) {
   const p = Math.max(0, Math.min(100, percent));
-  return <div role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={label} style={{ height: 10, borderRadius: 5, background: "var(--line, #e5e7eb)" }}><div style={{ width: `${p}%`, height: "100%", borderRadius: 5, background: p >= 95 ? "#16a34a" : p >= 80 ? "#f59e0b" : "#ef4444" }} /></div>;
+  const color = !graded ? (p >= 100 ? "#16a34a" : PALETTE[0]) : p >= 95 ? "#16a34a" : p >= 80 ? "#f59e0b" : "#ef4444";
+  return <div role="progressbar" aria-valuenow={p} aria-valuemin={0} aria-valuemax={100} aria-label={label} style={{ height: 10, borderRadius: 5, background: "var(--line, #e5e7eb)", marginTop: 8 }}><div style={{ width: `${p}%`, height: "100%", borderRadius: 5, background: color }} /></div>;
 }

@@ -7,7 +7,8 @@ export type Lang = "en" | "id";
 const KEY = "annaba-asset-lang";
 const dicts: Record<Lang, Record<string, string>> = { en: {}, id: { ...id, ...idAssets } };
 
-let lang: Lang = "en";
+/** Indonesian is the default; English is available from the switch on the sign-in screens and in Settings. */
+let lang: Lang = "id";
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
 
@@ -24,15 +25,21 @@ export function setLang(next: Lang, persist = true) {
   subs.forEach((f) => f());
 }
 
-/** First load: the saved choice, else the browser's language (Indonesian browsers start in Indonesian). */
-export function initLang() {
+/** The language chosen on this device (sign-in screen switch or Settings), if any. */
+export function savedLang(): Lang | null {
+  if (typeof localStorage === "undefined") return null;
+  const s = localStorage.getItem(KEY);
+  return s === "id" || s === "en" ? s : null;
+}
+
+/** First load: the choice saved on this device, else the deployment's default (Indonesian unless the API says otherwise). */
+export function initLang(fallback: Lang = "id") {
   if (typeof window === "undefined") return;
-  const saved = localStorage.getItem(KEY);
-  setLang(saved === "id" || saved === "en" ? saved : navigator.language?.toLowerCase().startsWith("id") ? "id" : "en", false);
+  setLang(savedLang() ?? fallback, false);
 }
 
 /** Re-renders the caller when the language changes. */
-export function useLang(): Lang { return useSyncExternalStore(subscribe, getLang, () => "en" as Lang); }
+export function useLang(): Lang { return useSyncExternalStore(subscribe, getLang, () => "id" as Lang); }
 
 /**
  * Translate. The English text IS the key, so code reads naturally and a missing translation simply shows English.

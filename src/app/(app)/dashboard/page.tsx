@@ -13,6 +13,8 @@ import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
 import { t } from "@/i18n";
 
+/** "1 receipt" / "3 receipts" in English; Indonesian uses the same text for both. */
+const pl = (n: number, one: string, many: string) => t(n === 1 ? one : many, { n });
 const STATUS: Record<string, string> = { InStock: "In stock", InUse: "In use", InMaintenance: "In maintenance", PendingDisposal: "Pending disposal", Lost: "Lost", Stolen: "Stolen", WrittenOff: "Written off", Disposed: "Disposed", Retired: "Retired" };
 const more = (href: string) => <Link href={href} style={{ display: "inline-flex", alignItems: "center", gap: 4, color: "var(--blue-ink)", fontWeight: 700, fontSize: 12, whiteSpace: "nowrap" }}>{t("Open analytics")}{" "}<ArrowRight size={13} /></Link>;
 const Section = ({ title, href, children }: { title: string; href: string; children: React.ReactNode }) => (
@@ -28,12 +30,12 @@ export default function DashboardPage() {
   const chips: HeroHighlight[] = [];
   const d = q.data;
   if (d) {
-    if (d.mine.overdue) chips.push({ label: t("{n} overdue return(s)", { n: d.mine.overdue }), href: "/my-assets", tone: "warn" });
-    if (d.mine.unconfirmed) chips.push({ label: t("{n} receipt(s) to confirm", { n: d.mine.unconfirmed }), href: "/my-assets", tone: "warn" });
-    if (d.custody?.overdueNow) chips.push({ label: t("{n} overdue return(s) across the company", { n: d.custody.overdueNow }), href: "/assets/analytics", tone: "warn" });
-    if (d.maintenance?.overdue) chips.push({ label: t("{n} overdue work order(s)", { n: d.maintenance.overdue }), href: "/maintenance", tone: "warn" });
-    if (d.register?.warrantyWithin30) chips.push({ label: t("{n} warranty(ies) ending within 30 days", { n: d.register.warrantyWithin30 }), href: "/assets", tone: "info" });
-    if (d.custody?.requestsPending) chips.push({ label: t("{n} request(s) waiting", { n: d.custody.requestsPending }), href: "/asset-requests", tone: "info" });
+    if (d.mine.overdue) chips.push({ label: pl(d.mine.overdue, "{n} overdue return", "{n} overdue returns"), href: "/my-assets", tone: "warn" });
+    if (d.mine.unconfirmed) chips.push({ label: pl(d.mine.unconfirmed, "{n} receipt to confirm", "{n} receipts to confirm"), href: "/my-assets", tone: "warn" });
+    if (d.custody?.overdueNow) chips.push({ label: pl(d.custody.overdueNow, "{n} overdue return across the company", "{n} overdue returns across the company"), href: "/assets/analytics", tone: "warn" });
+    if (d.maintenance?.overdue) chips.push({ label: pl(d.maintenance.overdue, "{n} overdue work order", "{n} overdue work orders"), href: "/maintenance", tone: "warn" });
+    if (d.register?.warrantyWithin30) chips.push({ label: pl(d.register.warrantyWithin30, "{n} warranty ending within 30 days", "{n} warranties ending within 30 days"), href: "/assets", tone: "info" });
+    if (d.custody?.requestsPending) chips.push({ label: pl(d.custody.requestsPending, "{n} request waiting", "{n} requests waiting"), href: "/asset-requests", tone: "info" });
     if (d.stocktake?.open) chips.push({ label: t("A stocktake is open"), href: "/assets/stocktakes", tone: "info" });
     if (!chips.length) chips.push({ label: t("All clear — nothing needs attention"), tone: "ok" });
   }

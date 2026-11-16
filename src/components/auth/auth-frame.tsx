@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Building, Logo } from "@/components/logo";
+import { AssetScene, Logo } from "@/components/logo";
 import { setLang, t, useLang } from "@/i18n";
 
 /** Language switch for screens before sign-in; once signed in the language follows the person's own setting. */
@@ -25,7 +25,7 @@ export function AuthFrame({ children, hero = true, signInLink = false }: { child
           <span className="tag">{t("Asset Management")}</span>
           <h1>{t("Every asset,")}<br />{t("accounted for")}</h1>
           <p className="lead">{t("Know who has what, what it is worth, and keep a complete audit trail — in one place.")}</p>
-          <Building className="building" />
+          <AssetScene className="building" />
         </section>
       )}
       <section className="login-right">

@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { getLang, setLang, t } from "@/i18n";
 import id from "@/i18n/id";
 import { fmtDate, rel } from "@/lib/format";
 
+beforeEach(() => setLang("en", false));
 afterEach(() => setLang("en", false));
 
 describe("t()", () => {

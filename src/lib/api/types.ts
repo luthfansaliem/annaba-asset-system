@@ -47,7 +47,7 @@ export type SystemSettings = {
   lockoutAttempts: number; lockoutMinutes: number; mfaPolicy: "off" | "optional" | "required"; invitationExpiryDays: number; auditRetentionDays: number; emailFrom: string; requireReauthForCritical: boolean;
   emailProvider: string; emailApiKeySet: boolean; emailApiKeySource: "database" | "configuration" | "none";
 };
-export type PublicSettings = { registrationOpen: boolean; passwordMinLength: number; mfaPolicy: string; emailEnabled: boolean; ssoEnabled: boolean; ssoName: string | null };
+export type PublicSettings = { registrationOpen: boolean; passwordMinLength: number; mfaPolicy: string; emailEnabled: boolean; ssoEnabled: boolean; ssoName: string | null; defaultLanguage?: "en" | "id" };
 export type EmailDelivery = { id: string; to: string; subject: string; status: "queued" | "sent" | "failed"; attempts: number; createdAt: string; sentAt: string | null; failedAt: string | null; nextAttemptAt: string | null; lastError: string | null };
 export type EmailDeliveryPage = { summary: { provider: string; configured: boolean; queued: number; sent24h: number; failed7d: number }; data: EmailDelivery[]; page: number; pageSize: number; total: number };
 
@@ -170,7 +170,7 @@ export type FinancePeriod = { period: string; status: "Open" | "Closed"; entries
 export type FinanceSummary = { depreciating: number; belowThreshold: number; noPolicy: number; totals: { currency: string; cost: number; accumulated: number; bookValue: number }[] };
 export type DisposalRow = {
   id: string; assetId: string; tag: string; name: string; kind: string; date: string; proceeds: number; currency: string; note: string | null; status: "Requested" | "Approved" | "Rejected"; requestedByName: string | null;
-  requestedAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; bookValue: number | null; gainLoss: number | null;
+  requestedAt: string; decidedByName: string | null; decidedAt: string | null; decisionNote: string | null; bookValue: number | null; gainLoss: number | null; requestedById?: string | null;
 };
 export type ReportInfo = { key: string; title: string; description: string; needsCost: boolean; filters: string[] };
 export type ReportResult = { key: string; title: string; columns: string[]; rows: (string | null)[][]; truncated: boolean };

@@ -1,5 +1,6 @@
 "use client";
 
+import { FileButton } from "@/components/ui/file-button";
 import { useEffect, useRef, useState } from "react";
 import { Overlay } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
@@ -106,7 +107,7 @@ export function ImportTagsDrawer({ open, onClose, onDone }: { open: boolean; onC
       <div className="stack">
         {err && <div className="form-alert err" role="alert">{err}</div>}
         <Field label={t("List")} htmlFor="it-text"><textarea id="it-text" rows={8} className="textarea" value={text} onChange={(e) => { setText(e.target.value); setCheck(null); }} placeholder={"IT-2026-000001, E2801160600002040E1C2A3B\nIT-2026-000002, E2801160600002040E1C2A3C"} /></Field>
-        <div><input ref={fileRef} type="file" accept=".csv,.txt,text/csv,text/plain" onChange={pick} aria-label={t("Choose a file")} /></div>
+        <div><FileButton ref={fileRef} accept=".csv,.txt,text/csv,text/plain" onChange={pick} ariaLabel={t("Choose a file")} /></div>
         {check && (
           <div className={`form-alert ${check.errors ? "err" : "ok"}`} role="status">
             {check.errors ? t("{n} rows need fixing; nothing will be saved until they are.", { n: check.errors }) : t("All {n} rows are fine.", { n: check.ok })}
@@ -146,7 +147,7 @@ export function BulkReadPanel({ stocktakeId, locations, onDone }: { stocktakeId:
         </div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
           <Button variant="primary" onClick={() => void send()} disabled={busy || !text.trim()}>{busy ? t("Counting…") : t("Count these tags")}</Button>
-          <input type="file" accept=".csv,.txt,text/csv,text/plain" onChange={pick} aria-label={t("Choose a file")} />
+          <FileButton accept=".csv,.txt,text/csv,text/plain" onChange={pick} ariaLabel={t("Choose a file")} />
         </div>
         {err && <div className="form-alert err" role="alert">{err}</div>}
         {res && (

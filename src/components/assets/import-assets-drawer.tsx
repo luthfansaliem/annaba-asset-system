@@ -1,5 +1,6 @@
 "use client";
 
+import { FileButton } from "@/components/ui/file-button";
 import { useEffect, useRef, useState } from "react";
 import { Overlay } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
@@ -44,7 +45,7 @@ export function ImportAssetsDrawer({ open, onClose, onDone }: { open: boolean; o
         {!done && (
           <div>
             <label htmlFor="imp-asset-file" className="fl-label">{t("CSV file")}</label>
-            <input id="imp-asset-file" ref={fileRef} type="file" accept=".csv,text/csv" onChange={pick} />
+            <div><FileButton id="imp-asset-file" ref={fileRef} accept=".csv,text/csv" onChange={pick} /></div>
             <p className="field-help">{t("Columns:")} <code>name</code>, <code>category</code> {t("(required);")} <code>serial_no</code>, <code>status</code>, <code>location</code>, <code>cost_center</code>, <code>acquisition_date</code>, <code>acquisition_cost</code>, <code>currency</code>, <code>warranty_until</code>, <code>notes</code> {t("(optional). Up to 500 rows.")} {fileName && <b>{fileName}</b>}{" "}
               <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(TEMPLATE)}`} download="assets-template.csv">{t("Download a template")}</a></p>
           </div>

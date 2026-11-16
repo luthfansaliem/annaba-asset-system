@@ -1,0 +1,749 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Panduan Pengguna Annaba Asset</title>
+<link rel="stylesheet" href="panduan.css">
+</head>
+<body>
+
+<!-- ═════════ COVER ═════════ -->
+<section class="cover">
+  <div class="strip"></div>
+  <img class="logo" src="img/logo.png" alt="Annaba Digital Indonesia">
+  <div class="head">
+    <div class="kicker">Panduan Pengguna</div>
+    <h1>Annaba Asset</h1>
+    <div class="rule"></div>
+    <p class="lead">Cara memakai aplikasi manajemen aset Annaba, langkah demi langkah: daftar aset, serah terima, stok opname, perawatan, dan penyusutan.</p>
+  </div>
+  <div class="foot">
+    <dl class="cols">
+      <div><dt>Untuk</dt><dd>Karyawan, admin aset, teknisi, keuangan, dan administrator</dd></div>
+      <div><dt>Alamat aplikasi</dt><dd>asset.annabadigital.io</dd></div>
+      <div><dt>Diperbarui</dt><dd>11 November 2026</dd></div>
+    </dl>
+    <div class="small">PT Annaba Digital Indonesia · Gambar layar di panduan ini memakai data contoh.</div>
+  </div>
+</section>
+
+<!-- ═════════ DAFTAR ISI ═════════ -->
+<section class="toc">
+  <h1>Daftar isi</h1>
+  <p class="sub">Bab 1 sampai 3 untuk semua orang. Bab berikutnya cukup dibaca sesuai peran Anda.</p>
+  <ol>
+    <li><span class="n">1</span><div class="row"><span class="t">Tentang Annaba Asset</span><span class="dots"></span><span class="pg" data-toc="1"></span></div><div class="d">Siapa memakai apa · Cara membaca panduan ini</div></li>
+    <li><span class="n">2</span><div class="row"><span class="t">Memulai</span><span class="dots"></span><span class="pg" data-toc="2"></span></div><div class="d">Masuk pertama kali · Susunan menu · Dasbor · Verifikasi dua langkah · Profil dan pengaturan</div></li>
+    <li><span class="n">3</span><div class="row"><span class="t">Untuk semua karyawan: Aset Saya</span><span class="dots"></span><span class="pg" data-toc="3"></span></div><div class="d">Aset Saya · Konfirmasi penerimaan · Melaporkan masalah · Permintaan Aset</div></li>
+    <li><span class="n">4</span><div class="row"><span class="t">Daftar Aset</span><span class="dots"></span><span class="pg" data-toc="4"></span></div><div class="d">Data acuan · Mendaftarkan aset · Halaman detail · Mencari dan menyaring · Impor dan ekspor · Label QR · Tag RFID · Arsip</div></li>
+    <li><span class="n">5</span><div class="row"><span class="t">Serah terima aset</span><span class="dots"></span><span class="pg" data-toc="5"></span></div><div class="d">Menyerahkan · Menerima kembali · Pindah tangan · Status aset · Meninjau permintaan · Karyawan keluar</div></li>
+    <li><span class="n">6</span><div class="row"><span class="t">Stok Opname</span><span class="dots"></span><span class="pg" data-toc="6"></span></div><div class="d">Memulai hitungan · Memindai · Saat offline · Menyelesaikan selisih · Menutup · Jadwal berulang</div></li>
+    <li><span class="n">7</span><div class="row"><span class="t">Perawatan</span><span class="dots"></span><span class="pg" data-toc="7"></span></div><div class="d">Perintah kerja · Mengerjakan (teknisi) · Menutup · Jadwal perawatan rutin · Memantau kinerja</div></li>
+    <li><span class="n">8</span><div class="row"><span class="t">Keuangan</span><span class="dots"></span><span class="pg" data-toc="8"></span></div><div class="d">Pengaturan awal · Kebijakan per aset · Proses bulanan · Koreksi · Penyusutan fiskal · Pelepasan aset</div></li>
+    <li><span class="n">9</span><div class="row"><span class="t">Laporan dan analitik</span><span class="dots"></span><span class="pg" data-toc="9"></span></div><div class="d">Laporan standar · Analitik per modul</div></li>
+    <li><span class="n">10</span><div class="row"><span class="t">Untuk administrator</span><span class="dots"></span><span class="pg" data-toc="10"></span></div><div class="d">Pengguna dan undangan · Peran dan izin · Tinjauan akses · Penutupan akun · Pemantauan · Pengaturan dan integrasi</div></li>
+    <li><span class="n">11</span><div class="row"><span class="t">Alur proses dari ujung ke ujung</span><span class="dots"></span><span class="pg" data-toc="11"></span></div><div class="d">Perjalanan satu aset · Rutinitas tiap peran · Contoh: laptop untuk karyawan baru</div></li>
+    <li><span class="n">12</span><div class="row"><span class="t">Pertanyaan umum dan istilah</span><span class="dots"></span><span class="pg" data-toc="12"></span></div><div class="d">Pertanyaan yang sering muncul · Daftar istilah · Butuh bantuan</div></li>
+  </ol>
+</section>
+
+<!-- ═════════ BAB 1 ═════════ -->
+<section class="chapter" data-ch="1">
+  <header><div class="bab">Bab 1</div><h1>Tentang Annaba Asset</h1></header>
+
+  <p>Annaba Asset adalah satu daftar aset yang bisa dipercaya untuk seluruh organisasi: perangkat IT, kendaraan, mesin, furnitur, dan bangunan. Aplikasi ini mencatat setiap aset sejak diterima sampai dilepas. Alamatnya <code>asset.annabadigital.io</code> dan dibuka lewat peramban di komputer maupun ponsel.</p>
+  <p>Tiga hal yang membedakannya dari lembar kerja atau formulir kertas:</p>
+  <ul>
+    <li><b>Satu sumber data.</b> Setiap aset punya satu tag, satu status, satu lokasi, dan paling banyak satu pemegang. Serah terima, perawatan, dan penyusutan memakai data yang sama.</li>
+    <li><b>Setiap perubahan punya jejak.</b> Siapa menyerahkan, siapa menerima, siapa menyetujui, kapan, dan dengan alasan apa tersimpan dan tidak bisa dihapus.</li>
+    <li><b>Setiap orang hanya melihat bagiannya.</b> Menu menyesuaikan peran. Nilai dan biaya aset hanya tampil bagi yang berhak.</li>
+  </ul>
+
+  <h2>Siapa memakai apa</h2>
+  <table>
+    <thead><tr><th style="width:23%">Peran</th><th style="width:44%">Yang dikerjakan di sini</th><th>Manfaatnya</th></tr></thead>
+    <tbody>
+      <tr><td>Karyawan</td><td>Melihat aset yang dipegang, mengonfirmasi tanda terima, meminta perlengkapan, melaporkan aset rusak atau hilang</td><td>Tahu persis apa yang menjadi tanggung jawabnya</td></tr>
+      <tr><td>Admin aset (Asset Custodian)</td><td>Mendaftarkan aset, mencetak label, menyerahkan dan menerima kembali aset, meninjau permintaan, ikut menghitung stok opname</td><td>Serah terima tercatat rapi dengan berita acara</td></tr>
+      <tr><td>Asset Manager</td><td>Mengelola data acuan, stok opname, perawatan, laporan, dan mengajukan pelepasan aset</td><td>Gambaran lengkap seluruh aset di satu layar</td></tr>
+      <tr><td>Teknisi</td><td>Mengerjakan perintah kerja, mencentang daftar periksa, mencatat biaya</td><td>Daftar pekerjaan jelas, riwayat perbaikan tersimpan</td></tr>
+      <tr><td>Keuangan (Finance Controller)</td><td>Mengatur penyusutan, menjalankan dan menutup bulan, menyetujui pelepasan</td><td>Angka siap diekspor ke sistem akuntansi</td></tr>
+      <tr><td>Auditor</td><td>Membaca daftar aset, hasil stok opname, keuangan, laporan, dan log audit</td><td>Bukti audit tersedia tanpa meminta ke banyak orang</td></tr>
+      <tr><td>Administrator</td><td>Mengundang pengguna, mengatur peran, memantau keamanan, mengatur integrasi</td><td>Akses terkendali dan dapat diaudit</td></tr>
+    </tbody>
+  </table>
+  <p>Satu orang bisa memegang lebih dari satu peran. Seorang Asset Manager, misalnya, tetap memakai <b>Aset Saya</b> untuk aset yang ia pegang sendiri.</p>
+
+  <h2>Cara membaca panduan ini</h2>
+  <p>Nama menu dan tombol ditulis <b>tebal</b>, persis seperti di layar berbahasa Indonesia. Tanda panah berarti urutan klik: <b>Aset → Daftar Aset</b> artinya buka grup Aset, lalu pilih Daftar Aset. Bab 2 dan 3 untuk semua orang; bab berikutnya cukup dibaca sesuai peran Anda.</p>
+  <p>Bila sebuah menu atau tombol di panduan ini tidak terlihat di layar Anda, berarti peran Anda tidak memiliki izinnya.</p>
+</section>
+
+<!-- ═════════ BAB 2 ═════════ -->
+<section class="chapter" data-ch="2">
+  <header><div class="bab">Bab 2</div><h1>Memulai</h1></header>
+
+  <p>Akun dibuat lewat undangan, bukan pendaftaran sendiri. Anda menerima e-mail undangan, membuat kata sandi sendiri, lalu masuk.</p>
+
+  <h2>Masuk pertama kali</h2>
+  <ol class="steps">
+    <li>Buka e-mail undangan dan klik tautannya. Tautan berlaku 7 hari dan hanya bisa dipakai sekali.</li>
+    <li>Isi nama lengkap dan buat kata sandi. Kata sandi tidak boleh mengandung nama atau e-mail Anda.</li>
+    <li>Masuk di <code>asset.annabadigital.io</code> dengan e-mail dan kata sandi itu. Bila organisasi memakai SSO, klik tombol <b>Masuk dengan …</b> di halaman yang sama.</li>
+  </ol>
+  <figure class="narrow">
+    <img src="img/login.png" alt="Halaman masuk">
+    <figcaption>Halaman masuk. Pilihan bahasa ada di kanan atas.</figcaption>
+  </figure>
+  <p>Lupa kata sandi: klik <b>Lupa password?</b> di halaman masuk, lalu ikuti tautan di e-mail yang dikirim. Semua sesi lain otomatis dikeluarkan setelah kata sandi diganti. Terlalu banyak percobaan masuk yang salah akan diblokir sementara; tunggu beberapa menit lalu coba lagi.</p>
+
+  <h2>Susunan menu</h2>
+  <p>Menu di sisi kiri dikelompokkan menurut pekerjaan. Anda hanya melihat grup yang boleh Anda buka.</p>
+  <table>
+    <thead><tr><th style="width:21%">Grup menu</th><th style="width:50%">Isinya</th><th>Siapa yang melihat</th></tr></thead>
+    <tbody>
+      <tr><td>Dasbor</td><td>Ringkasan hari ini</td><td>Semua</td></tr>
+      <tr><td>Aset</td><td>Daftar Aset, Analitik, Kategori, Stok Opname, Laporan, Vendor, Model, Lokasi, Pusat Biaya</td><td>Admin aset, Asset Manager, auditor</td></tr>
+      <tr><td>Perawatan</td><td>Perintah Kerja, Jadwal, Analitik</td><td>Asset Manager, teknisi, admin aset</td></tr>
+      <tr><td>Keuangan</td><td>Penyusutan, Penyusutan fiskal, Pelepasan, Analitik</td><td>Keuangan, Asset Manager, auditor</td></tr>
+      <tr><td>Identitas &amp; Akses</td><td>Pengguna, Undangan, Peran, Izin, Matriks Akses, Permintaan Akses, Tinjauan Akses, Penutupan Akun, Sesi &amp; Perangkat</td><td>Administrator. Permintaan Akses dan Sesi &amp; Perangkat: semua</td></tr>
+      <tr><td>Pemantauan</td><td>Log Audit, Peristiwa Keamanan</td><td>Auditor dan administrator</td></tr>
+      <tr><td>Pribadi</td><td>Profil Saya, Aset Saya, Permintaan Aset, Pengaturan</td><td>Semua</td></tr>
+      <tr><td>Administrasi</td><td>Pengaturan Sistem, Kebijakan Keamanan, Pengiriman Email, Integrasi, Tenant</td><td>Administrator</td></tr>
+    </tbody>
+  </table>
+  <p>Tombol aksi utama sebuah halaman, misalnya <b>Tambah Aset</b>, selalu berada di kanan atas halaman itu, bukan di menu.</p>
+
+  <h2>Dasbor</h2>
+  <p><b>Dasbor</b> adalah halaman pertama setelah masuk. Isinya menyesuaikan peran Anda.</p>
+  <figure class="mid">
+    <img src="img/dasbor.png" alt="Dasbor">
+    <figcaption>Dasbor: pengingat, aset yang Anda pegang, dan ringkasan daftar aset.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Pengingat</b> di bagian atas: tanda terima yang perlu dikonfirmasi, garansi yang berakhir dalam 30 hari, dan stok opname yang sedang terbuka.</li>
+    <li><b>Aset yang Anda pegang</b>: jumlahnya, yang jatuh tempo kembali dalam 7 hari, dan yang terlambat.</li>
+    <li><b>Register</b>, kustodian, perawatan, dan keuangan: ringkasan tiap modul yang boleh Anda lihat. Tautan <b>Buka analitik</b> membawa Anda ke grafik lengkap.</li>
+  </ul>
+
+  <h2>Bagian atas layar</h2>
+  <ul>
+    <li><b>Cari apa saja...</b> (pintasan Ctrl+K atau Cmd+K) membuka halaman atau orang dengan cepat.</li>
+    <li>Ikon bulan atau matahari mengganti tema gelap dan terang.</li>
+    <li>Menu nama Anda di kanan atas berisi <b>Profil Saya</b>, <b>Kunci layar</b> (mengunci layar tanpa keluar), dan <b>Keluar</b>.</li>
+  </ul>
+
+  <h2>Verifikasi dua langkah (MFA)</h2>
+  <ol class="steps">
+    <li>Buka <b>Pribadi → Profil Saya</b>, bagian <b>Verifikasi dua langkah (TOTP)</b>, lalu klik <b>Siapkan authenticator</b>. MFA sangat disarankan, terutama bagi pemegang peran keuangan dan administrator.</li>
+    <li>Pindai kode QR dengan aplikasi autentikator di ponsel, masukkan kode 6 digit, lalu klik <b>Verifikasi &amp; aktifkan</b>.</li>
+    <li>Simpan kode pemulihan yang ditampilkan. Tiap kode hanya berlaku sekali dan tidak ditampilkan lagi. Kode ini dipakai bila ponsel Anda hilang.</li>
+  </ol>
+
+  <h2>Profil dan pengaturan</h2>
+  <ul>
+    <li><b>Pribadi → Profil Saya</b>: data diri, foto, ganti e-mail, dan ganti kata sandi.</li>
+    <li><b>Pribadi → Pengaturan</b>: bahasa (<b>Bahasa Indonesia</b> atau <b>English</b>), zona waktu, notifikasi, dan kunci otomatis.</li>
+    <li><b>Identitas &amp; Akses → Sesi &amp; Perangkat</b>: perangkat yang sedang masuk dengan akun Anda. Keluarkan perangkat yang tidak Anda kenali.</li>
+  </ul>
+</section>
+
+<!-- ═════════ BAB 3 ═════════ -->
+<section class="chapter" data-ch="3">
+  <header><div class="bab">Bab 3</div><h1>Untuk semua karyawan: Aset Saya</h1></header>
+
+  <p>Semua pengguna punya dua menu di grup <b>Pribadi</b>: <b>Aset Saya</b> untuk aset yang sedang dipegang, dan <b>Permintaan Aset</b> untuk meminta perlengkapan.</p>
+
+  <h2>Aset Saya</h2>
+  <p>Halaman ini menampilkan setiap aset yang sedang Anda pegang: tag, nama, lokasi, sejak kapan, batas pengembalian, kondisi, dan nomor tanda terimanya.</p>
+  <figure class="crop c65">
+    <img src="img/aset-saya.png" alt="Aset Saya">
+    <figcaption>Aset Saya. Setiap aset punya tombol Konfirmasi penerimaan dan Laporkan masalah.</figcaption>
+  </figure>
+
+  <h2>Konfirmasi penerimaan</h2>
+  <p>Setiap kali aset diserahkan kepada Anda, sistem membuat berita acara bernomor <code>BA-TAHUN-NOMOR</code> dan mengirim e-mail pemberitahuan.</p>
+  <ol class="steps">
+    <li>Buka <b>Pribadi → Aset Saya</b>. Aset yang baru diserahkan bertanda <b>Belum dikonfirmasi</b>.</li>
+    <li>Periksa barangnya: tag, nomor seri, dan kondisinya sesuai dengan yang tertulis.</li>
+    <li>Klik <b>Konfirmasi penerimaan</b>. Bila ada beberapa, klik <b>Konfirmasi semua tanda terima</b> di kanan atas.</li>
+  </ol>
+  <p>Klik nomor tanda terima untuk membuka berita acara serah terima. Berita acara bisa dicetak lengkap dengan kolom tanda tangan.</p>
+
+  <h2>Melaporkan masalah</h2>
+  <ol class="steps">
+    <li>Di <b>Aset Saya</b>, klik <b>Laporkan masalah</b> pada aset yang bermasalah.</li>
+    <li>Pilih <b>Rusak</b> atau <b>Hilang atau dicuri</b>.</li>
+    <li>Ceritakan kejadiannya (minimal 10 karakter), lalu klik <b>Kirim laporan</b>.</li>
+  </ol>
+  <p>Laporan ditinjau oleh admin aset. Bila laporan rusak disetujui, aset ditarik dari Anda dan masuk perawatan. Bila laporan hilang disetujui, aset ditandai hilang dan dilepas dari nama Anda.</p>
+
+  <h2>Permintaan Aset</h2>
+  <ol class="steps">
+    <li>Buka <b>Pribadi → Permintaan Aset</b>. Formulir <b>Minta perlengkapan</b> ada di bagian atas halaman.</li>
+    <li>Pilih <b>Apa yang Anda butuhkan?</b>, isi <b>Dibutuhkan sebelum</b> dan <b>Mengapa Anda membutuhkannya?</b> (minimal 10 karakter).</li>
+    <li>Klik <b>Kirim permintaan</b>.</li>
+  </ol>
+  <figure>
+    <img src="img/permintaan-aset.png" alt="Permintaan Aset">
+    <figcaption>Permintaan Aset: formulir permintaan, daftar permintaan Anda, dan bagian tinjauan bagi penyetuju.</figcaption>
+  </figure>
+  <p>Pantau statusnya di <b>Permintaan saya</b>: menunggu, disetujui, ditolak, dibatalkan, atau terpenuhi (aset sudah diserahkan). Permintaan yang masih menunggu bisa Anda batalkan.</p>
+</section>
+
+<!-- ═════════ BAB 4 ═════════ -->
+<section class="chapter" data-ch="4">
+  <header><div class="bab">Bab 4</div><h1>Daftar Aset</h1></header>
+
+  <p>Daftar Aset adalah sumber data utama. Data acuan disiapkan sekali di awal, lalu aset didaftarkan satu per satu, beberapa sekaligus, atau lewat impor CSV. Bab ini untuk admin aset dan Asset Manager.</p>
+  <figure>
+    <img src="img/daftar-aset.png" alt="Daftar Aset">
+    <figcaption>Daftar Aset: tombol aksi di kanan atas, ringkasan, saringan, dan tabel aset.</figcaption>
+  </figure>
+
+  <h2>Data acuan (sekali di awal)</h2>
+  <p>Disiapkan oleh Asset Manager, dengan urutan berikut:</p>
+  <ol class="steps">
+    <li><b>Kategori.</b> <b>Aset → Kategori → Tambah Kategori</b>. Isi nama, <b>Awalan tag</b> (2–6 huruf atau angka, misalnya <code>LTP</code> untuk laptop), <b>Umur manfaat default (bulan)</b>, dan <b>Perlu perawatan</b>. Di <b>Kolom tambahan</b>, klik <b>Tambah kolom</b> untuk data khusus kategori itu, misalnya RAM atau nomor polisi.</li>
+    <li><b>Lokasi.</b> <b>Aset → Lokasi → Tambah Lokasi</b>. Buat berjenjang: cabang, gedung, lantai, ruangan.</li>
+    <li><b>Pusat Biaya.</b> <b>Aset → Pusat Biaya → Tambah Pusat Biaya</b>: departemen atau anggaran pemilik aset.</li>
+    <li><b>Vendor dan Model</b> (opsional). Pemasok dan model barang, agar pengisian aset serupa lebih cepat.</li>
+  </ol>
+  <p>Data acuan tidak dihapus, hanya <b>Arsipkan</b>. Data yang diarsipkan tidak bisa dipilih untuk aset baru, tetapi aset lama tetap terhubung. Awalan tag tidak bisa diubah setelah kategorinya dipakai.</p>
+
+  <h2>Mendaftarkan aset</h2>
+  <ol class="steps">
+    <li>Buka <b>Aset → Daftar Aset</b>, klik <b>Tambah Aset</b>.</li>
+    <li>Pilih <b>Kategori</b> dan isi <b>Nama</b> (keduanya wajib). Lengkapi nomor seri, model, vendor, lokasi, pusat biaya, status awal, tanggal dan biaya perolehan, garansi sampai, dan catatan.</li>
+    <li>Klik <b>Daftarkan aset</b>. Tag dibuat otomatis, misalnya <code>LTP-2026-000001</code>. Tag tidak bisa diubah dan tidak pernah dipakai dua kali.</li>
+  </ol>
+  <p>Cara cepat lainnya:</p>
+  <ul>
+    <li><b>Buat beberapa</b>: 2–100 aset identik sekaligus, misalnya 20 kursi. Semua tersimpan atau tidak sama sekali.</li>
+    <li><b>Duplikat</b> (di halaman detail): formulir terisi dari aset lain, tanpa nomor seri.</li>
+    <li><b>Impor CSV</b>: untuk memasukkan data aset lama dalam jumlah banyak.</li>
+  </ul>
+
+  <h2>Halaman detail aset</h2>
+  <p>Klik satu aset untuk membuka detailnya. Semua tindakan terhadap aset dimulai dari halaman ini.</p>
+  <figure>
+    <img src="img/detail-aset.png" alt="Detail aset">
+    <figcaption>Detail aset: tombol aksi di atas, lalu tab Ringkasan, Kustodian, File, Keuangan, dan Riwayat.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th style="width:24%">Tab</th><th>Isinya</th></tr></thead>
+    <tbody>
+      <tr><td>Ringkasan</td><td>Data aset, pemegang, lokasi, tag RFID, dan komponen yang menjadi bagian aset ini</td></tr>
+      <tr><td>Kustodian</td><td>Pemegang saat ini dan riwayat serah terima beserta nomor berita acaranya</td></tr>
+      <tr><td>File</td><td>Foto (PNG, JPEG, WebP, maksimal 5 MB) dan dokumen (PDF, DOCX, XLSX, maksimal 10 MB) seperti faktur dan kartu garansi. Satu foto bisa dijadikan sampul</td></tr>
+      <tr><td>Keuangan</td><td>Kebijakan penyusutan dan nilai buku, hanya bagi yang berhak</td></tr>
+      <tr><td>Riwayat</td><td>Semua yang pernah terjadi pada aset, terbaru di atas. Tidak bisa diubah atau dihapus</td></tr>
+    </tbody>
+  </table>
+  <p>Bila dua orang mengubah aset yang sama bersamaan, orang kedua mendapat pesan bahwa data baru saja diubah. Muat ulang halaman, lalu ulangi perubahan Anda.</p>
+
+  <h2>Mencari dan menyaring</h2>
+  <p>Ketik tag, nama, atau nomor seri di kotak pencarian. Saring menurut kategori, status, lokasi, pemegang, dan garansi. Angka ringkasan di atas tabel (<b>Garansi berakhir dalam 30 hari</b>, <b>Garansi habis</b>) bisa diklik untuk langsung menyaring. Saringan tersimpan di alamat halaman, jadi tautannya bisa dibagikan ke rekan.</p>
+
+  <h2>Impor dan ekspor CSV</h2>
+  <ol class="steps">
+    <li>Di <b>Daftar Aset</b>, klik <b>Impor CSV</b>, lalu <b>Unduh templat</b>.</li>
+    <li>Isi kolom <code>name</code> dan <code>category</code> (wajib). Kolom lain opsional: <code>serial_no</code>, <code>status</code>, <code>location</code>, <code>cost_center</code>, <code>acquisition_date</code>, <code>acquisition_cost</code>, <code>currency</code>, <code>warranty_until</code>, <code>notes</code>. Maksimal 500 baris per berkas.</li>
+    <li>Pilih berkasnya, lalu klik <b>Periksa file</b>. Sistem menampilkan baris yang bermasalah beserta alasannya. Belum ada yang tersimpan sampai Anda mengonfirmasi.</li>
+  </ol>
+  <p><b>Ekspor CSV</b> mengunduh aset sesuai saringan yang sedang aktif. Kolom biaya hanya ada bila Anda boleh melihat biaya. Bila datanya terlalu banyak untuk satu berkas, sistem menolak dan meminta Anda mempersempit saringan; sistem tidak pernah memberikan berkas yang terpotong.</p>
+
+  <h2>Label QR</h2>
+  <ol class="steps">
+    <li>Untuk satu aset, klik <b>Cetak label</b> di halaman detailnya. Untuk banyak aset, centang baris-barisnya di Daftar Aset, lalu klik <b>Cetak label</b>.</li>
+    <li>Periksa label di halaman <b>Label aset</b>, lalu klik <b>Cetak</b>.</li>
+    <li>Tempel satu label pada setiap aset. Memindai kode QR dengan kamera ponsel membuka halaman aset itu.</li>
+  </ol>
+
+  <h2>Tag RFID (opsional)</h2>
+  <p>RFID dipakai untuk menghitung banyak aset sekaligus dengan pembaca genggam. Kode tag hanya mengenali aset; membacanya tidak mengubah apa pun.</p>
+  <ul>
+    <li><b>Satu aset</b>: di detail aset, bagian <b>Tag RFID</b>, klik <b>Pasang tag</b>. Baca tag dengan pembaca, atau ketik kodenya, lalu tekan Enter.</li>
+    <li><b>Banyak aset</b>: di Daftar Aset, klik <b>Impor tag RFID</b>. Isi satu baris per aset: tag aset, lalu kode tag RFID.</li>
+    <li><b>Mengganti</b>: klik <b>Ganti tag</b>. Tag lama dinonaktifkan dan tidak bisa dipakai lagi untuk aset mana pun.</li>
+  </ul>
+
+  <h2>Mengarsipkan aset</h2>
+  <p>Aset tidak pernah dihapus. Klik <b>Arsipkan</b> bila aset salah input atau tidak relevan lagi; riwayatnya tetap ada dan aset bisa dipulihkan kapan saja. Untuk aset yang dijual, dihibahkan, atau dibuang, gunakan <b>Ajukan pelepasan</b> (bab 8), bukan arsip.</p>
+</section>
+
+<!-- ═════════ BAB 5 ═════════ -->
+<section class="chapter" data-ch="5">
+  <header><div class="bab">Bab 5</div><h1>Serah terima aset</h1></header>
+
+  <p>Setiap aset dipegang paling banyak oleh satu orang. Setiap serah terima tercatat di riwayat aset dan mendapat nomor berita acara <code>BA-TAHUN-NOMOR</code>. Bab ini untuk admin aset dan Asset Manager.</p>
+
+  <h2>Menyerahkan aset</h2>
+  <ol class="steps">
+    <li>Buka detail aset yang berstatus <b>Di gudang</b>, klik <b>Serahkan</b>.</li>
+    <li>Cari penerimanya lewat nama atau e-mail.</li>
+    <li>Pilih <b>Kondisi</b> (<b>Baik</b>, <b>Cukup</b>, atau <b>Rusak</b>). Isi <b>Kembalikan sebelum</b> bila aset dipinjam sementara, dan tambahkan catatan.</li>
+    <li>Klik <b>Serahkan</b>. Status aset menjadi <b>Digunakan</b>, penerima mendapat e-mail, dan berita acara dibuat.</li>
+  </ol>
+  <figure class="crop c55">
+    <img src="img/kustodian.png" alt="Tab Kustodian">
+    <figcaption>Tab Kustodian: pemegang saat ini, kondisi, catatan, dan nomor tanda terima.</figcaption>
+  </figure>
+
+  <h2>Menerima kembali</h2>
+  <ol class="steps">
+    <li>Di detail aset, klik <b>Terima kembali</b>.</li>
+    <li>Pilih <b>Kondisi saat kembali</b>.</li>
+    <li>Konfirmasi. Status menjadi <b>Di gudang</b>. Aset yang kembali dalam kondisi <b>Rusak</b> otomatis masuk perawatan.</li>
+  </ol>
+
+  <h2>Pindah tangan</h2>
+  <p>Gunakan <b>Pindah tangan</b> bila aset berpindah langsung dari satu orang ke orang lain tanpa kembali ke gudang. Pilih <b>Pemegang baru</b>, kondisi, dan bila perlu lokasi atau pusat biaya baru. Pemegang lama dilepas dan pemegang baru dicatat dalam satu langkah, jadi aset tidak pernah tanpa pemegang. Pemegang baru mendapat berita acara baru.</p>
+
+  <h2>Status aset</h2>
+  <p>Klik <b>Ubah status</b> untuk perubahan di luar serah terima, misalnya menandai aset hilang. Sistem hanya menawarkan perpindahan yang diizinkan.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 760 462" role="img" aria-label="Perpindahan status aset">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b9c0cf"/></marker></defs>
+      <text x="24" y="30" font-size="14" font-weight="700" fill="#101c4c">Status aset hanya berpindah lewat jalur yang diizinkan</text>
+      <g fill="none" stroke="#b9c0cf" stroke-width="1.25">
+        <path d="M268 86H492" marker-end="url(#arr)"/>
+        <path d="M492 102H268" marker-end="url(#arr)"/>
+        <path d="M210 118V194H292" marker-start="url(#arr)" marker-end="url(#arr)"/>
+        <path d="M550 118V194H468" marker-start="url(#arr)" marker-end="url(#arr)"/>
+        <path d="M140 118V280" marker-start="url(#arr)" marker-end="url(#arr)"/>
+        <path d="M360 218V304H268" marker-end="url(#arr)"/>
+        <path d="M400 218V304H492" marker-end="url(#arr)"/>
+        <path d="M620 118V280" marker-end="url(#arr)"/>
+        <path d="M180 328V390" marker-end="url(#arr)"/>
+        <path d="M580 328V390" marker-end="url(#arr)"/>
+      </g>
+      <g font-size="13" font-weight="700" fill="#101c4c" text-anchor="middle">
+        <rect x="92" y="70" width="176" height="48" rx="8" fill="#e8f0fd" stroke="#2463e0" stroke-width="2"/><text x="180" y="98">Di gudang</text>
+        <rect x="492" y="70" width="176" height="48" rx="8" fill="#e8f0fd" stroke="#2463e0" stroke-width="2"/><text x="580" y="98">Digunakan</text>
+        <rect x="292" y="170" width="176" height="48" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/><text x="380" y="198">Dalam perawatan</text>
+        <rect x="92" y="280" width="176" height="48" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/><text x="180" y="308">Menunggu pelepasan</text>
+        <rect x="492" y="280" width="176" height="48" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/><text x="580" y="308">Hilang / Dicuri</text>
+        <rect x="92" y="390" width="176" height="48" rx="8" fill="#eef0f4" stroke="#b9c0cf" stroke-width="1.25"/><text x="180" y="418">Dilepas</text>
+        <rect x="492" y="390" width="176" height="48" rx="8" fill="#eef0f4" stroke="#b9c0cf" stroke-width="1.25"/><text x="580" y="418">Dihapusbukukan</text>
+      </g>
+      <g font-size="11.5" fill="#5b6785">
+        <text x="380" y="80" text-anchor="middle">serahkan</text>
+        <text x="380" y="120" text-anchor="middle">terima kembali</text>
+        <text x="132" y="196" text-anchor="end">ajukan /</text>
+        <text x="132" y="212" text-anchor="end">ditolak</text>
+        <text x="628" y="196">hilang /</text>
+        <text x="628" y="212">dicuri</text>
+        <text x="190" y="364">disetujui Keuangan</text>
+        <text x="590" y="364">tidak ditemukan</text>
+      </g>
+    </svg>
+    <figcaption>Perpindahan status aset. Kotak abu-abu adalah status akhir.</figcaption>
+  </figure>
+  <p>Perpindahan ke <b>Hilang</b>, <b>Dicuri</b>, <b>Dalam perawatan</b>, <b>Menunggu pelepasan</b>, dan <b>Dihapusbukukan</b> wajib diberi alasan. Aset yang hilang lalu ditemukan kembali dikembalikan ke <b>Di gudang</b>.</p>
+
+  <h2>Meninjau permintaan karyawan</h2>
+  <p>Permintaan dan laporan dari karyawan (bab 3) masuk ke <b>Pribadi → Permintaan Aset</b>, bagian <b>Tinjau permintaan</b>.</p>
+  <table>
+    <thead><tr><th style="width:27%">Jenis</th><th>Yang Anda lakukan</th><th style="width:36%">Akibat bila disetujui</th></tr></thead>
+    <tbody>
+      <tr><td>Permintaan perlengkapan</td><td>Klik <b>Setujui</b>, lalu di tab <b>Perlu diserahkan</b> klik <b>Serahkan</b> dan pilih aset dari stok. Atau <b>Tolak</b> dengan alasan</td><td>Aset diserahkan ke pemohon dan permintaan otomatis terpenuhi</td></tr>
+      <tr><td>Laporan rusak</td><td><b>Setujui</b> atau <b>Tolak</b></td><td>Aset ditarik dari pemegang dan masuk perawatan</td></tr>
+      <tr><td>Laporan hilang atau dicuri</td><td><b>Setujui</b> atau <b>Tolak</b></td><td>Aset ditandai hilang dan dilepas dari pemegang</td></tr>
+    </tbody>
+  </table>
+  <p>Anda tidak bisa memutuskan permintaan Anda sendiri.</p>
+
+  <h2>Karyawan keluar</h2>
+  <p>Penutupan akun seorang karyawan tidak bisa disetujui selama ia masih memegang aset. Terima kembali semua asetnya lebih dulu. Laporan <b>Aset menurut pemegang</b> (bab 9) menunjukkan apa saja yang masih ia pegang.</p>
+</section>
+
+<!-- ═════════ BAB 6 ═════════ -->
+<section class="chapter" data-ch="6">
+  <header><div class="bab">Bab 6</div><h1>Stok Opname</h1></header>
+
+  <p>Stok opname mencocokkan daftar aset dengan barang yang benar-benar ada di lapangan. Hitungan baru bisa ditutup setelah semua selisih diselesaikan. Asset Manager mengelola hitungan; admin aset dan petugas lapangan ikut memindai.</p>
+  <figure>
+    <img src="img/stok-opname.png" alt="Halaman hitungan stok opname">
+    <figcaption>Halaman hitungan: ringkasan hasil, kotak Pindai, dan Baca banyak tag.</figcaption>
+  </figure>
+
+  <h2>Memulai hitungan</h2>
+  <ol class="steps">
+    <li>Buka <b>Aset → Stok Opname</b>, klik <b>Mulai hitungan</b>.</li>
+    <li>Beri nama, misalnya “Opname Kantor Pusat Q4 2026”.</li>
+    <li>Tentukan cakupannya: <b>Hanya lokasi ini (dan isinya)</b> dan/atau <b>Hanya kategori ini</b>. Kosongkan untuk semua aset.</li>
+    <li>Untuk pemeriksaan acak, isi <b>Pemeriksaan acak: persentase aset yang dihitung (%)</b>. Kosongkan untuk menghitung semuanya.</li>
+    <li>Klik <b>Mulai hitungan</b>. Daftar aset yang harus ditemukan dibekukan saat itu, sehingga perubahan berikutnya tidak menggeser patokan.</li>
+  </ol>
+
+  <h2>Memindai aset</h2>
+  <ol class="steps">
+    <li>Buka hitungan, lalu pilih ruangan di <b>Saya menghitung di</b>.</li>
+    <li>Di kotak <b>Pindai</b>, pindai label QR dengan scanner atau <b>Pindai dengan kamera</b>, pindai tag RFID, atau ketik tag aset lalu tekan Enter. Centang <b>Rusak</b> bila kondisi fisiknya rusak.</li>
+    <li>Untuk banyak tag RFID sekaligus, tempel daftar dari pembaca genggam di <b>Baca banyak tag</b>, lalu klik <b>Hitung tag ini</b>.</li>
+  </ol>
+  <table>
+    <thead><tr><th style="width:30%">Hasil pindaian</th><th>Artinya</th></tr></thead>
+    <tbody>
+      <tr><td>Ditemukan</td><td>Aset ada di tempat seharusnya</td></tr>
+      <tr><td>Ditemukan di tempat lain</td><td>Aset ada, tetapi di ruangan yang berbeda dari daftar</td></tr>
+      <tr><td>Tidak ada di daftar</td><td>Aset tidak termasuk hitungan ini: mungkin belum tercatat atau salah lokasi</td></tr>
+      <tr><td>Rusak</td><td>Aset ada tetapi kondisinya rusak</td></tr>
+      <tr><td>Hilang</td><td>Aset belum dipindai saat penghitungan diselesaikan</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Saat koneksi terputus</h2>
+  <p>Halaman hitungan yang sudah terbuka tetap bisa dipakai tanpa internet. Muncul pesan <b>Anda sedang offline</b>, dan pindaian disimpan di perangkat. Saat koneksi kembali, pindaian dikirim berurutan secara otomatis, atau klik <b>Kirim sekarang</b>.</p>
+  <div class="note"><p><b>Jangan memuat ulang halaman saat offline.</b> Halaman tidak bisa dibuka tanpa koneksi. Hitungan juga tidak bisa ditutup selama masih ada pindaian yang menunggu dikirim.</p></div>
+
+  <h2>Menyelesaikan selisih</h2>
+  <p>Setelah semua ruangan selesai, klik <b>Selesaikan penghitungan</b>. Semua aset yang belum dipindai menjadi <b>Hilang</b>; bila ternyata ditemukan kemudian, aset itu masih bisa dipindai. Lalu buka tampilan <b>Perlu diselesaikan</b>, klik <b>Selesaikan</b> pada tiap selisih, dan pilih caranya:</p>
+  <table>
+    <thead><tr><th style="width:32%">Cara</th><th>Kapan dipakai</th><th style="width:28%">Akibatnya</th></tr></thead>
+    <tbody>
+      <tr><td>Perbaiki lokasi di daftar aset</td><td>Aset ditemukan di ruangan lain dan memang sekarang di sana</td><td>Lokasi aset diperbarui</td></tr>
+      <tr><td>Tandai hilang</td><td>Aset tidak ditemukan</td><td>Status aset menjadi Hilang</td></tr>
+      <tr><td>Kirim ke perawatan</td><td>Aset ditemukan rusak</td><td>Aset masuk perawatan</td></tr>
+      <tr><td>Biarkan, dengan penjelasan</td><td>Ada alasan sah, misalnya sedang dipinjam ke luar kota</td><td>Hanya penjelasan yang dicatat</td></tr>
+    </tbody>
+  </table>
+  <p>Setiap penyelesaian wajib diberi alasan.</p>
+
+  <h2>Menutup dan melaporkan</h2>
+  <p>Setelah tidak ada lagi selisih yang perlu diselesaikan, klik <b>Tutup hitungan</b>. Setelah ditutup tidak ada yang bisa dipindai atau diubah, dan hasilnya tersimpan sebagai catatan. Klik <b>Ekspor CSV</b> untuk diserahkan ke auditor.</p>
+
+  <h2>Jadwal hitungan berulang</h2>
+  <p>Di halaman <b>Stok Opname</b>, bagian <b>Stock opname terjadwal</b>, klik <b>Jadwalkan stock opname</b>. Isi nama, cakupan, persentase pemeriksaan acak, dan <b>Ulangi setiap (bulan)</b>. Hitungan dimulai otomatis pada tanggal jatuh tempo dan pengelolanya mendapat e-mail. Praktik yang umum: pemeriksaan acak tiap tiga bulan dan hitungan penuh setahun sekali.</p>
+</section>
+
+<!-- ═════════ BAB 7 ═════════ -->
+<section class="chapter" data-ch="7">
+  <header><div class="bab">Bab 7</div><h1>Perawatan</h1></header>
+
+  <p>Semua perbaikan dan perawatan rutin dicatat sebagai perintah kerja. Asset Manager membuat dan menugaskan pekerjaan; teknisi mengerjakan pekerjaan yang ditugaskan kepadanya.</p>
+  <p>Perintah kerja berjalan melewati status <b>Terbuka</b>, ditugaskan, <b>Sedang dikerjakan</b>, <b>Selesai</b>, lalu <b>Ditutup</b>. Aset yang tidak sedang dipegang orang otomatis berstatus <b>Dalam perawatan</b> selama dikerjakan, lalu kembali <b>Di gudang</b> saat pekerjaan selesai.</p>
+  <figure>
+    <img src="img/perintah-kerja.png" alt="Detail perintah kerja">
+    <figcaption>Halaman perintah kerja yang sedang dikerjakan, dengan daftar periksa dan biaya.</figcaption>
+  </figure>
+
+  <h2>Membuat perintah kerja</h2>
+  <ol class="steps">
+    <li>Buka <b>Perawatan → Perintah Kerja</b>, klik <b>Perintah kerja baru</b>. Bisa juga dari detail aset.</li>
+    <li>Cari asetnya, lalu isi <b>Apa yang perlu dikerjakan?</b>, prioritas, jatuh tempo, dan <b>Tugaskan ke</b>.</li>
+    <li>Isi <b>Daftar periksa (satu langkah per baris)</b> bila pekerjaan punya langkah yang harus dicentang.</li>
+    <li>Klik <b>Buat</b>. Nomor pekerjaan dibuat otomatis, misalnya <code>WO-2026-000001</code>.</li>
+  </ol>
+  <p>Perintah kerja juga bisa muncul dari jadwal perawatan rutin di bawah.</p>
+
+  <h2>Mengerjakan (teknisi)</h2>
+  <ol class="steps">
+    <li>Buka <b>Perintah Kerja</b>, pilih tampilan <b>Ditugaskan ke saya</b>, lalu buka pekerjaannya.</li>
+    <li>Klik <b>Mulai</b>.</li>
+    <li>Centang langkah di <b>Daftar periksa</b> satu per satu saat dikerjakan. Setiap centang langsung tersimpan.</li>
+    <li>Klik <b>Tambah biaya</b> untuk mencatat jasa, suku cadang, atau biaya vendor, beserta jam kerja bila perlu.</li>
+    <li>Setelah semua langkah dicentang, klik <b>Selesaikan</b> dan isi <b>Apa yang dikerjakan?</b></li>
+  </ol>
+  <p>Pekerjaan tidak bisa diselesaikan selama masih ada langkah yang belum dicentang. Pekerjaan yang tidak jadi dilakukan dibatalkan lewat <b>Batalkan pekerjaan</b>, dengan alasan.</p>
+
+  <h2>Menutup</h2>
+  <p>Asset Manager memeriksa hasil dan biayanya, lalu klik <b>Tutup</b>. Setelah ditutup, tidak ada yang bisa ditambahkan lagi. Tampilan <b>Perlu ditutup</b> menampilkan pekerjaan selesai yang belum ditutup.</p>
+
+  <h2>Jadwal perawatan rutin</h2>
+  <ol class="steps">
+    <li>Buka <b>Perawatan → Jadwal</b>, klik <b>Jadwal baru</b>.</li>
+    <li>Pilih aset, isi <b>Pekerjaan</b>, <b>Ulangi setiap (hari)</b>, <b>Buat sekian hari sebelumnya</b>, <b>Tanggal jatuh tempo pertama</b>, teknisi, dan daftar periksa.</li>
+    <li>Klik <b>Simpan</b>. Perintah kerja dibuat otomatis sebelum setiap jatuh tempo.</li>
+  </ol>
+  <p>Jadwal bisa dijeda dan diaktifkan kembali lewat <b>Ubah</b>.</p>
+
+  <h2>Memantau kinerja</h2>
+  <p>Kartu di atas daftar perintah kerja menampilkan pekerjaan terbuka, terlambat, selesai dalam 30 hari, <b>Rata-rata waktu perbaikan</b>, <b>Preventif tepat waktu</b>, dan biaya perawatan 90 hari terakhir. Grafik lengkap ada di <b>Perawatan → Analitik</b>.</p>
+</section>
+
+<!-- ═════════ BAB 8 ═════════ -->
+<section class="chapter" data-ch="8">
+  <header><div class="bab">Bab 8</div><h1>Keuangan</h1></header>
+
+  <p>Modul Keuangan menghitung penyusutan bulanan aset tetap dan mengelola pelepasan aset. Sistem tidak memposting jurnal: angka diekspor ke CSV untuk sistem akuntansi Anda. Bab ini untuk Finance Controller.</p>
+  <div class="note"><p>Aturan akuntansi dan pajak di bab ini perlu divalidasi oleh akuntan atau konsultan pajak organisasi Anda sebelum dipakai untuk pelaporan.</p></div>
+  <figure>
+    <img src="img/penyusutan.png" alt="Penyusutan">
+    <figcaption>Halaman Penyusutan: pengaturan keuangan, entri per bulan, Jalankan penyusutan, dan Tutup bulan.</figcaption>
+  </figure>
+
+  <h2>Pengaturan awal</h2>
+  <ol class="steps">
+    <li>Buka <b>Keuangan → Penyusutan</b>, bagian <b>Pengaturan keuangan</b>.</li>
+    <li>Isi <b>Ambang kapitalisasi (IDR)</b>. Aset dengan harga di bawah ambang tetap dilacak tetapi tidak disusutkan.</li>
+    <li>Pilih <b>Metode default</b>: <b>Garis lurus</b> atau <b>Saldo menurun</b>. Klik <b>Simpan</b>.</li>
+  </ol>
+
+  <h2>Kebijakan penyusutan per aset</h2>
+  <ol class="steps">
+    <li>Buka detail aset, tab <b>Keuangan</b>, klik <b>Atur kebijakan</b>.</li>
+    <li>Isi metode, <b>Umur manfaat (bulan)</b>, <b>Nilai residu</b>, dan <b>Mulai dipakai (bulan)</b>, lalu klik <b>Simpan</b>.</li>
+  </ol>
+  <p>Setelah penyusutan dimulai, kebijakan dikunci agar angka masa lalu tetap benar.</p>
+
+  <h2>Proses bulanan</h2>
+  <ol class="steps">
+    <li><b>Jalankan.</b> Buka <b>Keuangan → Penyusutan</b>, pilih bulannya, klik <b>Jalankan penyusutan</b>. Sistem menulis satu entri per aset. Proses ini bisa diulang selama bulan masih terbuka.</li>
+    <li><b>Periksa.</b> Tinjau daftar entri dan totalnya. Total dijumlah per mata uang.</li>
+    <li><b>Ekspor.</b> Klik <b>Ekspor CSV</b> untuk diimpor ke sistem akuntansi.</li>
+    <li><b>Tutup.</b> Setelah angka benar dan sudah dibukukan, klik <b>Tutup bulan</b>. Setelah ditutup, tidak ada yang bisa ditambah atau diubah pada bulan itu.</li>
+  </ol>
+  <h2>Koreksi bulan yang sudah ditutup</h2>
+  <p>Bulan yang sudah ditutup tidak pernah diubah. Kesalahan diperbaiki dengan koreksi yang dicatat di bulan berjalan:</p>
+  <ol class="steps">
+    <li>Buka detail aset, tab <b>Keuangan</b>, bagian <b>Koreksi</b>, klik <b>Catat koreksi</b>.</li>
+    <li>Pilih <b>Bulan yang dikoreksi</b>, isi jumlahnya (positif menambah penyusutan, negatif menarik kembali), dan alasannya.</li>
+    <li>Klik <b>Catat koreksi</b>. Koreksi ikut dalam ekspor CSV bulan berjalan dan tidak bisa diubah atau dihapus.</li>
+  </ol>
+
+  <h2>Penyusutan fiskal (pajak)</h2>
+  <p>Di tab <b>Keuangan</b> aset, bagian <b>Penyusutan pajak (fiskal)</b>, pilih <b>Golongan pajak</b> dan <b>Metode pajak</b>. Pengaturan ini hanya untuk laporan pajak dan tidak mengubah angka komersial. Laporannya ada di <b>Keuangan → Penyusutan fiskal</b>: per tahun, penyusutan pajak, nilai buku pajak, angka komersial, dan selisihnya.</p>
+  <p>Angka fiskal bersifat indikatif: golongan 1 sampai 4 berumur 4, 8, 16, atau 20 tahun; bangunan 20 atau 10 tahun; tanpa nilai residu.</p>
+
+  <h2>Pelepasan aset</h2>
+  <p>Pelepasan dipakai saat aset dijual, dihibahkan, dibuang, atau hilang dan harus keluar dari pembukuan. Pelepasan selalu melibatkan dua orang yang berbeda.</p>
+  <ol class="steps">
+    <li><b>Siapkan.</b> Di detail aset, ubah statusnya menjadi <b>Menunggu pelepasan</b> lewat <b>Ubah status</b>, dengan alasan.</li>
+    <li><b>Ajukan.</b> Klik <b>Ajukan pelepasan</b>. Pilih <b>Bagaimana aset ini keluar?</b> (<b>Dijual</b>, <b>Dihibahkan</b>, <b>Dibuang</b>, atau <b>Hilang</b>), <b>Tanggal keluar</b>, dan <b>Jumlah diterima</b> bila dijual. Klik <b>Kirim permintaan</b>.</li>
+    <li><b>Setujui.</b> Finance Controller membuka <b>Keuangan → Pelepasan</b>, meninjau nilai buku dan laba atau ruginya, lalu klik <b>Setujui</b> atau <b>Tolak</b>.</li>
+  </ol>
+  <figure class="crop c40">
+    <img src="img/pelepasan.png" alt="Pelepasan">
+    <figcaption>Pelepasan: pengajuan yang menunggu keputusan Finance Controller.</figcaption>
+  </figure>
+  <p>Saat disetujui, penyusutan dilanjutkan sampai bulan pelepasan, nilai buku dan laba atau rugi dikunci, dan aset berstatus <b>Dilepas</b> secara permanen. Orang yang mengajukan tidak bisa menyetujui pengajuannya sendiri.</p>
+</section>
+
+<!-- ═════════ BAB 9 ═════════ -->
+<section class="chapter" data-ch="9">
+  <header><div class="bab">Bab 9</div><h1>Laporan dan analitik</h1></header>
+
+  <p>Semua angka dihitung langsung dari data terbaru dan mengikuti izin Anda. Bila Anda tidak boleh melihat biaya, kolom dan grafik biaya tidak ditampilkan, termasuk di berkas ekspor.</p>
+
+  <h2>Laporan standar</h2>
+  <p>Buka <b>Aset → Laporan</b>, lalu pilih laporannya. Klik <b>Ekspor CSV</b> untuk mengunduh versi lengkapnya.</p>
+  <figure>
+    <img src="img/laporan.png" alt="Laporan">
+    <figcaption>Laporan Aset menurut pemegang. Ekspor CSV ada di kanan atas.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th style="width:36%">Laporan</th><th>Isinya</th></tr></thead>
+    <tbody>
+      <tr><td>Aset menurut pemegang</td><td>Siapa memegang apa saat ini, dan sejak kapan</td></tr>
+      <tr><td>Aset menurut lokasi</td><td>Berapa aset di setiap tempat</td></tr>
+      <tr><td>Garansi</td><td>Garansi yang segera berakhir atau sudah berakhir</td></tr>
+      <tr><td>Perpindahan</td><td>Penyerahan, pengembalian, pindah tangan, perubahan status, dan koreksi lokasi dalam satu periode</td></tr>
+      <tr><td>Hilang, dicuri, dan dihapusbukukan</td><td>Aset yang keluar dari daftar tanpa proses pelepasan</td></tr>
+      <tr><td>Biaya perawatan menurut aset</td><td>Total biaya perawatan tiap aset dalam satu periode (perlu izin melihat biaya)</td></tr>
+    </tbody>
+  </table>
+  <p>Laporan lain ada di modulnya masing-masing: ekspor daftar aset (bab 4), hasil stok opname (bab 6), penyusutan bulanan dan fiskal (bab 8), dan log audit (bab 10).</p>
+
+  <h2>Analitik per modul</h2>
+  <table>
+    <thead><tr><th style="width:27%">Halaman</th><th style="width:27%">Menu</th><th>Isi utamanya</th></tr></thead>
+    <tbody>
+      <tr><td>Analitik aset</td><td>Aset → Analitik</td><td>Tab Register (pertumbuhan, status, kategori, garansi), Kustodian (serah terima), dan Stock opname (hasil hitungan)</td></tr>
+      <tr><td>Analitik perawatan</td><td>Perawatan → Analitik</td><td>Jumlah perbaikan, waktu perbaikan, ketepatan perawatan rutin, dan biaya</td></tr>
+      <tr><td>Analitik keuangan</td><td>Keuangan → Analitik</td><td>Penyusutan per bulan, nilai buku per kategori, dan pelepasan</td></tr>
+    </tbody>
+  </table>
+  <p>Angka analitik mencakup 12 bulan terakhir. Dasbor menampilkan ringkasan dari halaman-halaman ini.</p>
+</section>
+
+<!-- ═════════ BAB 10 ═════════ -->
+<section class="chapter" data-ch="10">
+  <header><div class="bab">Bab 10</div><h1>Untuk administrator</h1></header>
+
+  <p>Bab ini untuk User Admin dan Super Admin. Anda hanya bisa memberikan izin yang Anda sendiri miliki, dan hanya bisa mengubah pengguna yang izinnya tidak lebih tinggi dari Anda.</p>
+
+  <h2>Pengguna dan undangan</h2>
+  <ol class="steps">
+    <li>Buka <b>Identitas &amp; Akses → Undangan</b>, klik <b>Undang pengguna</b>.</li>
+    <li>Isi e-mail, pilih minimal satu peran awal, lalu klik <b>Kirim undangan</b>.</li>
+    <li>Bila e-mailnya hilang, klik <b>Kirim ulang (tautan baru)</b>. Tautan lama otomatis tidak berlaku. <b>Cabut</b> membatalkan undangan.</li>
+  </ol>
+  <figure class="crop c55">
+    <img src="img/pengguna.png" alt="Semua Pengguna">
+    <figcaption>Semua Pengguna: cari, saring, dan kelola setiap akun.</figcaption>
+  </figure>
+  <p>Di <b>Identitas &amp; Akses → Semua Pengguna</b>, buka seseorang untuk:</p>
+  <ul>
+    <li>Mengubah profil dan <b>Peran yang diberikan</b>. Perubahan izin berlaku seketika.</li>
+    <li><b>Tangguhkan</b> (ia dikeluarkan dari semua sesi dan tidak bisa masuk) atau <b>Aktifkan</b> kembali.</li>
+    <li><b>Buka kunci</b> akun yang terkunci, <b>Wajibkan password baru</b>, atau mengatur ulang verifikasi dua langkah bila ponselnya hilang.</li>
+  </ul>
+
+  <h2>Peran dan izin</h2>
+  <table>
+    <thead><tr><th style="width:25%">Peran bawaan</th><th>Yang bisa dilakukan</th></tr></thead>
+    <tbody>
+      <tr><td>User</td><td>Aset Saya, konfirmasi tanda terima, permintaan aset, laporan masalah</td></tr>
+      <tr><td>Asset Custodian</td><td>Mendaftarkan dan mengubah aset, impor, serah terima, meninjau permintaan, memindai stok opname. Tidak bisa mengarsipkan dan tidak melihat biaya</td></tr>
+      <tr><td>Asset Manager</td><td>Semua tugas custodian, ditambah arsip, biaya, ekspor, data acuan, mengelola stok opname dan perawatan, mengajukan pelepasan, laporan</td></tr>
+      <tr><td>Technician</td><td>Melihat aset dan mengerjakan perintah kerja yang ditugaskan kepadanya</td></tr>
+      <tr><td>Finance Controller</td><td>Kebijakan penyusutan, proses dan tutup bulan, koreksi, menyetujui pelepasan, ekspor dan laporan</td></tr>
+      <tr><td>Security Auditor</td><td>Hanya membaca: daftar aset beserta biaya, stok opname, keuangan, laporan, log audit, peristiwa keamanan</td></tr>
+      <tr><td>User Admin</td><td>Pengguna, undangan, dan sesi</td></tr>
+      <tr><td>Super Admin</td><td>Semua izin; tidak bisa dikurangi</td></tr>
+    </tbody>
+  </table>
+  <p>Untuk kebutuhan khusus, buka <b>Identitas &amp; Akses → Peran</b>, klik <b>Buat peran</b> atau <b>Duplikat</b> peran yang mirip, lalu centang izinnya. <b>Matriks Akses</b> menampilkan peran dan izin dalam satu tabel.</p>
+  <div class="note"><p><b>Izin yang perlu diberikan dengan hati-hati:</b> melihat biaya aset (<code>assets.view_cost</code>), mengelola keuangan (<code>finance.manage</code>), menyetujui pelepasan (<code>disposal.approve</code>), dan memberi peran (<code>users.assign_role</code>).</p></div>
+
+  <h2>Permintaan dan tinjauan akses</h2>
+  <ul>
+    <li><b>Permintaan Akses</b>: karyawan meminta peran tambahan lewat <b>Minta peran</b>. Anda meninjaunya di <b>Tinjau permintaan</b>.</li>
+    <li><b>Tinjauan Akses</b>: klik <b>Mulai tinjauan</b> untuk memeriksa ulang setiap pemegang peran. Peninjau memilih <b>Pertahankan</b> atau <b>Cabut</b> untuk tiap orang, lalu <b>Tutup tinjauan</b>. Tinjauan bisa dijadwalkan terbuka otomatis.</li>
+  </ul>
+
+  <h2>Penutupan akun</h2>
+  <p>Permintaan penutupan akun masuk ke <b>Identitas &amp; Akses → Penutupan Akun</b>. Setelah disetujui ada masa tunggu 14 hari, lalu akun dinonaktifkan dan data pribadinya dihapus permanen. Penutupan tidak bisa disetujui bila orang itu masih memegang aset, atau bila ia Super Admin terakhir.</p>
+
+  <h2>Pemantauan</h2>
+  <figure class="crop c48">
+    <img src="img/log-audit.png" alt="Log Audit">
+    <figcaption>Log Audit: siapa melakukan apa dan kapan. Bisa diunduh sebagai CSV atau JSON.</figcaption>
+  </figure>
+  <ul>
+    <li><b>Pemantauan → Log Audit</b>: setiap tindakan penting, dengan pelaku, waktu, target, dan hasilnya. Catatan ini tidak bisa diubah atau dihapus. Kata sandi dan rahasia MFA tidak pernah dicatat.</li>
+    <li><b>Pemantauan → Peristiwa Keamanan</b>: login gagal, penguncian akun, perubahan MFA, dan perubahan hak akses. Klik <b>Akui</b> setelah ditindaklanjuti.</li>
+  </ul>
+  <p>Di <b>Identitas &amp; Akses → Sesi &amp; Perangkat</b>, klik <b>Cabut</b> untuk mengeluarkan satu perangkat yang sedang masuk.</p>
+
+  <h2>Pengaturan dan integrasi</h2>
+  <table>
+    <thead><tr><th style="width:27%">Menu Administrasi</th><th>Gunanya</th></tr></thead>
+    <tbody>
+      <tr><td>Pengaturan Sistem</td><td>Pendaftaran, kebijakan password dan MFA, batas sesi, retensi audit, dan penyedia e-mail</td></tr>
+      <tr><td>Kebijakan Keamanan</td><td>Aturan organisasi yang lebih ketat dari platform untuk password, login, dan sesi</td></tr>
+      <tr><td>Pengiriman Email</td><td>Status setiap e-mail yang dikirim sistem. Periksa di sini bila seseorang tidak menerima e-mail</td></tr>
+      <tr><td>Integrasi</td><td><b>Kunci API</b> baca-saja untuk sistem lain, dan <b>Webhook</b> yang memberi tahu sistem lain saat ada perubahan. Kunci hanya ditampilkan sekali saat dibuat</td></tr>
+      <tr><td>Tenant</td><td>Membuat organisasi baru dengan pengguna dan log audit sendiri (operator platform)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ═════════ BAB 11 ═════════ -->
+<section class="chapter" data-ch="11">
+  <header><div class="bab">Bab 11</div><h1>Alur proses dari ujung ke ujung</h1></header>
+
+  <p>Bab ini menunjukkan bagaimana pekerjaan tiap peran saling bersambung, dari aset didaftarkan sampai dilepas.</p>
+
+  <h2>Perjalanan satu aset</h2>
+  <p>Setiap aset melewati tahap yang sama, dan setiap tahap punya penanggung jawab yang jelas.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 760 356" role="img" aria-label="Perjalanan satu aset">
+      <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#b9c0cf"/></marker></defs>
+      <text x="24" y="30" font-size="14" font-weight="700" fill="#101c4c">Setiap tahap hidup aset punya penanggung jawab yang jelas</text>
+      <g fill="none" stroke="#b9c0cf" stroke-width="1.25">
+        <path d="M152 98H170" marker-end="url(#arr2)"/>
+        <path d="M298 98H316" marker-end="url(#arr2)"/>
+        <path d="M444 98H462" marker-end="url(#arr2)"/>
+        <path d="M590 98H608" marker-end="url(#arr2)"/>
+        <path d="M360 134V198" marker-end="url(#arr2)"/>
+        <path d="M400 198V134" marker-end="url(#arr2)"/>
+      </g>
+      <g text-anchor="middle">
+        <rect x="24" y="62" width="128" height="72" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="88" y="86" font-size="13" font-weight="700" fill="#101c4c">Daftarkan</text><text x="88" y="104" font-size="11.5" fill="#5b6785">Admin aset</text><text x="88" y="120" font-size="11.5" fill="#5b6785">tag dan label QR</text>
+        <rect x="170" y="62" width="128" height="72" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="234" y="86" font-size="13" font-weight="700" fill="#101c4c">Serahkan</text><text x="234" y="104" font-size="11.5" fill="#5b6785">Admin aset</text><text x="234" y="120" font-size="11.5" fill="#5b6785">berita acara</text>
+        <rect x="316" y="62" width="128" height="72" rx="8" fill="#e8f0fd" stroke="#2463e0" stroke-width="2"/>
+        <text x="380" y="86" font-size="13" font-weight="700" fill="#101c4c">Dipakai</text><text x="380" y="104" font-size="11.5" fill="#5b6785">Karyawan</text><text x="380" y="120" font-size="11.5" fill="#5b6785">konfirmasi terima</text>
+        <rect x="462" y="62" width="128" height="72" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="526" y="86" font-size="13" font-weight="700" fill="#101c4c">Stok opname</text><text x="526" y="104" font-size="11.5" fill="#5b6785">Asset Manager</text><text x="526" y="120" font-size="11.5" fill="#5b6785">hitung dan selisih</text>
+        <rect x="608" y="62" width="128" height="72" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="672" y="86" font-size="13" font-weight="700" fill="#101c4c">Pelepasan</text><text x="672" y="104" font-size="11.5" fill="#5b6785">Manager, Keuangan</text><text x="672" y="120" font-size="11.5" fill="#5b6785">ajukan, setujui</text>
+        <rect x="316" y="198" width="128" height="72" rx="8" fill="#fff" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="380" y="222" font-size="13" font-weight="700" fill="#101c4c">Perawatan</text><text x="380" y="240" font-size="11.5" fill="#5b6785">Teknisi</text><text x="380" y="256" font-size="11.5" fill="#5b6785">perintah kerja</text>
+        <rect x="170" y="298" width="566" height="38" rx="8" fill="#f1f3f7" stroke="#b9c0cf" stroke-width="1.25"/>
+        <text x="453" y="322" font-size="12.5" fill="#101c4c">Setiap bulan selama aset tercatat: penyusutan dan tutup bulan (Keuangan)</text>
+      </g>
+      <text x="352" y="170" text-anchor="end" font-size="11.5" fill="#5b6785">rusak</text>
+      <text x="408" y="170" font-size="11.5" fill="#5b6785">selesai</text>
+    </svg>
+    <figcaption>Perjalanan satu aset, dari didaftarkan sampai dilepas, beserta peran yang menanganinya.</figcaption>
+  </figure>
+  <p>Aset yang rusak bolak-balik antara dipakai dan perawatan sampai layak pakai lagi, atau diajukan untuk pelepasan bila tidak bisa diperbaiki.</p>
+
+  <h2>Rutinitas tiap peran</h2>
+  <table>
+    <thead><tr><th style="width:22%">Peran</th><th style="width:41%">Harian atau saat dibutuhkan</th><th>Berkala</th></tr></thead>
+    <tbody>
+      <tr><td>Karyawan</td><td>Konfirmasi tanda terima, laporkan aset rusak atau hilang, minta perlengkapan</td><td>Periksa Aset Saya sebelum batas pengembalian</td></tr>
+      <tr><td>Admin aset</td><td>Daftarkan barang yang datang, cetak dan tempel label, serahkan dan terima kembali aset, tinjau permintaan</td><td>Ikut memindai saat stok opname</td></tr>
+      <tr><td>Asset Manager</td><td>Pantau dasbor, buat perintah kerja, tutup pekerjaan yang selesai</td><td>Stok opname (acak tiap kuartal, penuh tiap tahun), ajukan pelepasan, rapikan data acuan</td></tr>
+      <tr><td>Teknisi</td><td>Kerjakan perintah kerja, centang daftar periksa, catat biaya</td><td>Perawatan rutin sesuai jadwal</td></tr>
+      <tr><td>Keuangan</td><td>Setujui atau tolak pelepasan</td><td>Tiap awal bulan: jalankan penyusutan, ekspor, tutup bulan. Tiap tahun: laporan fiskal</td></tr>
+      <tr><td>Administrator</td><td>Undang dan kelola pengguna, buka kunci akun</td><td>Tinjauan akses, periksa pengiriman e-mail dan peristiwa keamanan</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Contoh: laptop untuk karyawan baru</h2>
+  <ol class="steps">
+    <li>Karyawan mengisi <b>Minta perlengkapan</b> untuk sebuah laptop (bab 3).</li>
+    <li>Admin aset menyetujui permintaan itu, mendaftarkan laptop yang baru datang, lalu mencetak dan menempel label QR (bab 4).</li>
+    <li>Admin aset memilih <b>Serahkan</b> dari permintaan tersebut. Permintaan otomatis terpenuhi dan berita acara dibuat (bab 5).</li>
+    <li>Karyawan membuka <b>Aset Saya</b> dan klik <b>Konfirmasi penerimaan</b> (bab 3).</li>
+    <li>Keuangan mengatur kebijakan penyusutan laptop itu, dan laptop ikut proses penyusutan bulan berikutnya (bab 8).</li>
+  </ol>
+</section>
+
+<!-- ═════════ BAB 12 ═════════ -->
+<section class="chapter" data-ch="12">
+  <header><div class="bab">Bab 12</div><h1>Pertanyaan umum dan istilah</h1></header>
+
+  <h2>Pertanyaan yang sering muncul</h2>
+  <table>
+    <thead><tr><th style="width:34%">Pertanyaan</th><th>Jawabannya</th></tr></thead>
+    <tbody>
+      <tr><td>Saya tidak melihat menu yang disebut di panduan ini.</td><td>Menu mengikuti peran. Ajukan lewat <b>Identitas &amp; Akses → Permintaan Akses</b>, atau hubungi administrator.</td></tr>
+      <tr><td>Saya tidak bisa masuk dan muncul pesan terlalu banyak percobaan.</td><td>Tunggu beberapa menit lalu coba lagi. Bila lupa kata sandi, klik <b>Lupa password?</b></td></tr>
+      <tr><td>Ponsel saya hilang dan MFA ada di sana.</td><td>Masuk dengan kode pemulihan yang Anda simpan, atau minta administrator mengatur ulang MFA Anda.</td></tr>
+      <tr><td>Saya tidak menerima e-mail undangan atau notifikasi.</td><td>Periksa folder spam. Administrator bisa memeriksa statusnya di <b>Pengiriman Email</b> dan mengirim ulang undangan.</td></tr>
+      <tr><td>Muncul pesan bahwa orang lain baru saja mengubah data ini.</td><td>Orang lain menyimpan perubahan lebih dulu. Muat ulang halaman, lalu ulangi perubahan Anda.</td></tr>
+      <tr><td>Aset tidak bisa diserahkan.</td><td>Aset sedang dipegang orang lain atau statusnya bukan Di gudang. Gunakan <b>Pindah tangan</b>, atau <b>Terima kembali</b> lebih dulu.</td></tr>
+      <tr><td>Perintah kerja tidak bisa diselesaikan.</td><td>Masih ada langkah di daftar periksa yang belum dicentang.</td></tr>
+      <tr><td>Stok opname tidak bisa ditutup.</td><td>Masih ada selisih di <b>Perlu diselesaikan</b>, atau pindaian offline belum terkirim.</td></tr>
+      <tr><td>Angka penyusutan bulan lalu salah, padahal bulannya sudah ditutup.</td><td>Bulan yang ditutup tidak bisa diubah. Gunakan <b>Catat koreksi</b> di tab Keuangan aset.</td></tr>
+      <tr><td>Tombol Setujui tidak ada pada pengajuan saya sendiri.</td><td>Pengajuan Anda sendiri harus diputuskan orang lain yang berwenang.</td></tr>
+      <tr><td>Ekspor CSV ditolak.</td><td>Datanya melebihi batas satu berkas. Persempit saringan, lalu ekspor lagi.</td></tr>
+      <tr><td>Kolom biaya tidak tampil.</td><td>Peran Anda tidak punya izin melihat biaya aset.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Daftar istilah</h2>
+  <table>
+    <thead><tr><th style="width:28%">Istilah</th><th>Artinya</th></tr></thead>
+    <tbody>
+      <tr><td>Tag aset</td><td>Nomor unik aset yang dibuat otomatis, misalnya <code>LTP-2026-000001</code></td></tr>
+      <tr><td>Pemegang (kustodian)</td><td>Orang yang sedang bertanggung jawab atas sebuah aset</td></tr>
+      <tr><td>Berita acara (BA)</td><td>Bukti serah terima, bernomor <code>BA-TAHUN-NOMOR</code></td></tr>
+      <tr><td>Stok opname</td><td>Penghitungan fisik aset untuk dicocokkan dengan daftar</td></tr>
+      <tr><td>Selisih</td><td>Perbedaan antara daftar aset dan hasil hitungan fisik</td></tr>
+      <tr><td>Perintah kerja (WO)</td><td>Catatan pekerjaan perbaikan atau perawatan, bernomor <code>WO-TAHUN-NOMOR</code></td></tr>
+      <tr><td>Ambang kapitalisasi</td><td>Batas harga; aset di bawahnya dilacak tetapi tidak disusutkan</td></tr>
+      <tr><td>Nilai buku</td><td>Harga perolehan dikurangi akumulasi penyusutan</td></tr>
+      <tr><td>Nilai residu</td><td>Perkiraan nilai aset di akhir umur manfaatnya</td></tr>
+      <tr><td>Tutup bulan</td><td>Mengunci angka penyusutan satu bulan agar tidak berubah lagi</td></tr>
+      <tr><td>Pelepasan</td><td>Mengeluarkan aset dari pembukuan karena dijual, dihibahkan, dibuang, atau hilang</td></tr>
+      <tr><td>Arsip</td><td>Menyembunyikan data dari daftar aktif tanpa menghapus riwayatnya</td></tr>
+      <tr><td>RFID</td><td>Chip tanpa kontak pada aset yang bisa dibaca banyak sekaligus</td></tr>
+      <tr><td>MFA</td><td>Verifikasi dua langkah memakai kode 6 digit dari aplikasi autentikator</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Butuh bantuan</h2>
+  <p>Hubungi administrator sistem di organisasi Anda. Sertakan tag aset atau nomor dokumennya (BA atau WO), waktu kejadian, dan tangkapan layar pesan yang muncul, agar masalahnya cepat ditemukan.</p>
+</section>
+
+</body>
+</html>

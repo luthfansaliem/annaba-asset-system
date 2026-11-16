@@ -217,7 +217,7 @@ public sealed class ProfileSettingsTests(PostgresFixture fx)
     {
         var res = await TestBrowser.Create(fx.Factory).Get("/api/settings/public");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
-        var d = await J(res); Assert.Equal(new[] { "emailEnabled", "mfaPolicy", "passwordMinLength", "registrationOpen", "ssoEnabled", "ssoName" }, d.EnumerateObject().Select(p => p.Name).Order().ToArray());
+        var d = await J(res); Assert.Equal(new[] { "defaultLanguage", "emailEnabled", "mfaPolicy", "passwordMinLength", "registrationOpen", "ssoEnabled", "ssoName" }, d.EnumerateObject().Select(p => p.Name).Order().ToArray());
         await using var open = await _seed.SettingAsync("registrationMode", "\"open\"");
         Assert.True((await J(await TestBrowser.Create(fx.Factory).Get("/api/settings/public"))).GetProperty("registrationOpen").GetBoolean());
     }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Calendar } from "lucide-react";
-import { Building } from "@/components/logo";
+import { AssetScene } from "@/components/logo";
 import { formatLocale, t } from "@/i18n";
 
 export type HeroHighlight = { label: string; href?: string; tone?: "warn" | "info" | "ok" };
@@ -32,7 +32,7 @@ export function GreetingHero({ name, subtitle, highlights = [] }: {
           </div>
         )}
       </div>
-      <Building className="bld" />
+      <AssetScene className="bld" />
       <div className="meta">
         <div className="pillbox"><Calendar size={18} /> {date || "—"}</div>
       </div>

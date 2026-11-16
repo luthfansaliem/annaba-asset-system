@@ -119,7 +119,7 @@ public sealed class OutboxEmailQueue(IServiceScopeFactory scopes, ILogger<Outbox
             if (message.Localize is not null)
             {
                 // the recipient's own language if they have an account, else the sender's hint, else English
-                var lang = db.Users.IgnoreQueryFilters().Where(u => u.Email == to).Select(u => u.Profile != null ? u.Profile.Language : null).FirstOrDefault() ?? message.Lang ?? "en";
+                var lang = db.Users.IgnoreQueryFilters().Where(u => u.Email == to).Select(u => u.Profile != null ? u.Profile.Language : null).FirstOrDefault() ?? message.Lang ?? UserProfile.DefaultLanguage;
                 message = message.Localize(lang) ?? message;
             }
             var tid = tenantId

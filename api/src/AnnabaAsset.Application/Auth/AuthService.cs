@@ -9,7 +9,7 @@ using AnnabaAsset.Domain.Entities;
 namespace AnnabaAsset.Application.Auth;
 
 public sealed record LoginRequest(string? Email, string? Password, bool Remember);
-public sealed record MeDto(Guid Id, string Email, string Name, string[] Roles, string[] Permissions, bool Locked, bool MfaEnrolled, long? AvatarVersion = null, string TenantName = "", bool IsPlatform = false, string? ActingTenant = null, string Language = "en");
+public sealed record MeDto(Guid Id, string Email, string Name, string[] Roles, string[] Permissions, bool Locked, bool MfaEnrolled, long? AvatarVersion = null, string TenantName = "", bool IsPlatform = false, string? ActingTenant = null, string Language = "id");
 public sealed record LoginResult(string Status, string? RawToken, bool Remember, MeDto? User);
 
 public static class LoginStatus
@@ -306,7 +306,7 @@ public sealed class AuthService(
         var perms = await authz.GetEffectivePermissionsAsync(user.Id, ct);
         var avatarAt = await db.Avatars.AsNoTracking().Where(a => a.UserId == user.Id).Select(a => (DateTimeOffset?)a.CreatedAt).FirstOrDefaultAsync(ct);
         var tenant = await tenants.GetAsync(user.TenantId, ct) ?? throw new InvalidOperationException("The person's organisation is missing.");
-        var language = await db.Profiles.AsNoTracking().Where(p => p.UserId == user.Id).Select(p => p.Language).FirstOrDefaultAsync(ct) ?? "en";
+        var language = await db.Profiles.AsNoTracking().Where(p => p.UserId == user.Id).Select(p => p.Language).FirstOrDefaultAsync(ct) ?? UserProfile.DefaultLanguage;
         return new MeDto(user.Id, user.Email, user.Name, [.. roleNames.Order()], [.. perms.Order()], locked, mfa, avatarAt?.ToUnixTimeMilliseconds(), tenant.Name, tenant.IsPlatform, null, language);
     }
 }

@@ -84,8 +84,9 @@ h1,h2,h3{color:var(--navy);letter-spacing:-.02em}
 
 /* login */
 .login{min-height:100vh;display:grid;grid-template-columns:1.05fr 1fr;background:linear-gradient(135deg,var(--login-a),var(--login-b));position:relative;overflow:hidden}
-.login::before{content:"";position:absolute;left:-120px;bottom:-160px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle at 30% 30%,#2f8bff,var(--blue-100) 70%);opacity:.85}
-.login::after{content:"";position:absolute;top:-170px;left:36%;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle at 60% 70%,#7cc3ff,var(--blue-100) 70%);opacity:.8}
+/* asset-register backdrop: a faint dot grid (like a floor plan) fading out towards the card, instead of decorative blobs */
+.login::before{content:"";position:absolute;inset:0;background-image:radial-gradient(var(--line-2) 1.2px,transparent 1.6px);background-size:24px 24px;-webkit-mask-image:linear-gradient(100deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 75%);mask-image:linear-gradient(100deg,#000 0%,rgba(0,0,0,.55) 45%,transparent 75%);opacity:.7}
+.login::after{content:"";position:absolute;left:8%;bottom:-140px;width:640px;height:380px;border-radius:50%;background:radial-gradient(closest-side,var(--blue-100),transparent);opacity:.9}
 .login-left{position:relative;z-index:1;padding:56px 64px 40px;display:flex;flex-direction:column}
 .login-right{position:relative;z-index:1;display:flex;flex-direction:column;padding:40px 54px 40px 20px}
 .lang{align-self:flex-end;display:flex;align-items:center;gap:8px;font-size:15px;color:var(--navy);margin-bottom:46px}
@@ -101,7 +102,7 @@ h1,h2,h3{color:var(--navy);letter-spacing:-.02em}
 .apps .ico{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;margin-bottom:4px}
 .apps strong{font-size:17px;color:var(--navy)}.apps small{color:var(--muted);font-size:13px}
 .dots{display:flex;gap:10px;margin:22px 0 0 280px}.dots i{width:10px;height:10px;border-radius:50%;background:var(--chip)}.dots i:first-child{background:var(--blue)}
-.building{position:absolute;right:50px;top:380px;width:330px;height:300px;opacity:.9;z-index:0}
+.building{position:absolute;right:24px;bottom:36px;width:420px;height:300px;z-index:0}
 .login-card{background:var(--surface);border-radius:26px;padding:44px 50px;box-shadow:0 10px 40px rgba(30,70,160,.1);border:1px solid var(--line);width:100%;max-width:620px;margin:auto}
 .login-card h2{font-size:38px;font-weight:800;letter-spacing:-.03em}
 .login-card .sub{font-size:20px;color:var(--ink-mid);margin:6px 0 34px}
@@ -124,7 +125,9 @@ h1,h2,h3{color:var(--navy);letter-spacing:-.02em}
 /* dashboard */
 .hero{position:relative;border:1px solid var(--line);border-radius:14px;height:122px;padding:26px 34px;background:linear-gradient(100deg,var(--surface) 0%,var(--hero-mid) 50%,var(--blue-100) 100%);overflow:hidden;box-shadow:var(--shadow);display:flex;align-items:center;justify-content:space-between}
 .hero h1{font-size:28px;font-weight:800}.hero p{font-size:15px;color:var(--ink-mid);margin-top:8px}
-.hero .bld{position:absolute;left:52%;bottom:0;width:260px;height:120px}
+.hero .bld{position:absolute;right:230px;bottom:-6px;width:190px;height:128px;opacity:.95}
+.hero>div:first-child{max-width:calc(100% - 440px)}
+@media(max-width:1200px){.hero .bld{display:none}.hero>div:first-child{max-width:none}}
 .hero .meta{display:flex;align-items:center;gap:26px;position:relative;z-index:1}
 .hero .meta .pillbox{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:10px;font-weight:600;color:var(--navy)}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:14px 0}
@@ -518,4 +521,19 @@ a.hero-chip:hover{filter:brightness(.96)}
 /* touch screens: checkboxes and row menus big enough to hit */
 @media(max-width:700px),(pointer:coarse){.tbl input[type=checkbox]{width:22px;height:22px}.row-menu .icon-btn{width:40px;height:40px}}
 /* a long money figure shrinks instead of running out of its card */
-.stat .v.long{font-size:24px}
+.stat .v.long{font-size:24px;overflow-wrap:normal;word-break:keep-all}
+/* analytics: KPI rows and chart grids that never leave one card alone on a line (see components/charts/analytics.tsx) */
+.kpi-row{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media(max-width:1180px){.kpi-row{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}}
+.chart-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.chart-grid>*{grid-column:span 2;min-width:0}
+.chart-grid.n4>*,.chart-grid.r2>:nth-last-child(-n+2){grid-column:span 3}
+.chart-grid.r1>:last-child{grid-column:span 6}
+@media(max-width:1100px){.chart-grid>*,.chart-grid.r1>:last-child,.chart-grid.n4>*{grid-column:span 3}.chart-grid.odd>:last-child{grid-column:span 6}}
+@media(max-width:700px){.chart-grid{grid-template-columns:minmax(0,1fr)}.chart-grid>*{grid-column:auto!important}}
+.single-point{padding:18px 0 6px}.single-point .v{font-size:30px;font-weight:800;color:var(--navy);letter-spacing:-.02em}.single-point small{color:var(--muted)}
+
+/* file picker (components/ui/file-button.tsx) */
+.file-pick{display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px}
+.file-pick label.btn{cursor:pointer}
+.file-pick input:focus-visible+label{outline:2px solid var(--blue);outline-offset:2px}

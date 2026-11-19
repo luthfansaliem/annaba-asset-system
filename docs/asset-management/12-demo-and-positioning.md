@@ -2,26 +2,60 @@
 
 Dokumen kerja untuk presentasi Annaba Asset ke calon pengguna (manajemen, keuangan, operasional, auditor). Tangkapan layar di folder `demo/` berasal dari data demo yang dibuat skrip di bawah.
 
-## 1. Menyiapkan data demo di produksi
+## 1. Menyiapkan data demo
 
-Data demo dibuat lewat API biasa oleh `scripts/seed-demo.mjs` (tidak menyentuh database langsung), jadi semua aturan, izin, audit, dan penomoran tag ikut berlaku.
+Data demo dibuat dalam dua langkah, keduanya lewat jalur resmi aplikasi (aturan, izin, audit, dan penomoran tag ikut berlaku):
+1. **Akun demo per peran**: `dotnet AnnabaAsset.Api.dll --seed-demo-users` (`api/src/AnnabaAsset.Api/DemoUsers.cs`) membuat 15 orang fiktif dengan satu kata sandi bersama dari variabel `DEMO_USERS_PASSWORD`. Perintah baris-perintah, bukan endpoint HTTP; akun yang sudah ada dibiarkan.
+2. **Isi data**: `scripts/seed-demo.mjs` masuk sebagai admin **dan sebagai tiap akun demo** lewat API biasa, sehingga permintaan, persetujuan, konfirmasi, dan pekerjaan teknisi benar-benar dilakukan oleh orang yang berbeda.
 
-**Yang dibuat (≈ 80 aset di perusahaan fiktif "PT Maju Bersama")**: 7 kategori (laptop, jaringan, kendaraan, mesin produksi, furnitur, peralatan kantor, bangunan) dengan kolom khusus; lokasi bertingkat (kantor pusat, gudang, pabrik dan lini); 5 pusat biaya; 5 vendor; model; aset dengan biaya, tanggal perolehan 1–4 tahun ke belakang, garansi, nomor seri, dan komponen (spindle dan panel kontrol sebagai bagian mesin CNC); 18 serah-terima dan satu pemindahan; kebijakan penyusutan komersial dan golongan fiskal; run penyusutan sampai bulan ini dengan **±45 bulan yang sudah ditutup** dan satu koreksi bertanda; perintah kerja (terbuka, berjalan, selesai dengan biaya) dan 3 jadwal servis; satu stock opname selesai dengan selisih yang diselesaikan, satu pemeriksaan acak 40% yang sedang berjalan, dan satu jadwal triwulanan; satu pelepasan menunggu persetujuan orang kedua; satu contoh API key (sudah dicabut).
+**Yang dibuat (perusahaan fiktif "PT Maju Bersama")**
+- **Register**: 7 kategori dengan kolom khusus; lokasi bertingkat (kantor pusat, gudang, pabrik dan lini, cabang Surabaya); 6 pusat biaya; 5 vendor (+1 diarsipkan); 11 model; ±84 aset dengan biaya, tanggal perolehan 1–4 tahun ke belakang, garansi (5 berakhir dalam 30 hari), nomor seri, komponen (spindle dan panel kontrol pada mesin CNC), 1 aset diarsipkan; faktur & kartu garansi PDF di 7 aset; kode RFID di 18 aset.
+- **Custody**: 25 serah-terima ke 15 orang dengan berita acara; 19 sudah dikonfirmasi penerima, sisanya belum (Fajar, Rudi, dan proyektor milik admin); satu pemindahan tangan; dua pengembalian; satu pinjaman terlambat (lewat `demo-backdate.sql`).
+- **Permintaan**: permintaan perlengkapan menunggu / disetujui / dipenuhi / ditolak / dibatalkan; laporan rusak dan hilang; satu permintaan Manajer Aset sendiri (untuk peragaan "tidak bisa menyetujui permintaan sendiri").
+- **Pemeliharaan**: 13 perintah kerja (terbuka, ditugaskan, dikerjakan, terlambat, selesai dengan biaya, ditutup, dibatalkan, satu preventif tepat waktu) dikerjakan oleh teknisi; 5 jadwal servis.
+- **Stock opname**: satu selesai dengan selisih yang diselesaikan, satu pemeriksaan acak 40% sedang berjalan (dihitung kustodian), dua jadwal.
+- **Keuangan**: kebijakan penyusutan komersial dan golongan fiskal; run sampai bulan ini dengan **±45 bulan tertutup**; dua koreksi bertanda; pelepasan **disetujui** (dijual), **ditolak**, dan **dua menunggu** orang kedua — semuanya oleh Kontroler Keuangan, bukan pemohon.
+- **Identitas & akses**: peran kustom "Auditor Eksternal (baca saja)"; permintaan akses menunggu/disetujui/ditolak; tinjauan akses berjalan (sebagian diputuskan, satu peran dicabut) dan jadwal 90 hari; 2 undangan menunggu + 1 dicabut; satu permintaan penutupan akun; satu akun ditangguhkan, satu dinonaktifkan (offboarding, aset sudah kembali), satu terkunci sementara karena salah kata sandi (peristiwa keamanan); organisasi kedua (bila Anda admin platform).
+- **Integrasi**: API key baca-saja aktif + satu dicabut; webhook contoh (nonaktif, jadi tidak ada yang terkirim sampai Anda menekan "Kirim uji" ke alamat Anda sendiri).
 
-**Cara menjalankan (di komputer Anda, bukan di server):**
+### Di laptop sendiri (paling aman untuk presentasi)
 ```bash
-DEMO_BASE_URL=https://asset.annabadigital.io DEMO_EMAIL=<email-admin> DEMO_PASSWORD='<kata-sandi>' node scripts/seed-demo.mjs
+npm run db:up
+bash scripts/demo-local.sh          # ± 3–4 menit; database terpisah "annaba_asset_demo", database dev biasa tidak disentuh
+bash scripts/demo-local.sh stop     # setelah selesai
 ```
-- Pakai Super Admin. **Nonaktifkan MFA admin itu selama skrip berjalan** (skrip tidak bisa mengetik kode), lalu aktifkan lagi.
-- Skrip menolak jalan dua kali (ia mencari kategori "Laptop & Komputer"); `DEMO_FORCE=1` menambah lagi.
-- Kata sandi hanya dikirim ke endpoint masuk dan konfirmasi ulang. Waktu jalan ± 1–2 menit.
-- **Aset tidak bisa dihapus** (hanya diarsipkan). Karena itu jalankan di **organisasi demo terpisah** (Administrasi → Tenants), atau sebelum data sungguhan dimasukkan. Menyingkirkan data demo dari organisasi yang sama berarti memulihkan backup sebelum seeding.
-- Opsional, supaya grafik "per bulan" tidak satu batang tinggi: jalankan `scripts/demo-backdate.sql` di terminal database Coolify. Ia hanya menggeser tanggal pembuatan/serah-terima/perintah kerja; jejak audit dan angka penyusutan tidak berubah.
-- Ulang tangkapan layar: `node scripts/capture-demo.mjs` (butuh instans yang sudah terisi).
+Skrip membangun ulang semuanya dari nol (akun, data, `demo-backdate.sql`), menyalakan API (:5080) dan UI (:3000), dan mereset penghitung login supaya Anda bisa langsung masuk. Kata sandi akun demo lokal ada di kepala `scripts/demo-local.sh`; Super Admin `sarah.wijaya@annabadigital.io` memakai kata sandi dev di `api/README.md`.
 
-**Akun untuk peragaan peran** (undang lewat Pengguna → Tambah pengguna, butuh SMTP): satu *Asset Manager*, satu *Asset Custodian*, satu *Finance Controller*, satu *User* biasa. Dengan itu "pemohon tidak bisa menyetujui sendiri" dan "biaya tidak terlihat tanpa izin" bisa diperagakan hidup.
+### Di server (Coolify)
+Jalankan di **organisasi demo terpisah** (Administrasi → Organisasi) atau di database tanpa data sungguhan: akun demo memakai kata sandi yang diketahui, dan aset tidak bisa dihapus (hanya diarsipkan).
+1. Terminal kontainer **api** di Coolify: `DEMO_USERS_PASSWORD='<min. 12 karakter>' DEMO_TENANT=<slug-organisasi-demo> dotnet AnnabaAsset.Api.dll --seed-demo-users`
+2. Di komputer Anda:
+```bash
+DEMO_BASE_URL=https://asset.annabadigital.io DEMO_EMAIL=<email-super-admin-organisasi-demo> DEMO_PASSWORD='<kata-sandi>' DEMO_USERS_PASSWORD='<sama dengan langkah 1>' node scripts/seed-demo.mjs
+```
+3. Opsional: `scripts/demo-backdate.sql` di terminal database Coolify (grafik per bulan, pinjaman terlambat, WO selesai 30 hari terakhir, kurva pertumbuhan pengguna). Hanya menggeser kolom tanggal; jejak audit dan angka penyusutan tidak berubah. **Jangan** di database berisi data sungguhan.
+- Super Admin yang menjalankan skrip: **MFA dimatikan sementara** (skrip tidak bisa mengetik kode), aktifkan lagi setelahnya.
+- Alamat akun demo memakai domain `demo.annabadigital.io` (ubah dengan `DEMO_EMAIL_DOMAIN`, di kedua langkah). Alamat ini tidak menerima email; notifikasi email akun demo dimatikan, tetapi undangan/peringatan tertentu tetap dicoba dikirim dan akan memantul.
+- Skrip login sebagai ±15 orang plus 5 percobaan salah dari satu IP, sehingga **batas login per IP (20 per 5 menit) habis**: tunggu 5 menit sebelum login untuk presentasi (skrip lokal mereset ini otomatis).
+- Skrip menolak jalan dua kali (mencari kategori "Laptop & Komputer"); `DEMO_FORCE=1` menambah lagi.
+- Ulang tangkapan layar: `node scripts/capture-demo.mjs`.
 
-**Seeder tidak membuat karyawan.** Pengguna hanya bisa dibuat lewat undangan email (admin tidak pernah mengisi password), jadi seeder hanya menyerahkan aset ke akun yang menjalankannya: **5 laptop** bila organisasi hanya berisi satu orang, sisanya menyebar bila sudah ada rekan yang aktif. Laptop diberi nama model dan nomor ("Dell Latitude 5440 #27"), tidak memakai nama orang. Alur **Transfer** dan kolom "Dipegang oleh" yang beragam paling baik diperagakan setelah Anda mengundang 2–3 rekan sungguhan sebelum presentasi.
+### Peta akun → flow yang bisa dicek
+
+| Akun (`…@demo.annabadigital.io`) | Peran | Yang bisa diperagakan |
+|---|---|---|
+| Super Admin (Anda / `sarah.wijaya@annabadigital.io` lokal) | Super Admin | Semua layar; **Aset Saya**: proyektor belum dikonfirmasi (tekan "Konfirmasi penerimaan"); permintaan sendiri; pelepasan menunggu; log audit, peristiwa keamanan, sesi, organisasi |
+| `andi.saputra` | Manajer Aset | Setujui/tolak permintaan di **Permintaan Aset**; coba setujui permintaannya sendiri → ditolak sistem; ajukan pelepasan; kelola jadwal & stock opname |
+| `siti.rahmawati` | Kustodian | Penuhi permintaan yang sudah disetujui (serahkan aset); hitung pemeriksaan acak yang sedang berjalan; biaya **tidak terlihat** |
+| `bambang.hidayat` | Teknisi | Perintah kerja yang ditugaskan: mulai, centang checklist, catat biaya, selesaikan |
+| `dewi.anggraini` | Kontroler Keuangan | Setujui pelepasan yang menunggu; run penyusutan; coba ubah bulan tertutup → ditolak; koreksi bertanda; fiskal |
+| `hendra.kurniawan` | Admin Pengguna | Undangan, tangguhkan/aktifkan; coba beri peran yang lebih tinggi dari miliknya → ditolak |
+| `ratna.wulandari` | Auditor | Log audit, peristiwa keamanan, laporan dan ekspor — hanya baca |
+| `fajar.ramadhan` | Karyawan | Aset Saya dengan 2 tanda terima belum dikonfirmasi; laporan kerusakan menunggu; menu terbatas |
+| `putri.maharani`, `intan.permatasari` | Karyawan | Permintaan akses menunggu (Admin bisa setujui/tolak di **Permintaan Akses**) |
+| `yoga.prasetyo` | Karyawan | Permintaan penutupan akun menunggu (**Penutupan Akun**) |
+| `rudi.hermawan` | Karyawan | Terkunci ±15 menit setelah seeding (lihat **Peristiwa Keamanan**); laporan kehilangan menunggu |
+| `lukman.hakim` / `dimas.saputro` | Karyawan | Ditangguhkan / dinonaktifkan (tidak bisa login) |
 
 ## 2. Alur presentasi (±40 menit)
 

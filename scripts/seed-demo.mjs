@@ -1,45 +1,69 @@
 #!/usr/bin/env node
 /**
- * Fills an Annaba Asset organisation with realistic DEMO data through the normal API, so every screen, chart and report has something to show
- * (register, custody, stocktakes, maintenance, depreciation incl. closed months and a correction, fiscal groups, disposals, analytics).
+ * Fills an Annaba Asset organisation with realistic DEMO data through the normal API, so every screen, chart, report and hand-over between roles
+ * has something to show: register, custody with confirmations, requests and damage/loss reports, stocktakes, maintenance, depreciation incl. closed
+ * months and a correction, fiscal groups, disposals (approved, rejected, waiting), access requests and reviews, invitations, account closure,
+ * suspended/deactivated/locked people, integrations, attachments and RFID codes.
  *
- *   DEMO_BASE_URL=https://asset.annabadigital.io DEMO_EMAIL=you@example.com DEMO_PASSWORD='...' node scripts/seed-demo.mjs
+ *   1) demo accounts (once):  DEMO_USERS_PASSWORD='…' dotnet AnnabaAsset.Api.dll --seed-demo-users      (see api/src/AnnabaAsset.Api/DemoUsers.cs)
+ *   2) this script:           DEMO_BASE_URL=https://… DEMO_EMAIL=admin@… DEMO_PASSWORD='…' DEMO_USERS_PASSWORD='…' node scripts/seed-demo.mjs
  *
- * - Uses a Super Admin (or any role holding the permissions below). The account must not have two-step verification switched on while this runs
- *   (the script cannot type an authenticator code); switch it on again afterwards.
- * - Nothing is deleted or overwritten. It refuses to run twice (it looks for its own first category) unless DEMO_FORCE=1.
+ * - DEMO_EMAIL is a Super Admin of the organisation being filled. It must not have two-step verification on while this runs (the script cannot type
+ *   an authenticator code); switch it on again afterwards.
+ * - DEMO_USERS_PASSWORD / DEMO_EMAIL_DOMAIN must match what step 1 used. Without the demo accounts the script still fills the register, finance,
+ *   maintenance and stocktakes, but the flows between people (requests, approvals, confirmations, access) stay empty.
+ * - Nothing is deleted. It refuses to run twice (it looks for its own first category) unless DEMO_FORCE=1.
  * - Assets cannot be deleted in Annaba Asset (only archived), so run this in a demo organisation, or before real data goes in.
- * - Safe to read: every request is listed on screen; the password is only sent to the sign-in and re-confirm endpoints.
+ * - Passwords are only sent to the sign-in and re-confirm endpoints.
  * - Optional afterwards: scripts/demo-backdate.sql spreads the creation dates over the last 12 months so the "per month" charts have a shape.
  */
-const BASE = (process.env.DEMO_BASE_URL ?? "http://localhost:3100").replace(/\/$/, "");
+const BASE = (process.env.DEMO_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const EMAIL = process.env.DEMO_EMAIL; const PASSWORD = process.env.DEMO_PASSWORD;
-if (!EMAIL || !PASSWORD) { console.error("Set DEMO_EMAIL and DEMO_PASSWORD (and DEMO_BASE_URL)."); process.exit(2); }
+const PEOPLE_PASSWORD = process.env.DEMO_USERS_PASSWORD ?? "";
+const DOMAIN = (process.env.DEMO_EMAIL_DOMAIN ?? "demo.annabadigital.io").replace(/^@/, "").toLowerCase();
+if (!EMAIL || !PASSWORD) { console.error("Set DEMO_EMAIL and DEMO_PASSWORD (and DEMO_BASE_URL, DEMO_USERS_PASSWORD)."); process.exit(2); }
 
-let cookie = ""; let csrf = "";
 const origin = new URL(BASE).origin;
 const log = (...a) => console.log(...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function raw(method, path, body) {
-  const headers = { Origin: origin, "Content-Type": "application/json" };
-  if (cookie) headers.Cookie = cookie;
-  if (csrf && method !== "GET") headers["X-CSRF-Token"] = csrf;
-  const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
-  const set = res.headers.getSetCookie?.() ?? [];
-  for (const c of set) { const kv = c.split(";")[0]; const [k, v] = [kv.slice(0, kv.indexOf("=")), kv.slice(kv.indexOf("=") + 1)]; if (/sid$/i.test(k)) cookie = v ? `${k}=${v}` : ""; }
-  const text = await res.text(); let json; try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
-  return { status: res.status, json, text };
-}
-async function reauth() { const r = await raw("POST", "/api/auth/reauth", { password: PASSWORD }); if (r.status >= 300) throw new Error("Re-confirming the password failed (" + r.status + ")."); }
-async function api(method, path, body, { soft = false, quiet = false } = {}) {
-  let r = await raw(method, path, body);
-  if (r.status === 403 && r.json?.error?.code === "reauth_required") { await reauth(); r = await raw(method, path, body); }
-  if (r.status === 403 && /csrf/i.test(r.json?.error?.message ?? "")) { csrf = (await raw("GET", "/api/auth/csrf")).json.token; r = await raw(method, path, body); }
-  if (r.status >= 300) {
-    const msg = `${method} ${path} → ${r.status} ${r.json?.error?.message ?? r.text.slice(0, 160)} ${JSON.stringify(r.json?.error?.fields ?? "")}`;
-    if (soft) { if (!quiet) log("   (skipped) " + msg); return undefined; } throw new Error(msg);
-  }
-  return r.json ?? {}; // an empty answer (204) still means it worked
+// ───────── one signed-in person = one cookie jar ─────────
+function session(email, password) {
+  const s = { email, password, cookie: "", csrf: "", id: null, name: email };
+  s.raw = async (method, path, body, { binary } = {}) => {
+    const headers = { Origin: origin };
+    if (binary) headers["Content-Type"] = "application/octet-stream"; else headers["Content-Type"] = "application/json";
+    if (s.cookie) headers.Cookie = s.cookie;
+    if (s.csrf && method !== "GET") headers["X-CSRF-Token"] = s.csrf;
+    const res = await fetch(BASE + path, { method, headers, body: body === undefined ? undefined : binary ? body : JSON.stringify(body), redirect: "manual" });
+    for (const c of res.headers.getSetCookie?.() ?? []) { const kv = c.split(";")[0]; const k = kv.slice(0, kv.indexOf("=")); const v = kv.slice(kv.indexOf("=") + 1); if (/sid$/i.test(k)) s.cookie = v ? `${k}=${v}` : ""; }
+    const text = await res.text(); let json; try { json = text ? JSON.parse(text) : undefined; } catch { json = undefined; }
+    return { status: res.status, json, text, retryAfter: Number(res.headers.get("retry-after") ?? 0) };
+  };
+  s.api = async (method, path, body, { soft = false, quiet = false, binary = false } = {}) => {
+    let r = await s.raw(method, path, body, { binary });
+    if (r.status === 403 && r.json?.error?.code === "reauth_required") { const a = await s.raw("POST", "/api/auth/reauth", { password: s.password }); if (a.status >= 300) throw new Error(`Re-confirming the password of ${s.email} failed (${a.status}).`); r = await s.raw(method, path, body, { binary }); }
+    if (r.status === 403 && /csrf/i.test(r.json?.error?.message ?? "")) { s.csrf = (await s.raw("GET", "/api/auth/csrf")).json.token; r = await s.raw(method, path, body, { binary }); }
+    if (r.status >= 300) {
+      const msg = `[${s.name}] ${method} ${path} → ${r.status} ${r.json?.error?.message ?? r.text.slice(0, 160)} ${JSON.stringify(r.json?.error?.fields ?? "")}`;
+      if (soft) { if (!quiet) log("   (skipped) " + msg); return undefined; } throw new Error(msg);
+    }
+    return r.json ?? {}; // an empty answer (204) still means it worked
+  };
+  s.login = async () => {
+    s.csrf = (await s.raw("GET", "/api/auth/csrf")).json?.token ?? "";
+    for (let attempt = 0; ; attempt++) {
+      const r = await s.raw("POST", "/api/auth/login", { email: s.email, password: s.password });
+      if (r.status === 429 && attempt < 3) { const wait = Math.min(Math.max(r.retryAfter || 60, 10), 310); log(`   (sign-in limit reached, waiting ${wait}s…)`); await sleep(wait * 1000); continue; }
+      if (r.status >= 300) throw new Error(`Sign-in as ${s.email} failed: ${r.json?.error?.message ?? r.status}`);
+      if (r.json?.mfaRequired || r.json?.requiresMfa || r.json?.state === "mfa_required") throw new Error(`${s.email} has two-step verification on. Switch it off for the run, then try again.`);
+      break;
+    }
+    s.csrf = (await s.raw("GET", "/api/auth/csrf")).json?.token ?? s.csrf;
+    const me = await s.api("GET", "/api/auth/me"); s.id = me.user?.id ?? me.id; s.name = me.user?.name ?? me.name ?? s.email;
+    return s;
+  };
+  return s;
 }
 
 // small deterministic random so a re-run looks the same
@@ -48,21 +72,42 @@ const pick = (a) => a[Math.floor(rnd() * a.length)]; const between = (a, b) => M
 const today = new Date(); const iso = (d) => d.toISOString().slice(0, 10);
 const addDays = (d, n) => new Date(d.getTime() + n * 86400000); const monthsAgo = (n, day = 5) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - n, day));
 
+// a tiny but valid one-page PDF (invoice / warranty card) for the Files tab
+function pdf(lines) {
+  const esc = (t) => t.replace(/[\\()]/g, (m) => "\\" + m);
+  const content = ["BT", "/F1 16 Tf", "60 780 Td", ...lines.flatMap((l, i) => [i === 0 ? `(${esc(l)}) Tj` : `0 -24 Td (${esc(l)}) Tj`]), "ET"].join("\n");
+  const objs = ["<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [3 0 R] /Count 1 >>", "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"];
+  let out = "%PDF-1.4\n"; const offs = [];
+  objs.forEach((o, i) => { offs.push(Buffer.byteLength(out)); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xref = Buffer.byteLength(out);
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, "latin1");
+}
+const rupiah = (n) => "Rp " + Math.round(n).toLocaleString("id-ID");
+
 async function main() {
   log(`Signing in to ${BASE} as ${EMAIL}…`);
-  csrf = (await raw("GET", "/api/auth/csrf")).json?.token ?? "";
-  const login = await raw("POST", "/api/auth/login", { email: EMAIL, password: PASSWORD });
-  if (login.status >= 300) throw new Error("Sign-in failed: " + (login.json?.error?.message ?? login.status));
-  if (login.json?.mfaRequired || login.json?.requiresMfa || login.json?.state === "mfa_required") throw new Error("This account has two-step verification on. Switch it off for the run (or use another admin), then try again.");
-  csrf = (await raw("GET", "/api/auth/csrf")).json?.token ?? csrf;
-  const me = await api("GET", "/api/auth/me"); log("Signed in as", me.user?.name ?? me.name ?? EMAIL);
-  const myId = me.user?.id ?? me.id;
+  const admin = await session(EMAIL, PASSWORD).login();
+  const api = admin.api; const myId = admin.id;
+  log("Signed in as", admin.name);
 
   const existing = await api("GET", "/api/asset-categories");
   if (existing.some((c) => c.name === "Laptop & Komputer") && process.env.DEMO_FORCE !== "1") throw new Error("Demo data seems to be here already (category 'Laptop & Komputer' exists). Set DEMO_FORCE=1 to add again.");
 
+  // ───────── the demo people (created by --seed-demo-users) ─────────
+  const P = {}; // key → { id, name, email, s (session, signed in on first use) }
+  const keys = ["andi.saputra", "siti.rahmawati", "bambang.hidayat", "dewi.anggraini", "hendra.kurniawan", "ratna.wulandari", "agus.setiawan", "putri.maharani", "fajar.ramadhan", "nina.oktaviani", "rudi.hermawan", "intan.permatasari", "yoga.prasetyo", "lukman.hakim", "dimas.saputro"];
+  const found = (await api("GET", `/api/users?q=${encodeURIComponent("@" + DOMAIN)}&pageSize=100`, undefined, { soft: true }))?.data ?? [];
+  for (const k of keys) { const u = found.find((x) => x.email === `${k}@${DOMAIN}`); if (u) P[k] = { id: u.id, name: u.name, email: u.email }; }
+  const havePeople = Object.keys(P).length >= 10 && PEOPLE_PASSWORD.length > 0;
+  if (!havePeople) log(`\n!! Demo accounts @${DOMAIN} not found (or DEMO_USERS_PASSWORD not set). Only the admin's data will be made; run --seed-demo-users first for the flows between people.`);
+  else log(`Found ${Object.keys(P).length} demo accounts @${DOMAIN}`);
+  const as = async (k) => { const p = P[k]; if (!p) return undefined; if (!p.s) { p.s = await session(p.email, PEOPLE_PASSWORD).login(); } return p.s; };
+  const who = (k) => P[k]?.id;
+
   // ───────── master data ─────────
-  log("\n[1/9] Categories, locations, cost centers, vendors, models");
+  log("\n[1/14] Categories, locations, cost centers, vendors, models");
   const cat = {};
   const cats = [
     ["Laptop & Komputer", "IT", 36, false, [{ key: "ram_gb", label: "RAM (GB)", type: "number", required: false }, { key: "processor", label: "Prosesor", type: "text", required: false }]],
@@ -78,29 +123,37 @@ async function main() {
   loc.gudang = (await api("POST", "/api/locations", { code: "GDG", name: "Gudang Bekasi", type: "Gudang" })).id;
   const pabrik = (await api("POST", "/api/locations", { code: "PBK", name: "Pabrik Cikarang", type: "Pabrik" })).id; loc.pabrik = pabrik;
   for (const [code, name] of [["PBK-A", "Lini Produksi A"], ["PBK-B", "Lini Produksi B"]]) loc[code] = (await api("POST", "/api/locations", { code, name, type: "Lini", parentId: pabrik })).id;
+  loc.sby = (await api("POST", "/api/locations", { code: "SBY", name: "Kantor Cabang Surabaya", type: "Gedung" })).id;
   const cc = {};
-  for (const [code, name] of [["OPS", "Operasional"], ["IT", "Teknologi Informasi"], ["PRD", "Produksi"], ["LOG", "Logistik"], ["GEN", "Umum & Pengadaan"]]) cc[code] = (await api("POST", "/api/cost-centers", { code, name })).id;
+  for (const [code, name] of [["OPS", "Operasional"], ["IT", "Teknologi Informasi"], ["PRD", "Produksi"], ["LOG", "Logistik"], ["GEN", "Umum & Pengadaan"], ["SLS", "Penjualan"]]) cc[code] = (await api("POST", "/api/cost-centers", { code, name })).id;
   const vendors = [];
-  for (const [name, contact, email] of [["PT Dunia Komputindo", "Rina", "sales@duniakomputindo.example"], ["CV Mitra Jaringan", "Budi", "info@mitrajaringan.example"], ["PT Astra Otomotif Demo", "Sari", "fleet@astra-demo.example"], ["PT Teknik Presisi", "Hendra", "service@teknikpresisi.example"], ["Toko Furnitur Jaya", "Lina", "order@furniturjaya.example"]])
-    vendors.push((await api("POST", "/api/vendors", { name, contactName: contact, email })).id);
+  for (const [name, contact, email, phone] of [["PT Dunia Komputindo", "Rina", "sales@duniakomputindo.example", "021-5550101"], ["CV Mitra Jaringan", "Budi", "info@mitrajaringan.example", "021-5550102"], ["PT Astra Otomotif Demo", "Sari", "fleet@astra-demo.example", "021-5550103"], ["PT Teknik Presisi", "Hendra", "service@teknikpresisi.example", "021-5550104"], ["Toko Furnitur Jaya", "Lina", "order@furniturjaya.example", "021-5550105"]])
+    vendors.push((await api("POST", "/api/vendors", { name, contactName: contact, email, phone, notes: "Vendor contoh untuk demo" })).id);
   const models = {};
   for (const [c, brand, name] of [["Laptop & Komputer", "Lenovo", "ThinkPad T14"], ["Laptop & Komputer", "Dell", "Latitude 5440"], ["Laptop & Komputer", "Apple", "MacBook Air M2"], ["Perangkat Jaringan", "Cisco", "Catalyst 9200"], ["Perangkat Jaringan", "Ubiquiti", "UniFi U6 Pro"],
-    ["Kendaraan", "Toyota", "Avanza"], ["Kendaraan", "Mitsubishi", "L300"], ["Mesin Produksi", "Haas", "VF-2 CNC"], ["Mesin Produksi", "Atlas Copco", "GA 37 Compressor"]])
+    ["Kendaraan", "Toyota", "Avanza"], ["Kendaraan", "Mitsubishi", "L300"], ["Mesin Produksi", "Haas", "VF-2 CNC"], ["Mesin Produksi", "Atlas Copco", "GA 37 Compressor"], ["Peralatan Kantor", "Epson", "EcoTank L6290"], ["Peralatan Kantor", "Epson", "EB-X51 Projector"]])
     models[name] = (await api("POST", "/api/asset-models", { categoryId: cat[c], brand, name })).id;
+  // one archived record of each kind so "show archived" has something
+  const oldVendor = (await api("POST", "/api/vendors", { name: "CV Lama Sentosa (tidak aktif)", contactName: "—", email: "lama@sentosa.example" })).id;
+  await api("POST", `/api/vendors/${oldVendor}/archive`, undefined, { soft: true });
 
   // ───────── assets ─────────
-  log("\n[2/9] Assets (about 80, with costs, warranties, serial numbers, parts)");
-  const made = []; // {id, tag, cat, cost, acquired}
+  log("\n[2/14] Assets (about 85, with costs, warranties, serial numbers, parts)");
+  const made = []; // {id, tag, c, cost, acquired, name}
   async function asset(name, c, cost, acquired, extra = {}) {
     const a = await api("POST", "/api/assets", {
       name, categoryId: cat[c], status: "InStock", acquisitionCost: cost, currency: "IDR", acquisitionDate: iso(acquired), warrantyUntil: extra.warranty ?? iso(addDays(acquired, 365 * between(1, 3))),
       serialNo: extra.serial ?? `${c.slice(0, 2).toUpperCase()}${between(100000, 999999)}`, locationId: extra.loc, costCenterId: extra.cc, vendorId: extra.vendor, modelId: extra.model, parentAssetId: extra.parent, customFields: extra.fields ?? {},
     });
-    const row = { id: a.id, tag: a.tag, c, cost, acquired, name, version: a.version }; made.push(row); return row;
+    const row = { id: a.id, tag: a.tag, c, cost, acquired, name }; made.push(row); return row;
   }
+  const laptops = [];
   for (let i = 0; i < 28; i++) { const m = pick(["Lenovo ThinkPad T14", "Dell Latitude 5440", "MacBook Air M2"]); const mm = m.startsWith("Len") ? "ThinkPad T14" : m.startsWith("Dell") ? "Latitude 5440" : "MacBook Air M2";
-    await asset(`${m} #${i + 1}`, "Laptop & Komputer", between(11, 26) * 1_000_000, monthsAgo(between(1, 40)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.IT, vendor: vendors[0], model: models[mm], fields: { ram_gb: pick([8, 16, 32]), processor: m.startsWith("Mac") ? "Apple M2" : pick(["Core i5", "Core i7"]) } }); }
-  for (let i = 0; i < 8; i++) await asset(`${i % 2 ? "Switch Catalyst 9200" : "Access Point UniFi U6 Pro"} #${i + 1}`, "Perangkat Jaringan", between(4, 38) * 1_000_000, monthsAgo(between(3, 36)), { loc: i % 2 ? loc["HQ-SR"] : loc["HQ-L2"], cc: cc.IT, vendor: vendors[1], model: models[i % 2 ? "Catalyst 9200" : "UniFi U6 Pro"], fields: { ip: `10.10.${i}.${between(2, 250)}` } });
+    // a few warranties end within the next weeks, so the dashboard has something "needing attention"
+    const warranty = i % 9 === 4 ? iso(addDays(today, between(6, 28))) : undefined;
+    laptops.push(await asset(`${m} #${i + 1}`, "Laptop & Komputer", between(11, 26) * 1_000_000, monthsAgo(between(1, 40)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.IT, vendor: vendors[0], model: models[mm], warranty, fields: { ram_gb: pick([8, 16, 32]), processor: m.startsWith("Mac") ? "Apple M2" : pick(["Core i5", "Core i7"]) } })); }
+  const network = [];
+  for (let i = 0; i < 8; i++) network.push(await asset(`${i % 2 ? "Switch Catalyst 9200" : "Access Point UniFi U6 Pro"} #${i + 1}`, "Perangkat Jaringan", between(4, 38) * 1_000_000, monthsAgo(between(3, 36)), { loc: i % 2 ? loc["HQ-SR"] : loc["HQ-L2"], cc: cc.IT, vendor: vendors[1], model: models[i % 2 ? "Catalyst 9200" : "UniFi U6 Pro"], fields: { ip: `10.10.${i}.${between(2, 250)}` } }));
   const vehicles = [];
   for (let i = 0; i < 6; i++) vehicles.push(await asset(i < 4 ? `Toyota Avanza B ${1000 + i * 37} DEM` : `Mitsubishi L300 B ${9000 + i} DEM`, "Kendaraan", i < 4 ? between(210, 260) * 1_000_000 : between(270, 320) * 1_000_000, monthsAgo(between(6, 44)), { loc: loc.gudang, cc: cc.LOG, vendor: vendors[2], model: models[i < 4 ? "Avanza" : "L300"], fields: { plat: `B ${1000 + i * 37} DEM`, bbm: i < 4 ? "Bensin" : "Solar" } }));
   const machines = [];
@@ -109,103 +162,275 @@ async function main() {
   // komponen: spindle dan panel kontrol sebagai bagian dari mesin CNC
   await asset("Spindle Motor 12k RPM (Lini A)", "Mesin Produksi", 145_000_000, monthsAgo(14), { loc: loc["PBK-A"], cc: cc.PRD, vendor: vendors[3], parent: machines[0].id });
   await asset("Panel Kontrol Haas NGC (Lini A)", "Mesin Produksi", 88_000_000, monthsAgo(14), { loc: loc["PBK-A"], cc: cc.PRD, vendor: vendors[3], parent: machines[0].id });
-  for (let i = 0; i < 20; i++) await asset(pick(["Meja kerja", "Kursi ergonomis", "Lemari arsip", "Meja rapat"]) + ` #${i + 1}`, "Furnitur", between(1, 9) * 1_000_000, monthsAgo(between(2, 46)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"], loc.gudang]), cc: cc.GEN, vendor: vendors[4] });
-  for (let i = 0; i < 10; i++) await asset(pick(["Printer multifungsi", "Proyektor", "Mesin hitung uang", "Dispenser"]) + ` #${i + 1}`, "Peralatan Kantor", between(1, 18) * 1_000_000, monthsAgo(between(1, 30)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.GEN, vendor: vendors[0] });
-  const gedung = await asset("Gedung Kantor Pusat (renovasi lantai 2)", "Bangunan", 3_400_000_000, monthsAgo(30), { loc: loc.hq, cc: cc.GEN });
+  const furniture = [];
+  for (let i = 0; i < 20; i++) furniture.push(await asset(pick(["Meja kerja", "Kursi ergonomis", "Lemari arsip", "Meja rapat"]) + ` #${i + 1}`, "Furnitur", between(1, 9) * 1_000_000, monthsAgo(between(2, 46)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"], loc.gudang]), cc: cc.GEN, vendor: vendors[4] }));
+  const office = [];
+  for (let i = 0; i < 10; i++) { const kind = ["Printer multifungsi", "Proyektor", "Mesin hitung uang", "Dispenser"][i % 4];
+    office.push(await asset(`${kind} #${i + 1}`, "Peralatan Kantor", between(2, 18) * 1_000_000, monthsAgo(between(1, 30)), { loc: pick([loc["HQ-L1"], loc["HQ-L2"]]), cc: cc.GEN, vendor: vendors[0], model: kind === "Printer multifungsi" ? models["EcoTank L6290"] : kind === "Proyektor" ? models["EB-X51 Projector"] : undefined })); }
+  for (let i = 0; i < 4; i++) await asset(`Laptop Cabang Surabaya #${i + 1}`, "Laptop & Komputer", between(12, 18) * 1_000_000, monthsAgo(between(2, 20)), { loc: loc.sby, cc: cc.SLS, vendor: vendors[0], model: models["ThinkPad T14"], fields: { ram_gb: 16, processor: "Core i5" } });
+  await asset("Gedung Kantor Pusat (renovasi lantai 2)", "Bangunan", 3_400_000_000, monthsAgo(30), { loc: loc.hq, cc: cc.GEN });
+  // one archived asset (registered by mistake) for the "archived" filter
+  const dup = await asset("Kursi ergonomis (input ganda)", "Furnitur", 2_500_000, monthsAgo(1), { loc: loc.gudang, cc: cc.GEN, vendor: vendors[4] });
+  { const cur = await api("GET", `/api/assets/${dup.id}`); await api("POST", `/api/assets/${dup.id}/archive`, { reason: "Tercatat dua kali", version: cur.version }, { soft: true }); }
   log(`   ${made.length} assets`);
 
   // ───────── custody ─────────
-  log("\n[3/9] Custody (hand-outs, a transfer)");
-  const people = await api("GET", "/api/assets/holders", undefined, { soft: true }) ?? [];
-  const holders = people.length ? people : [{ id: myId, name: "me" }];
-  const laptops = made.filter((m) => m.c === "Laptop & Komputer");
-  const issued = [];
-  const handOutCount = holders.length > 1 ? 18 : 5; // invite colleagues first (Users → Add User) to see custody spread over people
-  for (let i = 0; i < Math.min(handOutCount, laptops.length); i++) {
-    const a = laptops[i]; const h = holders[i % holders.length];
+  log("\n[3/14] Custody: hand-outs to people, confirmations, a transfer, returns");
+  const issued = []; // { asset, holderKey, assignmentId? }
+  async function handOut(a, holderId, note, opts = {}) {
     const cur = await api("GET", `/api/assets/${a.id}`);
-    const r = await api("POST", `/api/assets/${a.id}/check-out`, { holderUserId: h.id, condition: pick(["Good", "Good", "Fair"]), note: "Untuk pekerjaan harian", dueDate: i % 3 === 0 ? iso(addDays(today, between(3, 40))) : null, version: cur.version }, { soft: true });
-    if (r) issued.push({ ...a, holder: h.id });
+    const r = await api("POST", `/api/assets/${a.id}/check-out`, { holderUserId: holderId, condition: opts.condition ?? pick(["Good", "Good", "Fair"]), note, dueDate: opts.due ?? null, version: cur.version }, { soft: true });
+    return r !== undefined;
   }
-  log(`   ${issued.length} assets handed out to ${holders.length} ${holders.length === 1 ? "person (you; invite colleagues and run again with DEMO_FORCE=1 only on a throw-away organisation, or use Transfer in the demo)" : "people"}`);
-  if (issued.length > 2 && holders.length > 1) { const a = issued[0]; const cur = await api("GET", `/api/assets/${a.id}`); await api("POST", `/api/assets/${a.id}/transfer`, { toUserId: holders[(holders.findIndex((h) => h.id === a.holder) + 1) % holders.length].id, note: "Pindah tim", version: cur.version }, { soft: true }); }
-  if (holders.length < 2) log("   (no transfer made: there is only one person in this organisation; invite a colleague and show Transfer live)");
-  for (const a of issued.slice(2, 4)) { const cur = await api("GET", `/api/assets/${a.id}`); await api("POST", `/api/assets/${a.id}/check-in`, { condition: "Good", version: cur.version }, { soft: true }); }
+  if (havePeople) {
+    const plan = [ // who holds what (laptops by index), so "Dipegang oleh" and "Aset Saya" look like a real office
+      ["andi.saputra", laptops[0]], ["siti.rahmawati", laptops[1]], ["bambang.hidayat", laptops[2]], ["dewi.anggraini", laptops[3]], ["hendra.kurniawan", laptops[4]],
+      ["ratna.wulandari", laptops[5]], ["agus.setiawan", laptops[6]], ["putri.maharani", laptops[7]], ["putri.maharani", laptops[8]], ["fajar.ramadhan", laptops[9]],
+      ["nina.oktaviani", laptops[10]], ["rudi.hermawan", laptops[11]], ["intan.permatasari", laptops[12]], ["yoga.prasetyo", laptops[13]], ["lukman.hakim", laptops[14]],
+      ["nina.oktaviani", vehicles[4]], ["rudi.hermawan", vehicles[0]], ["lukman.hakim", vehicles[1]], ["agus.setiawan", office[1]], ["nina.oktaviani", office[0]],
+      ["fajar.ramadhan", office[4]], ["intan.permatasari", office[2]], ["dimas.saputro", laptops[15]],
+    ];
+    for (const [k, a] of plan) if (await handOut(a, who(k), a.c === "Kendaraan" ? "Kendaraan operasional" : "Untuk pekerjaan harian", { due: a === laptops[7] ? iso(addDays(today, 2)) : a === vehicles[0] ? iso(addDays(today, 21)) : null })) issued.push({ a, k });
+    // the admin also holds one so "Aset Saya" is not empty for the presenter
+    if (await handOut(laptops[16], myId, "Laptop presentasi")) issued.push({ a: laptops[16], k: null });
+    // most people confirm receipt; Fajar and Rudi have not yet (dashboard: "receipts not confirmed")
+    let confirmed = 0;
+    for (const k of keys) {
+      if (k === "fajar.ramadhan" || k === "rudi.hermawan" || !P[k] || !issued.some((x) => x.k === k)) continue;
+      const s = await as(k); const mine = await s.api("GET", "/api/me/assets", undefined, { soft: true }) ?? [];
+      for (const m of mine) if (m.assignmentId && !m.acknowledgedAt && (await s.api("POST", `/api/assignments/${m.assignmentId}/acknowledge`, undefined, { soft: true })) !== undefined) confirmed++;
+    }
+    { const mine = await api("GET", "/api/me/assets", undefined, { soft: true }) ?? []; for (const m of mine) if (m.assignmentId) await api("POST", `/api/assignments/${m.assignmentId}/acknowledge`, undefined, { soft: true }); }
+    // …and a projector, due back in 5 days and not confirmed yet: press "Confirm receipt" in My Assets during the demo
+    if (await handOut(office[5], myId, "Dipinjam untuk presentasi ke calon klien", { due: iso(addDays(today, 5)), condition: "Good" })) issued.push({ a: office[5], k: null });
+    // a transfer: a projector moves from Agus to Intan; Putri's second laptop goes back to stock
+    { const cur = await api("GET", `/api/assets/${office[1].id}`); await api("POST", `/api/assets/${office[1].id}/transfer`, { toUserId: who("intan.permatasari"), condition: "Good", note: "Dipakai tim Keuangan untuk presentasi bulanan", version: cur.version }, { soft: true }); }
+    { const cur = await api("GET", `/api/assets/${laptops[8].id}`); await api("POST", `/api/assets/${laptops[8].id}/check-in`, { condition: "Good", note: "Laptop cadangan dikembalikan", version: cur.version }, { soft: true }); }
+    // Dimas leaves the company: laptop returned before his account is deactivated (step 11)
+    { const cur = await api("GET", `/api/assets/${laptops[15].id}`); await api("POST", `/api/assets/${laptops[15].id}/check-in`, { condition: "Fair", note: "Dikembalikan saat offboarding", version: cur.version }, { soft: true }); }
+    log(`   ${issued.length} hand-outs, ${confirmed} receipts confirmed by the holders, 1 transfer, 2 returns`);
+  } else {
+    const holders = (await api("GET", "/api/assets/holders", undefined, { soft: true })) ?? [{ id: myId }];
+    for (let i = 0; i < 5; i++) if (await handOut(laptops[i], holders[i % holders.length].id, "Untuk pekerjaan harian")) issued.push({ a: laptops[i], k: null });
+    log(`   ${issued.length} hand-outs (only to the people already in this organisation)`);
+  }
 
   // ───────── finance ─────────
-  log("\n[4/9] Finance: policies, monthly run, closed months, a correction, tax groups");
-  const policies = [["Laptop & Komputer", 36, "IT"], ["Perangkat Jaringan", 48, "NET"], ["Kendaraan", 96, "VEH"], ["Mesin Produksi", 120, "MCH"], ["Furnitur", 96, "FUR"], ["Peralatan Kantor", 48, "OFC"], ["Bangunan", 240, "BLD"]];
+  log("\n[4/14] Finance: policies, monthly run, closed months, a correction, tax groups");
+  const policies = [["Laptop & Komputer", 36], ["Perangkat Jaringan", 48], ["Kendaraan", 96], ["Mesin Produksi", 120], ["Furnitur", 96], ["Peralatan Kantor", 48], ["Bangunan", 240]];
   const fiscalOf = { "Laptop & Komputer": "Group1", "Perangkat Jaringan": "Group1", "Peralatan Kantor": "Group1", Kendaraan: "Group2", Furnitur: "Group2", "Mesin Produksi": "Group2", Bangunan: "BuildingPermanent" };
-  await api("PUT", "/api/finance/settings", { capitalizationThreshold: 2_000_000, defaultMethod: "StraightLine" }, { soft: true });
+  const fin = havePeople ? await as("dewi.anggraini") : admin; // the finance controller does the finance work
+  await fin.api("PUT", "/api/finance/settings", { capitalizationThreshold: 2_000_000, defaultMethod: "StraightLine" }, { soft: true });
   let policed = 0;
   for (const a of made) {
+    if (a === dup) continue;
     const [, life] = policies.find((p) => p[0] === a.c); if (a.cost < 2_000_000) continue;
     const start = `${iso(a.acquired).slice(0, 7)}-01`; const method = a.c === "Mesin Produksi" || a.c === "Kendaraan" ? "DecliningBalance" : "StraightLine";
-    const ok = await api("PUT", `/api/assets/${a.id}/finance`, { method, usefulLifeMonths: life, residualValue: Math.round(a.cost * (a.c === "Bangunan" ? 0.1 : 0.05)), start }, { soft: true });
-    if (ok) { policed++; await api("PUT", `/api/assets/${a.id}/finance/fiscal`, { group: fiscalOf[a.c], method: fiscalOf[a.c].startsWith("Building") ? "StraightLine" : (a.c === "Mesin Produksi" || a.c === "Kendaraan" ? "DecliningBalance" : "StraightLine") }, { soft: true }); }
+    const ok = await fin.api("PUT", `/api/assets/${a.id}/finance`, { method, usefulLifeMonths: life, residualValue: Math.round(a.cost * (a.c === "Bangunan" ? 0.1 : 0.05)), start }, { soft: true });
+    if (ok) { policed++; await fin.api("PUT", `/api/assets/${a.id}/finance/fiscal`, { group: fiscalOf[a.c], method: fiscalOf[a.c].startsWith("Building") ? "StraightLine" : (a.c === "Mesin Produksi" || a.c === "Kendaraan" ? "DecliningBalance" : "StraightLine") }, { soft: true }); }
   }
   log(`   ${policed} assets have a depreciation policy`);
-  const run = await api("POST", "/api/finance/depreciation/run", { period: `${iso(today).slice(0, 7)}-01` }, { soft: true }); log("   depreciation run:", JSON.stringify(run));
-  const periods = (await api("GET", "/api/finance/periods", undefined, { soft: true })) ?? [];
+  const run = await fin.api("POST", "/api/finance/depreciation/run", { period: `${iso(today).slice(0, 7)}-01` }, { soft: true }); log("   depreciation run:", JSON.stringify(run));
+  const periods = (await fin.api("GET", "/api/finance/periods", undefined, { soft: true })) ?? [];
   const toClose = periods.filter((p) => p.status === "Open" && p.period.slice(0, 7) < iso(today).slice(0, 7)).map((p) => p.period).sort();
-  let closed = 0; for (const p of toClose) { if (await api("POST", `/api/finance/periods/${p}/close`, undefined, { soft: true }) !== undefined) closed++; }
+  let closed = 0; for (const p of toClose) { if (await fin.api("POST", `/api/finance/periods/${p}/close`, undefined, { soft: true }) !== undefined) closed++; }
   log(`   ${closed} past months closed`);
-  const v = vehicles[0]; if (v && toClose.length) await api("POST", `/api/assets/${v.id}/finance/adjustments`, { correctsPeriod: toClose[toClose.length - 1], amount: 1_250_000, reason: "Biaya pengiriman unit baru terlambat dicatat" }, { soft: true });
+  if (toClose.length) {
+    await fin.api("POST", `/api/assets/${vehicles[0].id}/finance/adjustments`, { correctsPeriod: toClose[toClose.length - 1], amount: 1_250_000, reason: "Biaya pengiriman unit baru terlambat dicatat" }, { soft: true });
+    await fin.api("POST", `/api/assets/${machines[1].id}/finance/adjustments`, { correctsPeriod: toClose[toClose.length - 2] ?? toClose[toClose.length - 1], amount: -3_400_000, reason: "Koreksi nilai residu sesuai penilaian ulang" }, { soft: true });
+  }
 
   // ───────── maintenance ─────────
-  log("\n[5/9] Maintenance: work orders (open, in progress, finished with costs) and schedules");
+  log("\n[5/14] Maintenance: work orders (open, assigned, in progress, overdue, finished, closed, cancelled) and schedules");
+  const tech = havePeople ? await as("bambang.hidayat") : admin;
+  const techId = havePeople ? who("bambang.hidayat") : myId;
   const wo = [];
-  for (const [i, m] of [...machines, ...vehicles.slice(0, 4)].entries()) {
-    const w = await api("POST", "/api/work-orders", { assetId: m.id, title: pick(["Servis berkala", "Ganti oli dan filter", "Kalibrasi", "Perbaikan bunyi tidak normal", "Pengecekan rem"]), description: "Dibuat untuk demo", priority: pick(["Medium", "High", "Low"]), dueDate: iso(addDays(today, between(2, 25))), assignedTo: myId, checklist: ["Periksa kondisi", "Lakukan pekerjaan", "Uji hasil"] }, { soft: true });
+  const titles = ["Servis berkala", "Ganti oli dan filter", "Kalibrasi spindle", "Perbaikan bunyi tidak normal", "Pengecekan rem", "Ganti ban depan", "Pembersihan filter udara", "Perbaikan kebocoran angin"];
+  for (const [i, m] of [...machines, ...vehicles.slice(0, 5), office[0], network[1]].entries()) {
+    const due = i === 2 || i === 6 ? iso(addDays(today, -between(3, 9))) : iso(addDays(today, between(2, 25))); // two are overdue
+    const w = await api("POST", "/api/work-orders", { assetId: m.id, title: titles[i % titles.length], description: "Laporan operator: perlu pemeriksaan dan tindakan.", priority: ["Medium", "High", "Low", "Urgent"][i % 4], dueDate: due, assignedTo: i % 5 === 4 ? null : techId, checklist: ["Periksa kondisi", "Lakukan pekerjaan", "Uji hasil"] }, { soft: true });
     if (w) wo.push({ id: w.id, m, i });
   }
   for (const [k, w] of wo.entries()) {
-    if (k % 3 === 2) continue; // biarkan terbuka
-    await api("POST", `/api/work-orders/${w.id}/start`, undefined, { soft: true });
+    if (k % 5 === 4) continue;                 // unassigned, open
+    if (k % 3 === 2) continue;                 // assigned, not started
+    await tech.api("POST", `/api/work-orders/${w.id}/start`, undefined, { soft: true });
     if (k % 3 === 0) {
-      await api("PUT", `/api/work-orders/${w.id}/checklist`, { steps: ["Periksa kondisi", "Lakukan pekerjaan", "Uji hasil"].map((text) => ({ text, done: true })) }, { soft: true });
-      await api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Parts", description: "Suku cadang", amount: between(300, 4500) * 1000 }, { soft: true });
-      await api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Labor", description: "Jasa teknisi", amount: between(150, 900) * 1000, hours: between(1, 6) }, { soft: true });
-      await api("POST", `/api/work-orders/${w.id}/complete`, { resolution: "Selesai, unit berfungsi normal." }, { soft: true });
+      await tech.api("PUT", `/api/work-orders/${w.id}/checklist`, { steps: ["Periksa kondisi", "Lakukan pekerjaan", "Uji hasil"].map((text) => ({ text, done: true })) }, { soft: true });
+      await tech.api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Parts", description: pick(["Filter oli", "Bearing", "Kampas rem", "Selang udara"]), amount: between(300, 4500) * 1000 }, { soft: true });
+      await tech.api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Labor", description: "Jasa teknisi", amount: between(150, 900) * 1000, hours: between(1, 6) }, { soft: true });
+      if (k % 2 === 0) await tech.api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Vendor", description: "Jasa vendor PT Teknik Presisi", amount: between(800, 2500) * 1000 }, { soft: true });
+      await tech.api("POST", `/api/work-orders/${w.id}/complete`, { resolution: "Selesai, unit berfungsi normal." }, { soft: true });
+      if (k === 0) await api("POST", `/api/work-orders/${w.id}/close`, undefined, { soft: true }); // checked and closed by the manager
+    } else {
+      await tech.api("PUT", `/api/work-orders/${w.id}/checklist`, { steps: [{ text: "Periksa kondisi", done: true }, { text: "Lakukan pekerjaan", done: false }, { text: "Uji hasil", done: false }] }, { soft: true });
     }
   }
-  for (const m of machines.slice(0, 3)) await api("POST", "/api/maintenance-schedules", { assetId: m.id, title: "Servis berkala tiap 90 hari", everyDays: 90, leadDays: 7, firstDueDate: iso(addDays(today, between(15, 60))), priority: "Medium", assignedTo: myId, checklist: ["Periksa oli", "Bersihkan filter", "Catat jam kerja"] }, { soft: true });
+  { const c = await api("POST", "/api/work-orders", { assetId: furniture[3].id, title: "Perbaikan roda kursi", priority: "Low", checklist: [] }, { soft: true }); if (c) await api("POST", `/api/work-orders/${c.id}/cancel`, { reason: "Kursi diganti, tidak perlu diperbaiki" }, { soft: true }); }
+  for (const [i, m] of [...machines.slice(0, 3), vehicles[0], vehicles[4]].entries())
+    await api("POST", "/api/maintenance-schedules", { assetId: m.id, title: i < 3 ? "Servis berkala tiap 90 hari" : "Servis kendaraan tiap 6 bulan", everyDays: i < 3 ? 90 : 180, leadDays: 7, firstDueDate: iso(addDays(today, i === 0 ? 5 : between(15, 60))), priority: "Medium", assignedTo: techId, checklist: ["Periksa oli", "Bersihkan filter", "Catat jam kerja"] }, { soft: true });
+  await api("POST", "/api/maintenance-schedules/generate", undefined, { soft: true }); // raises the work order that is due within its lead time
+  // the technician finishes that preventive job (demo-backdate.sql then dates it inside the last 90 days, so "preventive on time" has a figure)
+  for (const w of ((await api("GET", "/api/work-orders?pageSize=100", undefined, { soft: true }))?.data ?? []).filter((x) => x.kind === "Preventive")) {
+    await tech.api("POST", `/api/work-orders/${w.id}/start`, undefined, { soft: true });
+    await tech.api("PUT", `/api/work-orders/${w.id}/checklist`, { steps: ["Periksa oli", "Bersihkan filter", "Catat jam kerja"].map((text) => ({ text, done: true })) }, { soft: true });
+    await tech.api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Parts", description: "Oli kompresor dan filter", amount: 1_350_000 }, { soft: true });
+    await tech.api("POST", `/api/work-orders/${w.id}/complete`, { resolution: "Servis berkala selesai sesuai checklist." }, { soft: true });
+  }
+  log(`   ${wo.length + 1} work orders, 5 schedules`);
 
   // ───────── stocktake ─────────
-  log("\n[6/9] Stocktakes: one closed (with differences settled), one spot check in progress, one schedule");
+  log("\n[6/14] Stocktakes: one closed (differences settled), one spot check in progress, one schedule");
+  const counter = havePeople ? await as("siti.rahmawati") : admin;
   const st = await api("POST", "/api/stocktakes", { name: "Opname Kantor Pusat — kuartal lalu", locationId: loc.hq }, { soft: true });
   if (st) {
     const items = (await api("GET", `/api/stocktakes/${st.id}/items?pageSize=100`)).data;
     for (const [i, it] of items.entries()) {
       if (i % 12 === 7) continue; // tidak ditemukan -> hilang
-      const body = { tag: it.tag, result: i % 17 === 3 ? "Damaged" : "Found", note: i % 17 === 3 ? "Layar retak" : null, locationId: i % 11 === 5 ? loc.gudang : undefined }; // no place given = found where the register expects it (giving the head-office root made nearly every asset "found elsewhere")
-      await api("POST", `/api/stocktakes/${st.id}/count`, body, { soft: true });
+      const body = { tag: it.tag, result: i % 17 === 3 ? "Damaged" : "Found", note: i % 17 === 3 ? "Layar retak" : null, locationId: i % 11 === 5 ? loc.gudang : undefined }; // no place given = found where the register expects it
+      await counter.api("POST", `/api/stocktakes/${st.id}/count`, body, { soft: true });
     }
     await api("POST", `/api/stocktakes/${st.id}/finish-counting`, undefined, { soft: true });
     const diff = (await api("GET", `/api/stocktakes/${st.id}/items?filter=unresolved&pageSize=100`)).data;
     for (const it of diff) {
       const resolution = it.result === "FoundElsewhere" ? "Corrected" : it.result === "Damaged" ? "Maintenance" : "Explained";
       // an asset that is with someone can't go to maintenance until it is checked in: explain it instead
-      const done = await api("POST", `/api/stocktakes/${st.id}/items/${it.id}/resolve`, { resolution, note: "Diselesaikan saat demo" }, { soft: true, quiet: resolution !== "Explained" });
+      const done = await api("POST", `/api/stocktakes/${st.id}/items/${it.id}/resolve`, { resolution, note: "Diselesaikan setelah opname" }, { soft: true, quiet: resolution !== "Explained" });
       if (done === undefined && resolution !== "Explained") await api("POST", `/api/stocktakes/${st.id}/items/${it.id}/resolve`, { resolution: "Explained", note: "Sudah diperiksa, ditindaklanjuti terpisah" }, { soft: true });
     }
     await api("POST", `/api/stocktakes/${st.id}/close`, undefined, { soft: true });
   }
   const spot = await api("POST", "/api/stocktakes", { name: "Pemeriksaan acak Gudang & Pabrik", samplePercent: 40, locationId: null }, { soft: true });
-  if (spot) { const sample = (await api("GET", `/api/stocktakes/${spot.id}/items?pageSize=100`)).data; for (const it of sample.slice(0, Math.ceil(sample.length / 2))) await api("POST", `/api/stocktakes/${spot.id}/count`, { tag: it.tag, result: "Found" }, { soft: true }); }
+  if (spot) { const sample = (await api("GET", `/api/stocktakes/${spot.id}/items?pageSize=100`)).data; for (const it of sample.slice(0, Math.ceil(sample.length / 2))) await counter.api("POST", `/api/stocktakes/${spot.id}/count`, { tag: it.tag, result: "Found" }, { soft: true }); }
   await api("POST", "/api/stocktake-schedules", { name: "Opname triwulanan", everyMonths: 3, samplePercent: null, firstDueDate: iso(addDays(today, 45)) }, { soft: true });
+  await api("POST", "/api/stocktake-schedules", { name: "Pemeriksaan acak bulanan Pabrik", locationId: loc.pabrik, everyMonths: 1, samplePercent: 25, firstDueDate: iso(addDays(today, 12)) }, { soft: true });
 
-  // ───────── disposals / requests ─────────
-  log("\n[7/9] A disposal waiting for a second approver");
-  const old = made.find((m) => m.c === "Furnitur");
-  if (old) { const cur = await api("GET", `/api/assets/${old.id}`); const ok = await api("POST", `/api/assets/${old.id}/status`, { to: "PendingDisposal", reason: "Rusak berat, tidak ekonomis diperbaiki", version: cur.version }, { soft: true }); if (ok !== undefined) await api("POST", `/api/assets/${old.id}/disposal`, { kind: "Scrapped", date: iso(today), proceeds: 0, note: "Dijual kiloan" }, { soft: true }); }
+  // ───────── disposals ─────────
+  log("\n[7/14] Disposals: one approved (sold), one rejected, one waiting for the second approver");
+  const mgr = havePeople ? await as("andi.saputra") : admin;
+  async function requestDisposal(a, kind, proceeds, note, reason) {
+    const cur = await api("GET", `/api/assets/${a.id}`);
+    if ((await mgr.api("POST", `/api/assets/${a.id}/status`, { to: "PendingDisposal", reason, version: cur.version }, { soft: true })) === undefined) return undefined;
+    return mgr.api("POST", `/api/assets/${a.id}/disposal`, { kind, date: iso(today), proceeds, note }, { soft: true });
+  }
+  const dSold = await requestDisposal(office[8], "Sold", 750_000, "Dijual ke karyawan", "Sudah diganti unit baru");
+  const dReject = await requestDisposal(furniture[5], "Scrapped", 0, "Dibuang", "Kaki meja goyang");
+  await requestDisposal(furniture[0], "Scrapped", 0, "Dijual kiloan", "Rusak berat, tidak ekonomis diperbaiki");
+  await requestDisposal(network[6], "Donated", 0, "Didonasikan ke sekolah binaan", "Sudah diganti perangkat baru");
+  if (havePeople) {
+    const rows = (await fin.api("GET", "/api/disposals?status=requested&pageSize=50", undefined, { soft: true }))?.data ?? [];
+    const idOf = (a) => rows.find((r) => r.assetId === a.id)?.id;
+    if (dSold && idOf(office[8])) await fin.api("POST", `/api/disposals/${idOf(office[8])}/approve`, { note: "Harga jual sesuai penawaran tertinggi" }, { soft: true });
+    if (dReject && idOf(furniture[5])) await fin.api("POST", `/api/disposals/${idOf(furniture[5])}/reject`, { note: "Masih bisa diperbaiki, buat perintah kerja" }, { soft: true });
+  }
+
+  if (!havePeople) { await integrations(api); return summary(api); }
+
+  // ───────── asset requests and reports ─────────
+  log("\n[8/14] Asset requests and damage/loss reports (waiting, approved, fulfilled, rejected, cancelled)");
+  const cust = await as("siti.rahmawati");
+  const req = async (k, body) => (await as(k)).api("POST", "/api/asset-requests", body, { soft: true });
+  await req("fajar.ramadhan", { kind: "NewAsset", categoryId: cat["Laptop & Komputer"], reason: "Laptop sekarang sering mati sendiri saat dipakai di lini produksi", neededBy: iso(addDays(today, 10)) });
+  await req("rudi.hermawan", { kind: "NewAsset", categoryId: cat.Kendaraan, reason: "Kunjungan klien di Bekasi dan Karawang bertambah, butuh kendaraan operasional", neededBy: iso(addDays(today, 20)) });
+  await req("putri.maharani", { kind: "NewAsset", categoryId: cat["Perangkat Jaringan"], reason: "Sinyal WiFi lantai 2 lemah di ruang rapat" });
+  const rIntan = await req("intan.permatasari", { kind: "NewAsset", categoryId: cat["Peralatan Kantor"], reason: "Printer bersama di keuangan untuk cetak faktur", neededBy: iso(addDays(today, 7)) });
+  const rAgus = await req("agus.setiawan", { kind: "NewAsset", categoryId: cat["Laptop & Komputer"], reason: "Laptop untuk staf operasional baru", neededBy: iso(addDays(today, 3)) });
+  const rYoga = await req("yoga.prasetyo", { kind: "NewAsset", categoryId: cat.Furnitur, reason: "Kursi ergonomis karena sakit punggung" });
+  const rPutri = await req("putri.maharani", { kind: "NewAsset", categoryId: cat["Peralatan Kantor"], reason: "Proyektor untuk pelatihan internal" });
+  await req("fajar.ramadhan", { kind: "ReportDamaged", assetId: laptops[9].id, reason: "Engsel layar patah setelah terjatuh dari meja" });
+  await req("rudi.hermawan", { kind: "ReportLost", assetId: laptops[11].id, reason: "Tas berisi laptop hilang di kereta, sudah lapor polisi" });
+  const rNina = await req("nina.oktaviani", { kind: "ReportDamaged", assetId: office[0].id, reason: "Printer menarik dua kertas sekaligus dan macet" });
+  if (rIntan) await mgr.api("POST", `/api/asset-requests/${rIntan.id}/approve`, { note: "Disetujui, menunggu unit dari gudang" }, { soft: true });
+  if (rAgus) { await mgr.api("POST", `/api/asset-requests/${rAgus.id}/approve`, { note: "Disetujui" }, { soft: true }); await cust.api("POST", `/api/asset-requests/${rAgus.id}/fulfil`, { assetId: laptops[20].id, note: "Diserahkan dari stok" }, { soft: true }); }
+  if (rYoga) await mgr.api("POST", `/api/asset-requests/${rYoga.id}/reject`, { note: "Pakai kursi ergonomis cadangan di Gudang Bekasi" }, { soft: true });
+  if (rPutri) await (await as("putri.maharani")).api("POST", `/api/asset-requests/${rPutri.id}/cancel`, undefined, { soft: true });
+  if (rNina) await cust.api("POST", `/api/asset-requests/${rNina.id}/approve`, { note: "Ditarik untuk diperbaiki" }, { soft: true });
+  // the presenter's own request, so "My requests" is not empty
+  await api("POST", "/api/asset-requests", { kind: "NewAsset", categoryId: cat["Peralatan Kantor"], reason: "Pointer presentasi nirkabel untuk ruang rapat", neededBy: iso(addDays(today, 14)) }, { soft: true });
+  // the approver cannot approve their own request: Andi asks, and only someone else may decide (left waiting for the demo)
+  await mgr.api("POST", "/api/asset-requests", { kind: "NewAsset", categoryId: cat["Laptop & Komputer"], reason: "Laptop kedua untuk presentasi ke klien" }, { soft: true });
+
+  // ───────── roles and access ─────────
+  log("\n[9/14] A custom role, access requests (waiting, approved, rejected) and an access review in progress");
+  const want = ["assets.read", "assets.view_cost", "asset_master.read", "stocktake.read", "maintenance.read", "finance.read", "asset_reports.read", "asset_reports.export", "audit.read"];
+  await api("POST", "/api/roles", { name: "Auditor Eksternal (baca saja)", description: "Akses baca untuk auditor KAP selama audit tahunan", permissions: want }, { soft: true });
+  const roles = (await api("GET", "/api/roles", undefined, { soft: true })) ?? [];
+  const roleId = (key) => (Array.isArray(roles) ? roles : roles.data ?? []).find((r) => r.key === key)?.id;
+  const ask = async (k, roleKey, reason) => roleId(roleKey) ? (await as(k)).api("POST", "/api/access-requests", { roleId: roleId(roleKey), reason }, { soft: true }) : undefined;
+  await ask("putri.maharani", "asset_custodian", "Membantu pencatatan aset IT dan pelabelan QR");
+  await ask("intan.permatasari", "finance_controller", "Menggantikan Bu Dewi selama cuti melahirkan");
+  const arAgus = await ask("agus.setiawan", "asset_custodian", "Penanggung jawab serah-terima aset di area operasional");
+  const arRudi = await ask("rudi.hermawan", "asset_manager", "Ingin bisa menyetujui permintaan tim sales");
+  const iam = await as("hendra.kurniawan");
+  if (arAgus) await ((await iam.api("POST", `/api/access-requests/${arAgus.id}/approve`, { note: "Disetujui atasan" }, { soft: true, quiet: true })) !== undefined ? Promise.resolve() : api("POST", `/api/access-requests/${arAgus.id}/approve`, { note: "Disetujui atasan" }, { soft: true }));
+  if (arRudi) await ((await iam.api("POST", `/api/access-requests/${arRudi.id}/reject`, { note: "Persetujuan permintaan cukup oleh Manajer Aset" }, { soft: true, quiet: true })) !== undefined ? Promise.resolve() : api("POST", `/api/access-requests/${arRudi.id}/reject`, { note: "Persetujuan permintaan cukup oleh Manajer Aset" }, { soft: true }));
+  // Nina helped with the warehouse count as a custodian; the access review below takes that role away again
+  await api("PUT", `/api/users/${who("nina.oktaviani")}/roles`, { roleIds: [roleId("user"), roleId("asset_custodian")].filter(Boolean) }, { soft: true });
+  const review = await api("POST", "/api/access-reviews", { name: "Tinjauan akses triwulan IV", dueInDays: 14 }, { soft: true });
+  if (review?.id) {
+    const items = (await api("GET", `/api/access-reviews/${review.id}/items?pageSize=100`, undefined, { soft: true }))?.data ?? [];
+    for (const [i, it] of items.entries()) {
+      if (it.userId === myId) continue;
+      const revoke = it.userEmail === P["nina.oktaviani"]?.email && it.role?.key === "asset_custodian";
+      if (i % 3 === 2 && !revoke) continue; // still to decide during the demo
+      await api("POST", `/api/access-reviews/${review.id}/items/${it.id}/decision`, { decision: revoke ? "Revoke" : "Keep", note: revoke ? "Tugas opname gudang sudah selesai" : "Masih sesuai tugas" }, { soft: true });
+    }
+  }
+  await api("PUT", "/api/access-reviews/schedule", { enabled: true, everyDays: 90, dueInDays: 14 }, { soft: true });
+
+  // ───────── people: invitations, closure, suspended, deactivated ─────────
+  log("\n[10/14] Invitations (waiting, revoked), an account-closure request, a suspended and a deactivated account");
+  await api("POST", "/api/invitations", { email: `rina.marlina@${DOMAIN}`, roleIds: [roleId("asset_custodian")].filter(Boolean), message: "Selamat bergabung di tim General Affairs" }, { soft: true });
+  await iam.api("POST", "/api/invitations", { email: `teguh.santoso@${DOMAIN}`, roleIds: [roleId("user")].filter(Boolean), message: "Akun untuk staf produksi baru" }, { soft: true });
+  const wrong = await iam.api("POST", "/api/invitations", { email: `wawan.salah-ketik@${DOMAIN}`, roleIds: [roleId("user")].filter(Boolean) }, { soft: true });
+  if (wrong?.id) await iam.api("POST", `/api/invitations/${wrong.id}/revoke`, undefined, { soft: true });
+  await (await as("yoga.prasetyo")).api("POST", "/api/me/closure", { reason: "Resign per akhir bulan, mohon akun ditutup setelah serah-terima selesai" }, { soft: true });
+  await iam.api("POST", `/api/users/${who("lukman.hakim")}/suspend`, { reason: "Cuti di luar tanggungan selama 3 bulan" }, { soft: true });
+  await iam.api("POST", `/api/users/${who("dimas.saputro")}/deactivate`, { reason: "Resign, aset sudah dikembalikan" }, { soft: true });
+
+  // ───────── organisations ─────────
+  log("\n[11/14] A second organisation (only when you are a platform admin)");
+  const tenants = await api("GET", "/api/tenants", undefined, { soft: true, quiet: true });
+  if (tenants) await api("POST", "/api/tenants", { name: "PT Maju Bersama Logistik", slug: "maju-logistik", adminEmail: `admin.logistik@${DOMAIN}` }, { soft: true });
+  else log("   (skipped: this account is not a platform admin)");
 
   // ───────── integrations ─────────
-  log("\n[8/9] A sample read-only API key (revoked, so the list shows the idea without a live key)");
-  const key = await api("POST", "/api/api-keys", { name: "Dasbor BI (contoh)", scopes: ["assets:read"], expiresInDays: 90 }, { soft: true });
-  if (key?.key?.id) await api("POST", `/api/api-keys/${key.key.id}/revoke`, undefined, { soft: true });
+  await integrations(api);
 
-  log("\n[9/9] Done. Summary");
+  // ───────── files and RFID ─────────
+  log("\n[13/14] Attachments (invoice, warranty card) and RFID tag codes");
+  let files = 0;
+  for (const a of [machines[0], machines[1], vehicles[0], vehicles[4], laptops[0], laptops[6], network[1]]) {
+    const inv = pdf(["FAKTUR PEMBELIAN (CONTOH DEMO)", `No: INV/${iso(a.acquired).replace(/-/g, "")}/${a.tag}`, `Barang: ${a.name}`, `Tanggal: ${iso(a.acquired)}`, `Nilai: ${rupiah(a.cost)}`, "Dokumen ini dibuat otomatis untuk demo."]);
+    if (await api("POST", `/api/assets/${a.id}/files?name=${encodeURIComponent(`Faktur-${a.tag}.pdf`)}&description=${encodeURIComponent("Faktur pembelian")}`, inv, { soft: true, binary: true })) files++;
+    const war = pdf(["KARTU GARANSI (CONTOH DEMO)", `Barang: ${a.name}`, `Nomor aset: ${a.tag}`, "Masa garansi sesuai data aset.", "Klaim melalui vendor terdaftar."]);
+    if (await api("POST", `/api/assets/${a.id}/files?name=${encodeURIComponent(`Garansi-${a.tag}.pdf`)}&description=${encodeURIComponent("Kartu garansi")}`, war, { soft: true, binary: true })) files++;
+  }
+  let tagged = 0;
+  for (const [i, a] of [...machines, ...vehicles, ...laptops.slice(0, 8)].entries()) {
+    const epc = "E28011700000" + String(20260000 + i * 7919).padStart(12, "0");
+    if (await api("POST", `/api/assets/${a.id}/identifiers`, { epc }, { soft: true })) tagged++;
+  }
+  log(`   ${files} files, ${tagged} RFID codes`);
+
+  // ───────── security: a locked account ─────────
+  log("\n[14/14] Security events: wrong passwords until Rudi's account locks for a while");
+  const intruder = session(P["rudi.hermawan"].email, "salah-password-demo");
+  intruder.csrf = (await intruder.raw("GET", "/api/auth/csrf")).json?.token ?? "";
+  for (let i = 0; i < 5; i++) { const r = await intruder.raw("POST", "/api/auth/login", { email: intruder.email, password: "salah-password-demo" }); if (r.status === 429) break; }
+  return summary(api);
+}
+
+async function integrations(api) {
+  log("\n[12/14] Integrations: a read-only API key, a revoked one, and a webhook (switched off, so nothing is sent until you test it)");
+  await api("POST", "/api/api-keys", { name: "Dasbor BI (baca saja)", scopes: ["assets:read"], expiresInDays: 365 }, { soft: true });
+  const old = await api("POST", "/api/api-keys", { name: "Uji coba ERP (dicabut)", scopes: ["assets:read"], expiresInDays: 90 }, { soft: true });
+  if (old?.key?.id) await api("POST", `/api/api-keys/${old.key.id}/revoke`, undefined, { soft: true });
+  await api("POST", "/api/webhooks", { name: "Helpdesk TI (contoh)", url: "https://example.com/hooks/annaba-asset", events: ["asset.checked_out", "asset.checked_in", "asset.transferred", "asset.work_order"], active: false }, { soft: true });
+}
+
+async function summary(api) {
+  log("\nDone. Summary");
   const sum = await api("GET", "/api/assets/summary", undefined, { soft: true }); if (sum) log(`   ${sum.total} active assets`);
   log("\nNext: open the Dashboard. Optional: run scripts/demo-backdate.sql on the database so the monthly charts spread over the year.");
 }

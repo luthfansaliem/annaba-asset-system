@@ -22,3 +22,6 @@ TestResults/
 # deploy secrets
 deploy/.env*
 !deploy/env.example
+
+# local demo (scripts/demo-local.sh)
+/.demo/

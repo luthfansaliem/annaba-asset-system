@@ -54,6 +54,8 @@ async Task MigrateAsync()
 
 // Release step: `dotnet AnnabaAsset.Api.dll --migrate` applies the migrations, seeds reference data and exits (nothing is served). Use it when you run several API instances or want migration as its own, observable step.
 if (args.Contains("--migrate")) { await MigrateAsync(); Console.WriteLine("Migrations applied."); return 0; }
+// Presentation step: `DEMO_USERS_PASSWORD=… dotnet AnnabaAsset.Api.dll --seed-demo-users` adds one demo account per role (see DemoUsers) and exits.
+if (args.Contains("--seed-demo-users")) { using var scope = app.Services.CreateScope(); return await DemoUsers.RunAsync(scope.ServiceProvider); }
 if (app.Services.GetRequiredService<IOptions<ApiOptions>>().Value.AutoMigrate) await MigrateAsync();
 
 // Order matters: gate → error envelope → headers → authN → session state → API key (integration paths only) → CSRF → authZ

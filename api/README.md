@@ -21,6 +21,8 @@ API_URL=http://localhost:5080 API_PROXY_KEY=$Api__ProxyKey npm run dev
 ```
 Demo users (Development only, password `Passw0rd!demo`): sarah.wijaya@ / daniel.tan@ / maya.putri@ / rizky.pratama@`annabadigital.io`.
 
+Presentation data: `bash scripts/demo-local.sh` builds a separate `annaba_asset_demo` database with one account per role (`--seed-demo-users`, see `DemoUsers.cs`) and fills every screen (`scripts/seed-demo.mjs`). Server steps: `docs/asset-management/12-demo-and-positioning.md` §1.
+
 ## Tests
 ```bash
 npm run api:test        # needs Docker running (Testcontainers starts postgres:16-alpine)

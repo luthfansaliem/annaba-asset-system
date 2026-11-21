@@ -65,7 +65,7 @@ h1,h2,h3{color:var(--navy);letter-spacing:-.02em}
 .nav-title .badge{margin-left:auto;background:var(--coral);color:#fff;border-radius:999px;font-size:10px;font-weight:700;min-width:18px;height:18px;padding:0 5px;display:grid;place-items:center}
 .nav-title .badge+.chev{margin-left:8px}
 .nav-item .badge{margin-left:auto;background:var(--coral);color:#fff;border-radius:999px;font-size:10px;font-weight:700;min-width:18px;height:18px;display:grid;place-items:center}
-.nav-item svg{color:var(--ink-mid)}.nav-item.active svg{color:var(--blue-ink)}
+.nav-item svg{color:var(--ink-mid);flex-shrink:0}.nav-item.active svg{color:var(--blue-ink)}
 .nav-home{display:flex;align-items:center;gap:12px;height:38px;padding:0 12px;border-radius:9px;font-weight:700;color:var(--navy);margin-bottom:10px}
 .nav-home.active{background:var(--blue-50);color:var(--blue-ink)}
 .nav-sep{height:1px;background:var(--line);margin:6px 10px 8px}

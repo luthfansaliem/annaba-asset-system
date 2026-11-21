@@ -17,7 +17,7 @@ Untuk yang men-deploy dan menjalankan Annaba Asset. Pelengkap `docs/22-staging-r
 ## 2. Tugas terjadwal (di dalam API)
 | Pekerja | Fungsi | Pengaturan |
 |---|---|---|
-| `MaintenanceScheduler` | membuat perintah kerja preventif sebelum jatuh tempo, dan memulai stock opname yang jadwalnya sudah jatuh tempo (tidak pernah menggandakan hitungan yang masih terbuka) | `ReviewScheduler__Enabled`, `__IntervalMinutes` (60), `__StartupDelaySeconds` |
+| `MaintenanceScheduler` | membuat perintah kerja preventif sebelum jatuh tempo (tanggal atau km/jam), memulai stock opname yang jadwalnya sudah jatuh tempo (tidak pernah menggandakan hitungan yang masih terbuka), dan mengirim pengingat dokumen berjangka (STNK, pajak, KIR, asuransi), sekali per tanggal berakhir | `ReviewScheduler__Enabled`, `__IntervalMinutes` (60), `__StartupDelaySeconds` |
 | `AccessReviewScheduler`, `AccountClosureWorker`, `RetentionWorker`, `EmailDispatcherService` | milik template | sama |
 
 Aman dengan beberapa instance API: perintah kerja unik per (jadwal, tanggal jatuh tempo) lewat unique index, penyusutan unik per (asset, bulan). Tombol "Raise due work now" di Jadwal Perawatan menjalankan pembuatan itu sekarang untuk organisasi aktif.
@@ -77,6 +77,7 @@ Target PRD (p95 < 300 ms untuk daftar) terpenuhi untuk daftar dan pencarian. Das
 | Pencarian asset lambat | `ANALYZE assets;` dan pastikan index `ix_assets_*_trgm` ada |
 | Stock opname terjadwal tidak mulai | cek `ReviewScheduler__Enabled`, apakah masih ada hitungan terbuka (jadwal menunggu), dan log `Scheduled stocktakes started`; atau panggil `POST /api/stocktake-schedules/run` |
 | Perintah kerja preventif tidak muncul | cek `ReviewScheduler__Enabled`, log `Preventive work orders created`, atau tekan "Raise due work now" |
+| Pengingat STNK/pajak/KIR tidak terkirim | cek `ReviewScheduler__Enabled`, log `Document renewal reminders sent`, pengiriman email, dan apakah tanggal itu sudah pernah diingatkan (`asset_renewals.reminded_for`); atau panggil `POST /api/renewals/remind` |
 | Tidak ada email | outbox email: halaman Admin → Email Delivery; cek penyedia dan kredensial |
 | "A count is already open" | tutup atau selesaikan hitungan yang terbuka (satu per organisasi) |
 | Penyusutan menolak bulan | bulan itu sudah ditutup; hanya bulan terbuka yang bisa dijalankan |

@@ -17,7 +17,9 @@ public sealed record CheckInRequest(string? Condition, string? Note, int? Versio
 public sealed record TransitionRequest(string? To, string? Reason, int? Version);
 public sealed record AssignmentItem(Guid Id, Guid HolderUserId, string HolderName, DateTimeOffset AssignedAt, string? AssignedByName, string ConditionOut, string? NoteOut, DateOnly? DueDate,
     DateTimeOffset? ReturnedAt, string? ReturnedByName, string? ConditionIn, string? NoteIn, string? ReceiptNo = null, DateTimeOffset? AcknowledgedAt = null, string? TransferredFromName = null);
-public sealed record MyAssetItem(Guid Id, string Tag, string Name, string CategoryName, string? LocationName, DateTimeOffset AssignedAt, DateOnly? DueDate, string ConditionOut, DateOnly? WarrantyUntil, Guid AssignmentId = default, string? ReceiptNo = null, DateTimeOffset? AcknowledgedAt = null);
+/// <summary><c>MeterUnit</c>/<c>MeterValue</c>: the odometer or hour meter the holder can update. <c>NextRenewal*</c>: the document on it that expires first.</summary>
+public sealed record MyAssetItem(Guid Id, string Tag, string Name, string CategoryName, string? LocationName, DateTimeOffset AssignedAt, DateOnly? DueDate, string ConditionOut, DateOnly? WarrantyUntil, Guid AssignmentId = default, string? ReceiptNo = null, DateTimeOffset? AcknowledgedAt = null,
+    string MeterUnit = "None", decimal? MeterValue = null, string? NextRenewalKind = null, string? NextRenewalTitle = null, DateOnly? NextRenewalOn = null);
 
 /// <summary>Everything the printed handover receipt (berita acara serah terima) shows.</summary>
 public sealed record HandoverReceipt(Guid Id, string? ReceiptNo, string Kind, string AssetTag, string AssetName, string? SerialNo, string CategoryName, string? ModelName, string? LocationName,
@@ -60,11 +62,19 @@ public sealed class AssetCustodyService(IAppDb db, IClock clock, AuditWriter aud
 
     /// <summary>"My assets": what the signed-in person holds right now. No permission needed beyond being signed in; costs are never included.</summary>
     public async Task<List<MyAssetItem>> MineAsync(SessionPrincipal actor, CancellationToken ct = default)
-        => await db.Assets.AsNoTracking().Where(a => a.HolderUserId == actor.UserId && a.ArchivedAt == null)
+    {
+        var rows = await db.Assets.AsNoTracking().Where(a => a.HolderUserId == actor.UserId && a.ArchivedAt == null)
             .Join(db.AssetAssignments.Where(x => x.ReturnedAt == null), a => a.Id, x => x.AssetId, (a, x) => new { a, x })
             .OrderBy(r => r.a.Name)
-            .Select(r => new MyAssetItem(r.a.Id, r.a.Tag, r.a.Name, r.a.Category!.Name, r.a.Location != null ? r.a.Location.Name : null, r.x.AssignedAt, r.x.DueDate, r.x.ConditionOut.ToString(), r.a.WarrantyUntil, r.x.Id, r.x.ReceiptNo, r.x.AcknowledgedAt))
+            .Select(r => new MyAssetItem(r.a.Id, r.a.Tag, r.a.Name, r.a.Category!.Name, r.a.Location != null ? r.a.Location.Name : null, r.x.AssignedAt, r.x.DueDate, r.x.ConditionOut.ToString(), r.a.WarrantyUntil, r.x.Id, r.x.ReceiptNo, r.x.AcknowledgedAt,
+                r.a.MeterUnit.ToString(), r.a.MeterValue))
             .ToListAsync(ct);
+        if (rows.Count == 0) return rows;
+        var ids = rows.Select(r => r.Id).ToList();
+        var next = (await db.AssetRenewals.AsNoTracking().Where(r => ids.Contains(r.AssetId) && r.RemovedAt == null).Select(r => new { r.AssetId, r.Kind, r.Title, r.ExpiresOn }).ToListAsync(ct))
+            .GroupBy(r => r.AssetId).ToDictionary(g => g.Key, g => g.MinBy(r => r.ExpiresOn)!);
+        return [.. rows.Select(r => next.TryGetValue(r.Id, out var n) ? r with { NextRenewalKind = n.Kind.ToString(), NextRenewalTitle = n.Title, NextRenewalOn = n.ExpiresOn } : r)];
+    }
 
     public async Task<List<StatusOption>> NextStatusesAsync(Guid assetId, CancellationToken ct = default)
     {

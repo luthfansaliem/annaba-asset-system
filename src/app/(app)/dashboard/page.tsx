@@ -34,6 +34,9 @@ export default function DashboardPage() {
     if (d.mine.unconfirmed) chips.push({ label: pl(d.mine.unconfirmed, "{n} receipt to confirm", "{n} receipts to confirm"), href: "/my-assets", tone: "warn" });
     if (d.custody?.overdueNow) chips.push({ label: pl(d.custody.overdueNow, "{n} overdue return across the company", "{n} overdue returns across the company"), href: "/assets/analytics", tone: "warn" });
     if (d.maintenance?.overdue) chips.push({ label: pl(d.maintenance.overdue, "{n} overdue work order", "{n} overdue work orders"), href: "/maintenance", tone: "warn" });
+    if (d.renewals?.expired) chips.push({ label: pl(d.renewals.expired, "{n} document has expired", "{n} documents have expired"), href: "/assets/renewals?view=expired", tone: "warn" });
+    if (d.renewals?.dueSoon) chips.push({ label: pl(d.renewals.dueSoon, "{n} document to renew soon", "{n} documents to renew soon"), href: "/assets/renewals", tone: "info" });
+    if (!d.renewals && d.mine.renewalsDue) chips.push({ label: pl(d.mine.renewalsDue, "{n} document on your assets to renew", "{n} documents on your assets to renew"), href: "/my-assets", tone: "warn" });
     if (d.register?.warrantyWithin30) chips.push({ label: pl(d.register.warrantyWithin30, "{n} warranty ending within 30 days", "{n} warranties ending within 30 days"), href: "/assets", tone: "info" });
     if (d.custody?.requestsPending) chips.push({ label: pl(d.custody.requestsPending, "{n} request waiting", "{n} requests waiting"), href: "/asset-requests", tone: "info" });
     if (d.stocktake?.open) chips.push({ label: t("A stocktake is open"), href: "/assets/stocktakes", tone: "info" });

@@ -53,6 +53,26 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.AssetsUpdate);
         g.MapPost("/identifiers/import", async (PairImport body, AssetIdentifierService svc, HttpContext ctx)
             => Results.Ok(await svc.ImportAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsImport);
+        // vehicles and other metered assets: odometer / hour meter (the holder may record too, the service checks), documents with an end date
+        g.MapGet("/{id:guid}/meter", async (Guid id, AssetMeterService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
+        g.MapPost("/{id:guid}/meter", async (Guid id, RecordReading body, AssetMeterService svc, HttpContext ctx)
+            => Results.Ok(await svc.RecordAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequireAuthorization();
+        g.MapGet("/{id:guid}/renewals", async (Guid id, AssetRenewalService svc, HttpContext ctx) => Results.Ok(await svc.ListAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        g.MapPost("/{id:guid}/renewals", async (Guid id, SaveRenewal body, AssetRenewalService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/assets/{id}/renewals", r);
+        }).RequirePermission(Permissions.AssetsUpdate);
+        g.MapPut("/{id:guid}/renewals/{renewalId:guid}", async (Guid id, Guid renewalId, SaveRenewal body, AssetRenewalService svc, HttpContext ctx)
+            => Results.Ok(await svc.UpdateAsync(id, renewalId, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsUpdate);
+        g.MapPost("/{id:guid}/renewals/{renewalId:guid}/remove", async (Guid id, Guid renewalId, RemoveRenewal body, AssetRenewalService svc, HttpContext ctx) =>
+        {
+            await svc.RemoveAsync(id, renewalId, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsUpdate);
+        var rn = app.MapGroup("/api/renewals");
+        rn.MapGet("/", async (string? view, string? kind, string? q, int? page, int? pageSize, AssetRenewalService svc, HttpContext ctx)
+            => Results.Ok(await svc.SearchAsync(view, kind, q, page ?? 1, pageSize ?? 50, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        rn.MapGet("/summary", async (AssetRenewalService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        rn.MapPost("/remind", async (AssetRenewalService svc, HttpContext ctx) => Results.Ok(new { reminded = await svc.RemindDueAsync(false, ctx.RequestAborted) })).RequirePermission(Permissions.AssetsUpdate);
         g.MapGet("/holders/current", async (AssetCustodyService svc, HttpContext ctx) => Results.Ok(await svc.CurrentHoldersAsync(ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
         g.MapGet("/{id:guid}/finance", async (Guid id, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.AssetAsync(id, ctx.RequestAborted))).RequirePermission(Permissions.FinanceRead);
         g.MapPut("/{id:guid}/finance/fiscal", async (Guid id, SaveFiscal body, FinanceService svc, HttpContext ctx) => Results.Ok(await svc.SetFiscalAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.FinanceManage);

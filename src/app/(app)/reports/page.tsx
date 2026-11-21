@@ -2,7 +2,7 @@
 
 import { useListView } from "@/lib/list-view";
 import { ListBar, ListPager } from "@/components/data/list-view";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -20,13 +20,14 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const COLUMN: Record<string, string> = {
   holder: "Holder", email: "Email", tag: "Tag", asset: "Asset", since: "Since", return_by: "Return by", condition: "Condition", location: "Location", code: "Code", assets: "Assets", in_use: "In use", in_stock: "In stock",
   category: "Category", warranty_until: "Warranty until", days_left: "Days left", when: "When", event: "Event", from: "From", to: "To", by: "By", reason: "Reason", status: "Status", last_location: "Last location",
-  work_orders: "Work orders", hours: "Hours", currency: "Currency", cost: "Cost",
+  work_orders: "Work orders", hours: "Hours", currency: "Currency", cost: "Cost", document: "Document", number: "Document number", expires_on: "Valid until",
 };
 
 export default function ReportsPage() {
   const { can } = useAuth();
   const list = useQuery(() => get<ReportInfo[]>("/api/reports"), []);
   const [key, setKey] = useState(""); const [days, setDays] = useState("30"); const [from, setFrom] = useState(iso(new Date(Date.now() - 30 * 864e5))); const [to, setTo] = useState(iso(new Date()));
+  useEffect(() => { const wanted = new URLSearchParams(window.location.search).get("key"); if (wanted) setKey(wanted); }, []); // e.g. /reports?key=renewals from "Documents to renew"
   const current = list.data?.find((r) => r.key === key) ?? list.data?.[0];
   const k = current?.key;
   const query = { days: current?.filters.includes("days") ? days : undefined, from: current?.filters.includes("from") ? from : undefined, to: current?.filters.includes("to") ? to : undefined };

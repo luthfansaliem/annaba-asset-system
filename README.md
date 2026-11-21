@@ -6,7 +6,8 @@ What it does:
 - **Register** – categories with custom fields, locations, cost centers, assets with automatic tags, QR labels, CSV import/export, summary.
 - **Custody** – hand-out and return, lifecycle statuses, "My Assets", requests and damage/loss reports with approval, offboarding guard.
 - **Physical counts** – freeze, scan (USB scanner, typing or camera), differences, reconcile, close, export.
-- **Maintenance** – work orders, checklists, costs, preventive schedules that raise work orders on time.
+- **Maintenance** – work orders, checklists, costs, preventive schedules by date or by km/hours (whichever comes first) that raise work orders on time.
+- **Vehicles** – odometer/hour-meter readings (the holder can log them), documents with an end date (STNK, vehicle tax, KIR, insurance, permits) with reminders and a renewals list.
 - **Finance** – depreciation policy, monthly run, closed periods, disposals with a second approver. Exports figures; posts nothing.
 - **Reports** – six standard reports with CSV export; email notifications.
 

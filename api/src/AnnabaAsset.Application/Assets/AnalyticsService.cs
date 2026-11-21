@@ -33,8 +33,10 @@ public sealed record FinanceAnalytics(int Depreciating, int NoPolicy, int BelowT
     int OpenMonths, int ClosedMonths, int Corrections, List<Money> CorrectionTotals);
 
 /// <summary>What the dashboard shows: only the sections the signed-in person may see, plus their own assets.</summary>
-public sealed record Overview(RegisterAnalytics? Register, CustodyAnalytics? Custody, StocktakeAnalytics? Stocktake, MaintenanceAnalytics? Maintenance, FinanceAnalytics? Finance, MineAnalytics Mine);
-public sealed record MineAnalytics(int Holding, int DueSoon, int Overdue, int Unconfirmed, int RequestsPending);
+public sealed record Overview(RegisterAnalytics? Register, CustodyAnalytics? Custody, StocktakeAnalytics? Stocktake, MaintenanceAnalytics? Maintenance, FinanceAnalytics? Finance, MineAnalytics Mine,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RenewalSummary? Renewals = null);
+/// <summary><c>RenewalsDue</c>: documents of the assets I hold that have expired or are inside their reminder window.</summary>
+public sealed record MineAnalytics(int Holding, int DueSoon, int Overdue, int Unconfirmed, int RequestsPending, int RenewalsDue = 0);
 
 /// <summary>
 /// Analytics for each module (register, custody, stocktake, maintenance, finance). Every figure comes straight from live data; nothing is stored.
@@ -74,7 +76,15 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var stk = p.Contains(Permissions.StocktakeRead) ? await StocktakeAsync(ct) : null;
         var mnt = p.Contains(Permissions.MaintenanceRead) ? await MaintenanceAsync(actor, ct) : null;
         var fin = p.Contains(Permissions.FinanceRead) ? await FinanceAsync(ct) : null;
-        return new Overview(reg, cus, stk, mnt, fin, await MineAsync(actor, ct));
+        RenewalSummary? ren = null;
+        if (p.Contains(Permissions.AssetsRead))
+        {
+            var today = Today;
+            var live = db.AssetRenewals.AsNoTracking().Where(r => r.RemovedAt == null && r.Asset!.ArchivedAt == null);
+            var counts = await live.GroupBy(_ => 1).Select(g => new { Expired = g.Count(r => r.ExpiresOn < today), Soon = g.Count(r => r.ExpiresOn >= today && r.ExpiresOn <= today.AddDays(r.RemindDaysBefore)), All = g.Count() }).FirstOrDefaultAsync(ct);
+            ren = new RenewalSummary(counts?.Expired ?? 0, counts?.Soon ?? 0, counts?.All ?? 0);
+        }
+        return new Overview(reg, cus, stk, mnt, fin, await MineAsync(actor, ct), ren);
     }
 
     public async Task<MineAnalytics> MineAsync(SessionPrincipal actor, CancellationToken ct = default)
@@ -82,7 +92,8 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
         var mine = db.AssetAssignments.AsNoTracking().Where(x => x.HolderUserId == actor.UserId && x.ReturnedAt == null);
         var today = Today;
         return new MineAnalytics(await mine.CountAsync(ct), await mine.CountAsync(x => x.DueDate != null && x.DueDate >= today && x.DueDate <= today.AddDays(7), ct), await mine.CountAsync(x => x.DueDate != null && x.DueDate < today, ct),
-            await mine.CountAsync(x => x.AcknowledgedAt == null && x.ReceiptNo != null, ct), await db.AssetRequests.AsNoTracking().CountAsync(r => r.RequesterId == actor.UserId && r.Status == AssetRequestStatus.Pending, ct));
+            await mine.CountAsync(x => x.AcknowledgedAt == null && x.ReceiptNo != null, ct), await db.AssetRequests.AsNoTracking().CountAsync(r => r.RequesterId == actor.UserId && r.Status == AssetRequestStatus.Pending, ct),
+            await db.AssetRenewals.AsNoTracking().CountAsync(r => r.RemovedAt == null && r.Asset!.HolderUserId == actor.UserId && r.Asset.ArchivedAt == null && r.ExpiresOn <= today.AddDays(r.RemindDaysBefore), ct));
     }
 
     // ───────── register ─────────

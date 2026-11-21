@@ -1,7 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, Scale, MapPin, Wallet, type LucideIcon,
-} from "lucide-react";
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, Scale, MapPin, Wallet, FileClock, type LucideIcon } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
 export type NavGroup = { title: string; icon: LucideIcon; children: (NavLeaf | NavGroup)[] };
@@ -16,6 +15,7 @@ export const nav: NavNode[] = [
     { label: "Analytics", href: "/assets/analytics", icon: LineChart, perm: "assets.read" },
     { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
     { label: "Stocktakes", href: "/assets/stocktakes", icon: ScanLine, perm: "stocktake.read" },
+    { label: "Renewals", href: "/assets/renewals", icon: FileClock, perm: "assets.read" },
     { label: "Reports", href: "/reports", icon: FileBarChart, perm: "asset_reports.read" },
     { label: "Vendors", href: "/assets/vendors", icon: Store, perm: "asset_master.read" },
     { label: "Models", href: "/assets/models", icon: Cpu, perm: "asset_master.read" },

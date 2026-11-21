@@ -60,6 +60,8 @@ public interface IAppDb
     DbSet<Disposal> Disposals { get; }
     DbSet<AssetAttachment> AssetAttachments { get; }
     DbSet<AssetIdentifier> AssetIdentifiers { get; }
+    DbSet<AssetMeterReading> AssetMeterReadings { get; }
+    DbSet<AssetRenewal> AssetRenewals { get; }
     DbSet<Vendor> Vendors { get; }
     DbSet<AssetModel> AssetModels { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);

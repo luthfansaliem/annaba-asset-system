@@ -19,6 +19,7 @@ import { CheckInDrawer, CheckOutDrawer, CustodyPanel, StatusDrawer, TransferDraw
 import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel";
 import { FilesPanel } from "@/components/assets/files-panel";
 import { IdentifiersPanel } from "@/components/assets/rfid";
+import { MeterPanel, RenewalsPanel } from "@/components/assets/vehicle";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, AssetListItem, CustomFieldDef, Paged } from "@/lib/api/types";
@@ -30,6 +31,7 @@ import { t } from "@/i18n";
 
 const EVENT: Record<string, string> = {
   created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed", transferred: "Transferred", receipt_confirmed: "Receipt confirmed", tag_paired: "RFID tag paired", tag_retired: "RFID tag retired",
+  meter_read: "Meter reading", meter_replaced: "Meter replaced", document_added: "Document added", document_updated: "Document updated", document_renewed: "Document renewed", document_removed: "Document removed",
 };
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
@@ -50,7 +52,7 @@ function PartsPanel({ asset, refreshKey, onAdd }: { asset: AssetDetail; refreshK
   );
 }
 
-type Tab = "overview" | "custody" | "files" | "finance" | "history";
+type Tab = "overview" | "custody" | "upkeep" | "files" | "finance" | "history";
 
 function Detail() {
   const { id } = useParams<{ id: string }>(); const { can } = useAuth(); const run = useRun(); const router = useRouter();
@@ -92,7 +94,7 @@ function Detail() {
           {can("assets.update") && live && <Button onClick={() => setDlg("edit")}><Pencil size={15} /> {t("Edit")}</Button>}
           {can("assets.delete") && <span style={{ marginLeft: "auto" }}>{x.archived ? <Button onClick={restore}>{t("Restore")}</Button> : <Button variant="danger-outline" onClick={archive}>{t("Archive")}</Button>}</span>}
         </div>} />
-      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "files" as Tab, label: t("Files") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
+      <Tabs variant="segmented" label={t("Asset sections")} value={tab} onChange={setTab} items={[{ key: "overview", label: t("Overview") }, { key: "custody", label: t("Custody") }, { key: "upkeep" as Tab, label: t("Meter & documents") }, { key: "files" as Tab, label: t("Files") }, ...(can("finance.read") ? [{ key: "finance" as Tab, label: t("Finance") }] : []), { key: "history", label: t("History") }]} />
       {tab === "overview" && (
         <div className="stack">
           <Panel title={t("Details")}>
@@ -115,6 +117,12 @@ function Detail() {
         </div>
       )}
       {tab === "custody" && <CustodyPanel asset={x} refreshKey={k} />}
+      {tab === "upkeep" && (
+        <div className="stack">
+          <RenewalsPanel assetId={x.id} assetLabel={`${x.tag} · ${x.name}`} canEdit={can("assets.update") && live} refreshKey={k} onChanged={() => ev.reload()} />
+          <MeterPanel assetId={x.id} archived={x.archived} refreshKey={k} onChanged={() => ev.reload()} />
+        </div>
+      )}
       {tab === "files" && <FilesPanel asset={x} onChanged={reload} />}
       {tab === "finance" && can("finance.read") && <FinancePanel asset={x} refreshKey={k} onChanged={reload} />}
       {tab === "history" && (

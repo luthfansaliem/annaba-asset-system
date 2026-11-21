@@ -241,7 +241,7 @@ async function main() {
   }
 
   // ───────── maintenance ─────────
-  log("\n[5/14] Maintenance: work orders (open, assigned, in progress, overdue, finished, closed, cancelled) and schedules");
+  log("\n[5/14] Maintenance: work orders (open, assigned, in progress, overdue, finished, closed, cancelled), schedules, vehicle km and documents");
   const tech = havePeople ? await as("bambang.hidayat") : admin;
   const techId = havePeople ? who("bambang.hidayat") : myId;
   const wo = [];
@@ -267,8 +267,23 @@ async function main() {
     }
   }
   { const c = await api("POST", "/api/work-orders", { assetId: furniture[3].id, title: "Perbaikan roda kursi", priority: "Low", checklist: [] }, { soft: true }); if (c) await api("POST", `/api/work-orders/${c.id}/cancel`, { reason: "Kursi diganti, tidak perlu diperbaiki" }, { soft: true }); }
+  // vehicles: odometer readings and the papers GA has to keep valid (STNK, annual tax, KIR for the L300s, insurance); one tax has lapsed, a few are due soon
+  for (const [i, v] of vehicles.entries()) {
+    const km = between(18, 95) * 1000 + between(0, 999);
+    await api("POST", `/api/assets/${v.id}/meter`, { value: km - between(1500, 4000), unit: "Km", readAt: new Date(Date.now() - 30 * 864e5).toISOString(), note: "Catatan awal dari buku servis" }, { soft: true });
+    await api("POST", `/api/assets/${v.id}/meter`, { value: km }, { soft: true });
+    const plate = i < 4 ? `B ${1000 + i * 37} DEM` : `B ${9000 + i} DEM`;
+    const docs = [
+      { kind: "Registration", number: plate, expiresOn: iso(addDays(today, 365 * (i + 1) - 40)), remindDaysBefore: 60 },
+      { kind: "RoadTax", number: plate, expiresOn: iso(addDays(today, i === 1 ? -9 : i === 2 ? 12 : between(60, 330))), remindDaysBefore: 30 },
+      { kind: "Insurance", number: `POL-DEMO-${String(i + 1).padStart(4, "0")}`, expiresOn: iso(addDays(today, i === 3 ? 25 : between(90, 300))), remindDaysBefore: 30, notes: "All risk (polis contoh)" },
+    ];
+    if (i >= 4) docs.push({ kind: "Inspection", number: `KIR-DEMO-${7000 + i}`, expiresOn: iso(addDays(today, i === 4 ? 18 : 150)), remindDaysBefore: 30 });
+    for (const d of docs) await api("POST", `/api/assets/${v.id}/renewals`, d, { soft: true });
+  }
   for (const [i, m] of [...machines.slice(0, 3), vehicles[0], vehicles[4]].entries())
-    await api("POST", "/api/maintenance-schedules", { assetId: m.id, title: i < 3 ? "Servis berkala tiap 90 hari" : "Servis kendaraan tiap 6 bulan", everyDays: i < 3 ? 90 : 180, leadDays: 7, firstDueDate: iso(addDays(today, i === 0 ? 5 : between(15, 60))), priority: "Medium", assignedTo: techId, checklist: ["Periksa oli", "Bersihkan filter", "Catat jam kerja"] }, { soft: true });
+    await api("POST", "/api/maintenance-schedules", { assetId: m.id, title: i < 3 ? "Servis berkala tiap 90 hari" : "Servis kendaraan tiap 6 bulan atau 5.000 km", everyDays: i < 3 ? 90 : 180, leadDays: 7, firstDueDate: iso(addDays(today, i === 0 ? 5 : between(15, 60))), priority: "Medium", assignedTo: techId, checklist: ["Periksa oli", "Bersihkan filter", "Catat jam kerja"],
+      ...(i < 3 ? {} : { everyMeter: 5000, leadMeter: 500 }) }, { soft: true });
   await api("POST", "/api/maintenance-schedules/generate", undefined, { soft: true }); // raises the work order that is due within its lead time
   // the technician finishes that preventive job (demo-backdate.sql then dates it inside the last 90 days, so "preventive on time" has a figure)
   for (const w of ((await api("GET", "/api/work-orders?pageSize=100", undefined, { soft: true }))?.data ?? []).filter((x) => x.kind === "Preventive")) {
@@ -277,7 +292,7 @@ async function main() {
     await tech.api("POST", `/api/work-orders/${w.id}/costs`, { kind: "Parts", description: "Oli kompresor dan filter", amount: 1_350_000 }, { soft: true });
     await tech.api("POST", `/api/work-orders/${w.id}/complete`, { resolution: "Servis berkala selesai sesuai checklist." }, { soft: true });
   }
-  log(`   ${wo.length + 1} work orders, 5 schedules`);
+  log(`   ${wo.length + 1} work orders, 5 schedules (2 also by km), km readings and documents (STNK, tax, KIR, insurance) on ${vehicles.length} vehicles`);
 
   // ───────── stocktake ─────────
   log("\n[6/14] Stocktakes: one closed (differences settled), one spot check in progress, one schedule");

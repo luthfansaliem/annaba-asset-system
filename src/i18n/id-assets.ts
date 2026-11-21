@@ -208,6 +208,8 @@ const idAssets: Record<string, string> = {
   "Choose a file to upload.": "Pilih file yang akan diunggah.", "Give the file a name with its extension, for example receipt.jpg.": "Beri nama file beserta ekstensinya, misalnya struk.jpg.",
   "The file's contents don't match its type.": "Isi file tidak sesuai dengan jenisnya.", "Use a PNG, JPEG, WebP, PDF, DOCX or XLSX file.": "Gunakan file PNG, JPEG, WebP, PDF, DOCX, atau XLSX.",
   "Use a photo (PNG, JPEG, WebP) or a PDF of the receipt.": "Gunakan foto (PNG, JPEG, WebP) atau PDF struk.", "The file must be 10 MB or smaller.": "Ukuran file maksimal 10 MB.",
+  // sidebar groups
+  "Vehicles": "Kendaraan", "Documents & Renewals": "Dokumen & Masa Berlaku", "Master Data": "Data Master",
   // fuel (BBM)
   "{n} L": "{n} L", "{n} km/L": "{n} km/L", "Void this fill?": "Batalkan catatan pengisian ini?",
   "Void": "Batalkan", "It stays on the record, marked void, and drops out of the totals.": "Catatan tetap tersimpan, ditandai batal, dan tidak dihitung dalam total.", "Fill voided.": "Catatan pengisian dibatalkan.",

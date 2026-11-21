@@ -202,5 +202,22 @@ const idAssets: Record<string, string> = {
   "Stock that arrived: from a supplier, a purchase or another site outside this system.": "Stok yang datang: dari pemasok, pembelian, atau site lain di luar sistem ini.", "Stock given to a person (APD to a worker) or used by a department.": "Stok yang diberikan ke seseorang (APD ke pekerja) atau dipakai oleh departemen.", "Stock moved between locations, e.g. from the site warehouse to the mess.": "Stok yang dipindah antarlokasi, mis. dari gudang site ke mess.",
   "Set a location to what was actually counted. The difference is recorded with your reason.": "Samakan stok di lokasi dengan hasil hitung fisik. Selisihnya dicatat beserta alasan Anda.", "Average cost": "Biaya rata-rata", "Stock now": "Stok saat ini", "Stock history": "Riwayat stok", "New group name": "Nama kelompok baru", "Other group…": "Kelompok lain…",
   "Categories are for assets tracked one by one (each with its own tag). Consumables such as ATK, APD and mess supplies are counted by quantity in": "Kategori untuk aset yang dicatat satu per satu (masing-masing punya tag). Barang habis pakai seperti ATK, APD, dan perlengkapan mess dihitung per jumlah di",
+  // fuel (BBM)
+  "{n} L": "{n} L", "{n} km/L": "{n} km/L", "Void this fill?": "Batalkan catatan pengisian ini?",
+  "Void": "Batalkan", "It stays on the record, marked void, and drops out of the totals.": "Catatan tetap tersimpan, ditandai batal, dan tidak dihitung dalam total.", "Fill voided.": "Catatan pengisian dibatalkan.",
+  "Receipt added.": "Struk ditambahkan.", "Fuel (BBM)": "BBM", "Every fill with the odometer at the pump. Km per litre compares each fill with the one before (full tank each time).": "Setiap pengisian beserta odometer di SPBU. Km per liter membandingkan tiap pengisian dengan pengisian sebelumnya (isi penuh setiap kali).",
+  "Log a fill": "Catat pengisian", "Km per litre": "Km per liter", "Litres": "Liter",
+  "Km between fills": "Km antarpengisian", "Fuel cost": "Biaya BBM", "No fills logged yet.": "Belum ada pengisian yang dicatat.",
+  "Fuel fills": "Pengisian BBM", "Odometer": "Odometer", "Km/L": "Km/L",
+  "Station": "SPBU", "Fuel receipt": "Struk", "Choose the receipt": "Pilih struk",
+  "Choose the date of the fill.": "Pilih tanggal pengisian.", "Enter the litres: more than 0, at most 2,000.": "Masukkan liter: lebih dari 0, paling banyak 2.000.", "Enter what it cost (zero or more).": "Masukkan biayanya (nol atau lebih).",
+  "Enter the odometer (km) at the pump.": "Masukkan odometer (km) saat di SPBU.", "Fill logged.": "Pengisian dicatat.", "Fill the tank, then note the litres, the price and the odometer. You can add a photo of the receipt afterwards.": "Isi tangki, lalu catat liter, harga, dan odometer. Foto struk bisa ditambahkan sesudahnya.",
+  "Odometer (km)": "Odometer (km)", "Amount paid": "Jumlah dibayar", "Fuel station": "SPBU",
+  "e.g. SPBU 64.751.01": "mis. SPBU 64.751.01", "A fill logged today above the current odometer also updates the vehicle's meter, so services by km stay on time.": "Pengisian hari ini dengan odometer di atas angka terakhir juga memperbarui meter kendaraan, sehingga servis berdasarkan km tetap tepat waktu.", "Vehicle": "Kendaraan",
+  "Fuel log": "Catatan BBM", "Every fuel fill across the vehicles. Open a vehicle (Meter & documents tab) to log a fill or void a wrong one.": "Semua pengisian BBM di seluruh kendaraan. Buka kendaraannya (tab Meter & dokumen) untuk mencatat pengisian atau membatalkan yang keliru.", "No fills yet": "Belum ada pengisian",
+  "Drivers log fills from My Assets; vehicle managers on the vehicle's page.": "Pengemudi mencatat pengisian dari Aset Saya; pengelola kendaraan dari halaman kendaraannya.", "fills": "pengisian", "Log fuel": "Catat BBM",
+  "Fuel Log": "Catatan BBM", "Fuel logged": "BBM dicatat", "Fuel entry voided": "Catatan BBM dibatalkan",
+  "Fills": "Pengisian", "Km driven": "Km tempuh", "Cost per km": "Biaya per km",
+  "Fuel by vehicle": "BBM per kendaraan", "Fills, litres, km driven and km per litre for each vehicle; what the fuel cost for people who may see costs.": "Jumlah pengisian, liter, km tempuh, dan km per liter tiap kendaraan; biaya BBM bagi yang boleh melihat biaya.",
 };
 export default idAssets;

@@ -9,6 +9,7 @@ What it does:
 - **Maintenance** – work orders, checklists, costs, preventive schedules by date or by km/hours (whichever comes first) that raise work orders on time.
 - **Stock** – consumables counted by quantity (ATK, APD, mess supplies): per-location balances, receive / hand out to a person or cost center / move / count correction, moving-average cost, low-stock alerts, usage reports.
 - **Vehicles** – odometer/hour-meter readings (the holder can log them), documents with an end date (STNK, vehicle tax, KIR, insurance, permits) with reminders and a renewals list.
+- **Fuel (BBM)** – per-vehicle fuel log (the holder logs fills from My Assets), km per litre, receipt photos, costs hidden without `assets.view_cost`, a fill today moves the odometer (so km services fall due), and a fuel report with CSV. Pool vehicle booking lives in the GA helpdesk app.
 - **Finance** – depreciation policy, monthly run, closed periods, disposals with a second approver. Exports figures; posts nothing.
 - **Reports** – six standard reports with CSV export; email notifications.
 

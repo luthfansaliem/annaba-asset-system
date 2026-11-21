@@ -25,7 +25,7 @@ public sealed class AttachmentService(IAppDb db, IClock clock, AuditWriter audit
     public async Task<List<AttachmentItem>> ListAsync(Guid assetId, CancellationToken ct = default)
     {
         if (!await db.Assets.AnyAsync(a => a.Id == assetId, ct)) throw DomainException.NotFound("Asset");
-        var rows = await db.AssetAttachments.AsNoTracking().Where(a => a.AssetId == assetId).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Kind).ThenByDescending(a => a.UploadedAt)
+        var rows = await db.AssetAttachments.AsNoTracking().Where(a => a.AssetId == assetId && a.Kind != AttachmentKind.Receipt).OrderByDescending(a => a.IsPrimary).ThenBy(a => a.Kind).ThenByDescending(a => a.UploadedAt)
             .Select(a => new { a.Id, a.Kind, a.FileName, a.ContentType, a.Size, a.Description, a.IsPrimary, a.UploadedAt, a.UploadedBy }).ToListAsync(ct);
         var ids = rows.Where(r => r.UploadedBy != null).Select(r => r.UploadedBy!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => ids.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
@@ -42,7 +42,7 @@ public sealed class AttachmentService(IAppDb db, IClock clock, AuditWriter audit
         var clean = CleanName(name);
         if (clean is null) f["name"] = "Give the file a name with its extension, for example invoice.pdf.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
-        if (await db.AssetAttachments.CountAsync(x => x.AssetId == assetId, ct) >= MaxPerAsset) throw DomainException.Conflict($"An asset can have at most {MaxPerAsset} files.");
+        if (await db.AssetAttachments.CountAsync(x => x.AssetId == assetId && x.Kind != AttachmentKind.Receipt, ct) >= MaxPerAsset) throw DomainException.Conflict($"An asset can have at most {MaxPerAsset} files.");
 
         var (kind, type) = Classify(bytes, clean!);
         var item = new AssetAttachment { AssetId = assetId, Kind = kind, FileName = clean!, ContentType = type, Size = bytes.Length, Description = desc, Bytes = bytes, Sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), UploadedAt = clock.UtcNow, UploadedBy = actor.UserId };
@@ -58,7 +58,21 @@ public sealed class AttachmentService(IAppDb db, IClock clock, AuditWriter audit
     public async Task<AttachmentFile> GetAsync(Guid id, CancellationToken ct = default)
     {
         var a = await db.AssetAttachments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("File");
-        return new AttachmentFile(a.Bytes, a.ContentType, a.FileName, a.Kind == AttachmentKind.Photo, "\"" + a.Sha256[..16] + "\"");
+        return new AttachmentFile(a.Bytes, a.ContentType, a.FileName, a.Kind == AttachmentKind.Photo || (a.Kind == AttachmentKind.Receipt && a.ContentType.StartsWith("image/")), "\"" + a.Sha256[..16] + "\"");
+    }
+
+    /// <summary>
+    /// A fuel receipt (photo or PDF), checked exactly like any other file. It is kept with the asset as a Receipt: not counted against the asset's file limit,
+    /// not listed among its files, never the cover. The caller links it to its fuel entry and saves; the fuel entry decides who may add and see it.
+    /// </summary>
+    public AssetAttachment AddReceipt(Guid assetId, string? name, byte[] bytes, SessionPrincipal actor)
+    {
+        var clean = CleanName(name) ?? throw Bad("Give the file a name with its extension, for example receipt.jpg.");
+        var (kind, type) = Classify(bytes, clean);
+        if (kind == AttachmentKind.Document && type != "application/pdf") throw Bad("Use a photo (PNG, JPEG, WebP) or a PDF of the receipt.");
+        var item = new AssetAttachment { AssetId = assetId, Kind = AttachmentKind.Receipt, FileName = clean, ContentType = type, Size = bytes.Length, Description = "Fuel receipt", Bytes = bytes, Sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant(), UploadedAt = clock.UtcNow, UploadedBy = actor.UserId };
+        db.AssetAttachments.Add(item);
+        return item;
     }
 
     public async Task SetPrimaryAsync(Guid id, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
@@ -74,6 +88,7 @@ public sealed class AttachmentService(IAppDb db, IClock clock, AuditWriter audit
     public async Task DeleteAsync(Guid id, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var a = await db.AssetAttachments.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("File");
+        if (a.Kind == AttachmentKind.Receipt) throw DomainException.Invariant("This is a fuel receipt. It stays with its fuel entry; void the entry if it was wrong.");
         db.AssetAttachments.Remove(a);
         if (a.IsPrimary)
         {

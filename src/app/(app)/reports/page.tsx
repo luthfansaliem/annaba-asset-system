@@ -21,6 +21,7 @@ const COLUMN: Record<string, string> = {
   holder: "Holder", email: "Email", tag: "Tag", asset: "Asset", since: "Since", return_by: "Return by", condition: "Condition", location: "Location", code: "Code", assets: "Assets", in_use: "In use", in_stock: "In stock",
   category: "Category", warranty_until: "Warranty until", days_left: "Days left", when: "When", event: "Event", from: "From", to: "To", by: "By", reason: "Reason", status: "Status", last_location: "Last location",
   work_orders: "Work orders", hours: "Hours", currency: "Currency", cost: "Cost", document: "Document", number: "Document number", expires_on: "Valid until", item: "Item", group: "Group", unit: "Unit", qty: "Quantity", total_qty: "Total", min_qty: "Reorder level", low: "Below reorder level", avg_cost: "Average cost", value: "Value", cost_center: "Cost center", note: "Note",
+  fills: "Fills", litres: "Litres", km_driven: "Km driven", km_per_litre: "Km per litre", amount: "Amount", cost_per_km: "Cost per km",
 };
 
 export default function ReportsPage() {

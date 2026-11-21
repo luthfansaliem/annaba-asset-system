@@ -28,8 +28,8 @@ function NavTree({ nodes, path, open, toggle, depth = 0, onNavigate, badges = {}
         if (!isGroup(n)) {
           const active = path === n.href;
           return (
-            <Link key={n.href} href={n.href} onClick={onNavigate} className={cn("nav-item", active && "active", depth > 0 && "indent")} aria-current={active ? "page" : undefined}>
-              <n.icon size={16} /> <span>{t(n.label)}</span>
+            <Link key={n.href} href={n.href} onClick={onNavigate} className={cn("nav-item", active && "active", depth > 0 ? "indent" : "top")} aria-current={active ? "page" : undefined}>
+              <n.icon size={depth ? 16 : 18} /> <span>{t(n.label)}</span>
               {(badges[n.href] ?? 0) > 0 && <b className="badge" aria-label={`${badges[n.href]} waiting`}>{badges[n.href] > 99 ? "99+" : badges[n.href]}</b>}
             </Link>
           );

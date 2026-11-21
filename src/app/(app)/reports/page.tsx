@@ -14,6 +14,7 @@ import { get } from "@/lib/api/client";
 import type { ReportInfo, ReportResult } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth";
 import { useQuery } from "@/lib/hooks";
+import { reportCell } from "@/lib/format";
 import { t } from "@/i18n";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -57,7 +58,7 @@ export default function ReportsPage() {
               <div className="tbl-wrap">
                 <table className="tbl" aria-label={t(res.data.title)}>
                   <thead><tr>{res.data.columns.map((c) => <th key={c}>{t(COLUMN[c] ?? c)}</th>)}</tr></thead>
-                  <tbody>{view.pageRows.length === 0 ? <tr><td colSpan={res.data.columns.length} className="tbl-empty">{t("Nothing matches your search.")}</td></tr> : view.pageRows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{c ?? "—"}</td>)}</tr>)}</tbody>
+                  <tbody>{view.pageRows.length === 0 ? <tr><td colSpan={res.data.columns.length} className="tbl-empty">{t("Nothing matches your search.")}</td></tr> : view.pageRows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j}>{reportCell(res.data!.columns[j], c)}</td>)}</tr>)}</tbody>
                 </table>
                 {res.data.truncated && <p className="field-help">{t("Only the first rows are shown. Download the CSV for the rest.")}</p>}
               </div>

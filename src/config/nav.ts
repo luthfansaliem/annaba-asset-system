@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Users, UserRound, UsersRound, MailPlus, ShieldCheck, KeyRound, Grid3x3, MonitorSmartphone, ScrollText, ShieldAlert,
-  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, Scale, MapPin, Wallet, FileClock, PackageOpen, Fuel, type LucideIcon } from "lucide-react";
+  Settings, SlidersHorizontal, Fingerprint, BarChart3, Mail, KeySquare, ClipboardCheck, Building2, UserX, Boxes, Package, PackagePlus, ScanLine, Wrench, CalendarClock, Landmark, TrendingDown, FileBarChart, Store, Cpu, Tags, LineChart, Plug, Scale, MapPin, Wallet, FileClock, PackageOpen, Fuel, Car, Database, type LucideIcon } from "lucide-react";
 
 export type NavLeaf = { label: string; href: string; icon: LucideIcon; perm?: string };
 export type NavGroup = { title: string; icon: LucideIcon; children: (NavLeaf | NavGroup)[] };
@@ -10,20 +10,18 @@ export const isGroup = (n: NavNode): n is NavGroup => "children" in n;
 /** Add User is intentionally NOT here: it is the primary action on All Users (NAV-U1). */
 export const nav: NavNode[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  // Day-to-day work first; vehicles and consumables have their own place; master data (set up once, by admins) sits after Finance.
   { title: "Assets", icon: Boxes, children: [
     { label: "Asset Register", href: "/assets", icon: Package, perm: "assets.read" },
-    { label: "Analytics", href: "/assets/analytics", icon: LineChart, perm: "assets.read" },
-    { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
     { label: "Stocktakes", href: "/assets/stocktakes", icon: ScanLine, perm: "stocktake.read" },
-    { label: "Stock", href: "/stock", icon: PackageOpen, perm: "assets.read" },
-    { label: "Renewals", href: "/assets/renewals", icon: FileClock, perm: "assets.read" },
-    { label: "Fuel Log", href: "/assets/fuel", icon: Fuel, perm: "assets.read" },
+    { label: "Analytics", href: "/assets/analytics", icon: LineChart, perm: "assets.read" },
     { label: "Reports", href: "/reports", icon: FileBarChart, perm: "asset_reports.read" },
-    { label: "Vendors", href: "/assets/vendors", icon: Store, perm: "asset_master.read" },
-    { label: "Models", href: "/assets/models", icon: Cpu, perm: "asset_master.read" },
-    { label: "Locations", href: "/assets/locations", icon: MapPin, perm: "asset_master.read" },
-    { label: "Cost Centers", href: "/assets/cost-centers", icon: Wallet, perm: "asset_master.read" },
   ] },
+  { title: "Vehicles", icon: Car, children: [
+    { label: "Documents & Renewals", href: "/assets/renewals", icon: FileClock, perm: "assets.read" },
+    { label: "Fuel Log", href: "/assets/fuel", icon: Fuel, perm: "assets.read" },
+  ] },
+  { label: "Stock", href: "/stock", icon: PackageOpen, perm: "assets.read" },
   { title: "Maintenance", icon: Wrench, children: [
     { label: "Work Orders", href: "/maintenance", icon: Wrench, perm: "maintenance.read" },
     { label: "Schedules", href: "/maintenance/schedules", icon: CalendarClock, perm: "maintenance.read" },
@@ -34,6 +32,13 @@ export const nav: NavNode[] = [
     { label: "Fiscal depreciation", href: "/finance/fiscal", icon: Scale, perm: "finance.read" },
     { label: "Disposals", href: "/finance/disposals", icon: Landmark, perm: "finance.read" },
     { label: "Analytics", href: "/finance/analytics", icon: LineChart, perm: "finance.read" },
+  ] },
+  { title: "Master Data", icon: Database, children: [
+    { label: "Categories", href: "/assets/categories", icon: Tags, perm: "asset_master.read" },
+    { label: "Models", href: "/assets/models", icon: Cpu, perm: "asset_master.read" },
+    { label: "Vendors", href: "/assets/vendors", icon: Store, perm: "asset_master.read" },
+    { label: "Locations", href: "/assets/locations", icon: MapPin, perm: "asset_master.read" },
+    { label: "Cost Centers", href: "/assets/cost-centers", icon: Wallet, perm: "asset_master.read" },
   ] },
   { title: "Identity & Access", icon: Fingerprint, children: [
     { title: "Users", icon: Users, children: [
@@ -79,13 +84,18 @@ export function visibleNav(nodes: NavNode[], can: (p: string) => boolean): NavNo
   });
 }
 export function leaves(nodes: NavNode[]): NavLeaf[] { return nodes.flatMap((n) => (isGroup(n) ? leaves(n.children) : [n])); }
-export function activeTrail(nodes: NavNode[], path: string, trail: string[] = []): string[] | null {
+/**
+ * The groups to open for a page: those around the most specific menu item the page belongs to, looked for across the whole menu (so /assets/fuel
+ * opens Vehicles, not Assets because it starts with /assets). Null when no item matches.
+ */
+export function activeTrail(nodes: NavNode[], path: string): string[] | null {
+  const best = leaves(nodes).filter((l) => path === l.href || (l.href !== "/dashboard" && path.startsWith(l.href + "/"))).sort((a, b) => b.href.length - a.href.length)[0];
+  return best ? trailTo(nodes, best.href) : null;
+}
+function trailTo(nodes: NavNode[], href: string, trail: string[] = []): string[] | null {
   for (const n of nodes) {
-    if (isGroup(n)) { const r = activeTrail(n.children, path, [...trail, n.title]); if (r) return r; }
-    else if (path === n.href || (n.href !== "/dashboard" && path.startsWith(n.href + "/") && !leavesMatchBetter(nodes, path, n))) return trail;
+    if (isGroup(n)) { const r = trailTo(n.children, href, [...trail, n.title]); if (r) return r; }
+    else if (n.href === href) return trail;
   }
   return null;
-}
-function leavesMatchBetter(siblings: NavNode[], path: string, current: NavLeaf) {
-  return leaves(siblings).some((l) => l.href !== current.href && l.href.length > current.href.length && (path === l.href || path.startsWith(l.href + "/")));
 }

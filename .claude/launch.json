@@ -18,6 +18,24 @@
         "API_URL=http://localhost:5080 API_PROXY_KEY=dev-proxy-key-0123456789abcdef0123456789abcdef npm run dev -- -p 3000"
       ],
       "port": 3000
+    },
+    {
+      "name": "api-demo",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "export ASPNETCORE_ENVIRONMENT=Development Api__ProxyKey=dev-proxy-key-0123456789abcdef0123456789abcdef ConnectionStrings__Default='Host=localhost;Port=5432;Database=annaba_asset_demo;Username=annaba_asset;Password=annaba_asset_dev'; dotnet run --project api/src/AnnabaAsset.Api --no-launch-profile --no-build"
+      ],
+      "port": 5080
+    },
+    {
+      "name": "ui-demo-prod",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "API_URL=http://localhost:5080 API_PROXY_KEY=dev-proxy-key-0123456789abcdef0123456789abcdef npx next start -p 3000"
+      ],
+      "port": 3000
     }
   ]
 }

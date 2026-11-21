@@ -6,6 +6,9 @@ using AnnabaAsset.Domain.Security;
 
 namespace AnnabaAsset.Application.Assets;
 
+/// <summary>One document coming up for renewal, as a reminder lists it.</summary>
+public sealed record RenewalReminder(string Tag, string Asset, RenewalKind Kind, string? Title, string? Number, DateOnly ExpiresOn, Guid AssetId, Guid? HolderUserId);
+
 /// <summary>
 /// Queues the asset emails in the outbox. Called before the change is saved, so the mail and the change commit together (or neither does).
 /// A person is never emailed about something they did themselves.
@@ -58,5 +61,23 @@ public sealed class AssetNotifier(IAppDb db, IEmailQueue email, IAppLinks links)
     {
         foreach (var a in await WithPermissionAsync(Permissions.DisposalApprove, requester, ct))
             email.Enqueue(EmailTemplates.DisposalRequested(a.Email, a.Name, asset, kind, Link("/finance/disposals")));
+    }
+
+    /// <summary>
+    /// One list to each person who edits assets, and a note to each holder about the documents of the assets they have.
+    /// Asset managers who also hold one of the assets get the list only.
+    /// </summary>
+    public async Task RenewalsDueAsync(List<RenewalReminder> items, DateOnly today, CancellationToken ct = default)
+    {
+        if (items.Count == 0) return;
+        var managers = await WithPermissionAsync(Permissions.AssetsUpdate, Guid.Empty, ct);
+        foreach (var m in managers)
+            email.Enqueue(EmailTemplates.RenewalsDue(m.Email, m.Name, items, today, Link("/assets/renewals")));
+        var managerEmails = managers.Select(m => m.Email).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var byHolder in items.Where(i => i.HolderUserId != null).GroupBy(i => i.HolderUserId!.Value))
+        {
+            if (await OneAsync(byHolder.Key, ct) is not { } p || managerEmails.Contains(p.Email)) continue;
+            foreach (var i in byHolder) email.Enqueue(EmailTemplates.RenewalDueForHolder(p.Email, p.Name, i, today, Link("/my-assets")));
+        }
     }
 }

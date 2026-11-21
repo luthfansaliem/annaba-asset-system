@@ -87,6 +87,7 @@ Perbandingan per **kategori solusi** (bukan klaim tentang produk bernama; fitur 
 | Register + label QR + serah-terima | Manual | Ya | Ya | **Ya**, berita acara bernomor + konfirmasi penerima |
 | Stock opname dengan pembekuan, selisih, rekonsiliasi | Tidak | Sebagian | Ya | **Ya**, plus sampling, jadwal otomatis, pindai offline |
 | Pemeliharaan (work order, jadwal preventif, biaya) | Tidak | Terbatas | **Sangat lengkap** | Ya (inti), belum SLA/rencana tenaga kerja rumit |
+| Kendaraan GA: km/jam, servis per km, STNK/pajak/KIR/asuransi dengan pengingat | Manual | Bervariasi | Ya (modul armada) | **Ya**, sopir mencatat km sendiri; belum BBM/GPS |
 | Penyusutan komersial + periode tertutup + koreksi | Manual | Biasanya dasar | Ya (sering di modul ERP/keuangan) | **Ya**, bulan terkunci, koreksi bertanda, pelepasan dua orang |
 | Penyusutan **fiskal** golongan pajak Indonesia | Manual | Jarang | Konfigurasi proyek | **Ya** (golongan 1–4, bangunan), indikatif |
 | Bahasa Indonesia + konteks lokal (IDR, berita acara) | — | Bervariasi | Bisa, lewat implementasi | **Bawaan** |
@@ -124,6 +125,7 @@ Jangan menjanjikan angka penghematan tertentu sebelum pilot; ukur tolok ukur dar
 
 Menyebutnya di depan membangun kepercayaan dan menghindari janji berlebihan.
 - **Belum ada aplikasi mobile native**; pindai lewat browser (kamera ponsel dan scanner USB teruji; kamera di ponsel nyata belum). Offline hanya untuk pindai stock opname.
+- **Kendaraan**: km/jam diisi manual (oleh pemegang atau GA), belum terhubung GPS/telematika; belum ada pencatatan BBM dan pemesanan kendaraan pool.
 - **Tidak ada**: pengadaan/PO, manajemen lisensi perangkat lunak, persediaan suku cadang, IoT/GPS, pemeliharaan prediktif, integrasi ERP bawaan (tersedia API baca-saja dan webhook). **RFID**: baru tahap 0 (kode tag dipasangkan ke aset, dicari di Register, dan dihitung massal dari daftar pembaca genggam). Belum ada pembaca tetap, pelacakan "terakhir terlihat", atau peringatan pintu; jangan menjanjikan pelacakan waktu nyata.
 - Penyusutan fiskal **indikatif** (tanpa prorata bulan pertama dan penggantian ke garis lurus); aturan akuntansi/pajak harus divalidasi akuntan/konsultan pajak klien.
 - Baru diuji di lingkungan pengembangan (Chromium, PostgreSQL lokal); **belum ada uji penetrasi pihak ketiga, uji beban di server nyata, dan sertifikasi** (ISO 27001, SOC 2). Pilot di staging dulu.

@@ -28,6 +28,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
         new("by-holder", "Assets by holder", "Who has what right now, and since when.", false, []),
         new("by-location", "Assets by location", "How many assets are in each place.", false, []),
         new("warranty", "Warranty", "Warranties that are ending soon or have ended.", false, ["days"]),
+        new("renewals", "Documents to renew", "STNK, vehicle tax, KIR, insurance and permits that are ending soon or have ended.", false, ["days"]),
         new("movements", "Movements", "Hand-outs, returns, transfers, status changes and location corrections.", false, ["from", "to"]),
         new("lost", "Lost, stolen and written off", "Assets that left the register without being disposed of.", false, []),
         new("maintenance-cost", "Maintenance cost by asset", "What upkeep cost for each asset.", true, ["from", "to"]),
@@ -53,6 +54,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
             "by-holder" => await ByHolderAsync(ct),
             "by-location" => await ByLocationAsync(ct),
             "warranty" => await WarrantyAsync(today, d, ct),
+            "renewals" => await RenewalsAsync(today, d, ct),
             "movements" => await MovementsAsync(start, end, ct),
             "lost" => await LostAsync(ct),
             _ => await MaintenanceCostAsync(start, end, ct),
@@ -89,6 +91,15 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
         string Path(Guid? id) { var parts = new List<string>(); var cur = id; var guard = 0; while (cur is { } g && locs.TryGetValue(g, out var l) && guard++ < 10) { parts.Insert(0, l.Name); cur = l.ParentId; } return parts.Count == 0 ? "(no location)" : string.Join(" › ", parts); }
         var rows = counts.Select(c => new string?[] { Path(c.Id), c.Id is { } g && locs.TryGetValue(g, out var l) ? l.Code : "", c.N.ToString(), c.InUse.ToString(), c.InStock.ToString() }).OrderBy(r => r[0]).ToList();
         return (["location", "code", "assets", "in_use", "in_stock"], rows);
+    }
+
+    private async Task<(string[], List<string?[]>)> RenewalsAsync(DateOnly today, int days, CancellationToken ct)
+    {
+        var until = today.AddDays(days);
+        var rows = await db.AssetRenewals.AsNoTracking().Where(r => r.RemovedAt == null && r.Asset!.ArchivedAt == null && r.ExpiresOn <= until).OrderBy(r => r.ExpiresOn).ThenBy(r => r.Asset!.Tag).Take(_limit + 1)
+            .Select(r => new { r.Asset!.Tag, r.Asset.Name, r.Kind, r.Title, r.Number, r.ExpiresOn, Holder = r.Asset.Holder != null ? r.Asset.Holder.Name : null, Loc = r.Asset.Location != null ? r.Asset.Location.Name : null }).ToListAsync(ct);
+        return (["tag", "asset", "document", "number", "expires_on", "days_left", "holder", "location"],
+            rows.Select(r => new string?[] { r.Tag, r.Name, AssetRenewalService.Label(r.Kind, r.Title), r.Number, r.ExpiresOn.ToString("yyyy-MM-dd"), (r.ExpiresOn.DayNumber - today.DayNumber).ToString(), r.Holder, r.Loc }).ToList());
     }
 
     private async Task<(string[], List<string?[]>)> WarrantyAsync(DateOnly today, int days, CancellationToken ct)

@@ -6,7 +6,8 @@ import { Overlay } from "@/components/ui/overlay";
 import { Button } from "@/components/ui/button";
 import { Field, SelectInput, TextInput } from "@/components/ui/field";
 import { get, post, put } from "@/lib/api/client";
-import type { AssetListItem, HolderOption, MaintenanceSchedule, Paged, WorkOrderDetail, WorkOrderListItem } from "@/lib/api/types";
+import type { AssetListItem, HolderOption, MaintenanceSchedule, MeterView, Paged, WorkOrderDetail, WorkOrderListItem } from "@/lib/api/types";
+import { meterText } from "@/components/assets/vehicle";
 import { useDebounced, useQuery } from "@/lib/hooks";
 import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
@@ -76,13 +77,21 @@ export function ScheduleDrawer({ open, onClose, onDone, item }: { open: boolean;
   const run = useRun(); const people = useQuery(() => (open ? get<HolderOption[]>("/api/work-orders/assignees") : Promise.resolve([] as HolderOption[])), [open]);
   const [asset, setAsset] = useState(""); const [title, setTitle] = useState(""); const [every, setEvery] = useState("90"); const [lead, setLead] = useState("7"); const [first, setFirst] = useState(""); const [prio, setPrio] = useState("Medium");
   const [who, setWho] = useState(""); const [steps, setSteps] = useState(""); const [active, setActive] = useState(true);
+  const [everyM, setEveryM] = useState(""); const [leadM, setLeadM] = useState(""); const [nextM, setNextM] = useState("");
   const [err, setErr] = useState<Record<string, string>>({}); const [form, setForm] = useState(""); const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (!open) return;
     setErr({}); setForm("");
-    if (item) { setAsset(item.assetId); setTitle(item.title); setEvery(String(item.everyDays)); setLead(String(item.leadDays)); setFirst(item.nextDueDate); setPrio(item.priority); setWho(item.assignedTo ?? ""); setSteps(item.checklist.join("\n")); setActive(item.active); }
-    else { setAsset(""); setTitle(""); setEvery("90"); setLead("7"); setFirst(""); setPrio("Medium"); setWho(""); setSteps(""); setActive(true); }
+    if (item) {
+      setAsset(item.assetId); setTitle(item.title); setEvery(String(item.everyDays)); setLead(String(item.leadDays)); setFirst(item.nextDueDate); setPrio(item.priority); setWho(item.assignedTo ?? ""); setSteps(item.checklist.join("\n")); setActive(item.active);
+      setEveryM(item.everyMeter ? String(item.everyMeter) : ""); setLeadM(item.everyMeter ? String(item.leadMeter) : ""); setNextM(item.nextDueMeter !== null ? String(item.nextDueMeter) : "");
+    }
+    else { setAsset(""); setTitle(""); setEvery("90"); setLead("7"); setFirst(""); setPrio("Medium"); setWho(""); setSteps(""); setActive(true); setEveryM(""); setLeadM(""); setNextM(""); }
   }, [open, item]);
+  // the asset's meter decides whether "every so many km/hours" can be offered (it needs at least one reading)
+  const meter = useQuery(() => (open && asset && !item ? get<MeterView>(`/api/assets/${asset}/meter`).catch(() => null) : Promise.resolve(null)), [open, asset, item]);
+  const unit = item ? item.meterUnit : meter.data?.unit ?? "None"; const current = item ? item.meterValue : meter.data?.value ?? null;
+  const unitWord = unit === "Hours" ? t("hours") : t("km");
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setForm("");
     const n: Record<string, string> = {};
@@ -90,13 +99,17 @@ export function ScheduleDrawer({ open, onClose, onDone, item }: { open: boolean;
     if (title.trim().length < 3) n.title = t("Use at least 3 characters.");
     if (!(Number(every) >= 1)) n.everyDays = t("Use 1–3650 days.");
     if (!item && !first) n.firstDueDate = t("Choose the first due date.");
+    const em = everyM.trim() ? Number(everyM) : null; const lm = leadM.trim() ? Number(leadM) : null; const nm = nextM.trim() ? Number(nextM.replace(",", ".")) : null;
+    if (em !== null && !(Number.isInteger(em) && em >= 1)) n.everyMeter = t("Use a whole number of 1 or more.");
+    if (em !== null && lm !== null && !(lm >= 0 && lm < em)) n.leadMeter = t("Use 0 up to less than the interval.");
     setErr(n); if (Object.keys(n).length) return;
-    const body = { assetId: asset || undefined, title: title.trim(), everyDays: Number(every), leadDays: Number(lead), firstDueDate: first || undefined, priority: prio, assignedTo: who || null, checklist: steps.split("\n").map((s) => s.trim()).filter(Boolean), active, version: item?.version };
+    const meterPart = em === null ? {} : { everyMeter: em, leadMeter: lm ?? 0, firstDueMeter: nm !== null && (!item || nm !== item.nextDueMeter || em !== item.everyMeter) ? nm : undefined };
+    const body = { assetId: asset || undefined, title: title.trim(), everyDays: Number(every), leadDays: Number(lead), firstDueDate: first || undefined, priority: prio, assignedTo: who || null, checklist: steps.split("\n").map((s) => s.trim()).filter(Boolean), active, version: item?.version, ...meterPart };
     setBusy(true);
     const r = await run(() => (item ? put(`/api/maintenance-schedules/${item.id}`, body) : post("/api/maintenance-schedules", body)), t("Schedule saved."), { silent: true });
     setBusy(false);
     if (r.ok) { onClose(); onDone(); return; }
-    const fe = r.fields ?? {}; setErr({ assetId: fe.assetId ?? "", title: fe.title ?? "", everyDays: fe.everyDays ?? "", firstDueDate: fe.firstDueDate ?? "", assignedTo: fe.assignedTo ?? "" });
+    const fe = r.fields ?? {}; setErr({ assetId: fe.assetId ?? "", title: fe.title ?? "", everyDays: fe.everyDays ?? "", firstDueDate: fe.firstDueDate ?? "", assignedTo: fe.assignedTo ?? "", everyMeter: fe.everyMeter ?? "", leadMeter: fe.leadMeter ?? "", firstDueMeter: fe.firstDueMeter ?? "" });
     setForm([r.error, fe.leadDays, fe.checklist].filter(Boolean).join(" "));
   }
   return (
@@ -112,6 +125,16 @@ export function ScheduleDrawer({ open, onClose, onDone, item }: { open: boolean;
           <Field label={item ? t("Next due date") : t("First due date")} htmlFor="sch-first" required={!item} error={err.firstDueDate}><TextInput id="sch-first" type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></Field>
           <Field label={t("Priority")} htmlFor="sch-prio"><SelectInput id="sch-prio" value={prio} options={PRIORITIES.map((p) => ({ value: p, label: t(p) }))} onChange={(e) => setPrio(e.target.value)} /></Field>
         </div>
+        {unit !== "None" ? (
+          <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0 }}>
+            <legend className="field-help">{t("Also by the meter (optional): the work is raised by whichever comes first. Meter now: {v}.", { v: meterText(current, unit) })}</legend>
+            <div className="fgrid">
+              <Field label={t("Or every ({unit})", { unit: unitWord })} htmlFor="sch-em" error={err.everyMeter}><TextInput id="sch-em" type="number" min={1} value={everyM} invalid={!!err.everyMeter} onChange={(e) => setEveryM(e.target.value)} placeholder="5000" /></Field>
+              <Field label={t("Raise it this many {unit} ahead", { unit: unitWord })} htmlFor="sch-lm" error={err.leadMeter}><TextInput id="sch-lm" type="number" min={0} value={leadM} invalid={!!err.leadMeter} onChange={(e) => setLeadM(e.target.value)} placeholder="500" /></Field>
+              {everyM.trim() !== "" && <Field label={t("Next due at ({unit})", { unit: unitWord })} htmlFor="sch-nm" error={err.firstDueMeter} hint={t("Leave empty to count from the current reading.")}><TextInput id="sch-nm" inputMode="decimal" value={nextM} invalid={!!err.firstDueMeter} onChange={(e) => setNextM(e.target.value)} /></Field>}
+            </div>
+          </fieldset>
+        ) : (asset || item) && <p className="field-help">{t("To also schedule by km or hours, record a meter reading on the asset first.")}</p>}
         <Field label={t("Assign to")} htmlFor="sch-who" error={err.assignedTo}><SelectInput id="sch-who" value={who} options={[{ value: "", label: t("— Not assigned —") }, ...(people.data ?? []).map((p) => ({ value: p.id, label: `${p.name} · ${p.email}` }))]} onChange={(e) => setWho(e.target.value)} /></Field>
         <Field label={t("Checklist (one step per line)")} htmlFor="sch-steps"><textarea id="sch-steps" rows={4} className="textarea" value={steps} onChange={(e) => setSteps(e.target.value)} /></Field>
         {item && <label className="row" style={{ gap: 8 }}><input type="checkbox" className="cb" checked={active} onChange={(e) => setActive(e.target.checked)} /> {t("Active")}</label>}

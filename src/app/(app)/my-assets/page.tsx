@@ -13,6 +13,7 @@ import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
 import { get, post } from "@/lib/api/client";
 import type { MyAssetItem } from "@/lib/api/types";
+import { ReadingDrawer, meterText, renewalLabel } from "@/components/assets/vehicle";
 import { useQuery } from "@/lib/hooks";
 import { fmtDate } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
@@ -47,7 +48,7 @@ function ReportDrawer({ asset, onClose }: { asset: MyAssetItem | null; onClose: 
 /** CUS-008 — what the signed-in person holds right now. Everyone can open this page; it only ever shows their own assets and never costs. */
 export default function MyAssetsPage() {
   const q = useQuery(() => get<MyAssetItem[]>("/api/me/assets"), []);
-  const [report, setReport] = useState<MyAssetItem | null>(null);
+  const [report, setReport] = useState<MyAssetItem | null>(null); const [reading, setReading] = useState<MyAssetItem | null>(null);
   const rows = q.data ?? []; const run = useRun();
   const view = useListView(rows, { text: (a) => `${a.tag} ${a.name} ${a.categoryName} ${a.locationName ?? ""} ${a.receiptNo ?? ""}`, filters: { category: (a) => a.categoryName, receipt: (a) => (a.acknowledgedAt ? "Confirmed" : "Not confirmed") } });
   const todo = rows.filter((a) => !a.acknowledgedAt && a.receiptNo);
@@ -60,8 +61,11 @@ export default function MyAssetsPage() {
     { key: "since", header: t("With you since"), cell: (a) => fmtDate(a.assignedAt) },
     { key: "due", header: t("Return by"), className: "hide-sm", cell: (a) => (a.dueDate ? fmtDate(a.dueDate) : "—") },
     { key: "cond", header: t("Condition"), className: "hide-md", cell: (a) => t(a.conditionOut) },
+    ...(rows.some((a) => a.meterUnit !== "None" || a.nextRenewalOn) ? [{ key: "veh", header: t("Meter & documents"), className: "hide-sm", cell: (a: MyAssetItem) => (
+      <>{a.meterUnit !== "None" ? meterText(a.meterValue, a.meterUnit) : "—"}{a.nextRenewalOn && a.nextRenewalKind && <small className="sub">{t("{doc} ends {date}", { doc: renewalLabel(a.nextRenewalKind, a.nextRenewalTitle), date: fmtDate(a.nextRenewalOn) })}</small>}</>
+    ) }] : []),
     { key: "rc", header: t("Receipt"), className: "hide-sm", cell: (a) => a.receiptNo ? <><Link href={`/assets/receipt/${a.assignmentId}`}>{a.receiptNo}</Link>{a.acknowledgedAt ? <small className="sub">{t("Confirmed {date}", { date: fmtDate(a.acknowledgedAt) })}</small> : <small className="sub">{t("Not confirmed yet")}</small>}</> : "—" },
-    { key: "act", header: "", cell: (a) => <span className="row" style={{ gap: 6 }}>{!a.acknowledgedAt && a.receiptNo && <Button size="sm" variant="primary" onClick={() => confirm(a)}>{t("Confirm receipt")}</Button>}<Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button></span> },
+    { key: "act", header: "", cell: (a) => <span className="row" style={{ gap: 6 }}>{!a.acknowledgedAt && a.receiptNo && <Button size="sm" variant="primary" onClick={() => confirm(a)}>{t("Confirm receipt")}</Button>}{a.meterUnit !== "None" && <Button size="sm" onClick={() => setReading(a)}>{a.meterUnit === "Hours" ? t("Record hours") : t("Record km")}</Button>}<Button size="sm" onClick={() => setReport(a)}>{t("Report a problem")}</Button></span> },
   ];
   return (
     <>
@@ -74,6 +78,7 @@ export default function MyAssetsPage() {
         <ListPager view={view} noun={t("assets")} />
       </Panel>
       <ReportDrawer asset={report} onClose={() => setReport(null)} />
+      <ReadingDrawer open={!!reading} assetId={reading?.id ?? ""} label={reading ? `${reading.tag} · ${reading.name}` : undefined} unit={reading?.meterUnit ?? "None"} current={reading?.meterValue ?? null} onClose={() => setReading(null)} onDone={q.reload} />
     </>
   );
 }

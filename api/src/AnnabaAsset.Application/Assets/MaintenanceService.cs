@@ -25,8 +25,11 @@ public sealed record WorkOrderCostItem(Guid Id, string Kind, string Description,
 public sealed record WorkOrderDetail(Guid Id, string Number, Guid AssetId, string AssetTag, string AssetName, string AssetStatus, string Title, string? Description, string Kind, string Priority, string Status, DateOnly? DueDate,
     Guid? AssignedTo, string? AssignedToName, string? RequestedByName, bool Overdue, List<ChecklistStep> Checklist, string? Resolution, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? CompletedAt, DateTimeOffset? ClosedAt,
     Guid? ScheduleId, int Version, List<WorkOrderCostItem> Costs, decimal? TotalHours, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostTotals);
-public sealed record SaveSchedule(Guid? AssetId, string? Title, int? EveryDays, int? LeadDays, DateOnly? FirstDueDate, string? Priority, Guid? AssignedTo, List<string>? Checklist, bool? Active, int? Version);
-public sealed record ScheduleItem(Guid Id, Guid AssetId, string AssetTag, string AssetName, string Title, int EveryDays, int LeadDays, DateOnly NextDueDate, bool Active, string Priority, Guid? AssignedTo, string? AssignedToName, List<string> Checklist, int Version);
+/// <summary><c>EveryMeter</c> adds "or every so many km/hours, whichever comes first"; <c>FirstDueMeter</c> sets the first due reading (default: the current reading plus the interval).</summary>
+public sealed record SaveSchedule(Guid? AssetId, string? Title, int? EveryDays, int? LeadDays, DateOnly? FirstDueDate, string? Priority, Guid? AssignedTo, List<string>? Checklist, bool? Active, int? Version,
+    int? EveryMeter = null, int? LeadMeter = null, decimal? FirstDueMeter = null);
+public sealed record ScheduleItem(Guid Id, Guid AssetId, string AssetTag, string AssetName, string Title, int EveryDays, int LeadDays, DateOnly NextDueDate, bool Active, string Priority, Guid? AssignedTo, string? AssignedToName, List<string> Checklist, int Version,
+    int? EveryMeter = null, int LeadMeter = 0, decimal? NextDueMeter = null, string MeterUnit = "None", decimal? MeterValue = null);
 public sealed record MaintenanceSummary(int Open, int InProgress, int Overdue, int CompletedLast30Days, double? MttrHours, int CorrectiveCompleted90, double? PmCompliancePercent, int PmDue90,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<CostItem>? CostLast90Days);
 
@@ -276,47 +279,61 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
     {
         var q = db.MaintenanceSchedules.AsNoTracking().AsQueryable();
         if (assetId is { } a) q = q.Where(s => s.AssetId == a);
-        var rows = await q.OrderBy(s => s.NextDueDate).Take(500).Select(s => new { s, Tag = s.Asset!.Tag, AssetName = s.Asset.Name }).ToListAsync(ct);
+        var rows = await q.OrderBy(s => s.NextDueDate).Take(500).Select(s => new { s, Tag = s.Asset!.Tag, AssetName = s.Asset.Name, s.Asset.MeterUnit, s.Asset.MeterValue }).ToListAsync(ct);
         var who = rows.Where(r => r.s.AssignedTo != null).Select(r => r.s.AssignedTo!.Value).Distinct().ToList();
         var names = await db.Users.AsNoTracking().Where(u => who.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Name, ct);
         return rows.Select(r => new ScheduleItem(r.s.Id, r.s.AssetId, r.Tag, r.AssetName, r.s.Title, r.s.EveryDays, r.s.LeadDays, r.s.NextDueDate, r.s.Active, r.s.Priority.ToString(), r.s.AssignedTo,
-            r.s.AssignedTo is { } g && names.TryGetValue(g, out var n) ? n : null, Steps(r.s.ChecklistJson).Select(x => x.Text).ToList(), r.s.Version)).ToList();
+            r.s.AssignedTo is { } g && names.TryGetValue(g, out var n) ? n : null, Steps(r.s.ChecklistJson).Select(x => x.Text).ToList(), r.s.Version,
+            r.s.EveryMeter, r.s.LeadMeter, r.s.NextDueMeter, r.MeterUnit.ToString(), r.MeterValue)).ToList();
     }
 
     public async Task<ScheduleItem> CreateScheduleAsync(SaveSchedule req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
-        var (title, prio, steps) = await ValidateScheduleAsync(req, null, ct);
-        var a = await db.Assets.AsNoTracking().FirstOrDefaultAsync(x => x.Id == req.AssetId && x.ArchivedAt == null, ct);
-        var s = new MaintenanceSchedule { AssetId = a!.Id, Title = title, EveryDays = req.EveryDays!.Value, LeadDays = req.LeadDays ?? 7, NextDueDate = req.FirstDueDate!.Value, Priority = prio, AssignedTo = req.AssignedTo,
+        var (title, prio, steps, a) = await ValidateScheduleAsync(req, null, ct);
+        var s = new MaintenanceSchedule { AssetId = a.Id, Title = title, EveryDays = req.EveryDays!.Value, LeadDays = req.LeadDays ?? 7, NextDueDate = req.FirstDueDate!.Value, Priority = prio, AssignedTo = req.AssignedTo,
             ChecklistJson = JsonSerializer.Serialize(steps.Select(t => new ChecklistStep(t, false)), Json), CreatedAt = clock.UtcNow, CreatedBy = actor.UserId, Active = true };
+        SetMeter(s, req, a);
         db.MaintenanceSchedules.Add(s);
-        audit.Record("maintenance_schedule.create", "maintenance_schedule", s.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, new Dictionary<string, string> { ["asset"] = a.Tag, ["everyDays"] = s.EveryDays.ToString() });
+        var meta = new Dictionary<string, string> { ["asset"] = a.Tag, ["everyDays"] = s.EveryDays.ToString() };
+        if (s.EveryMeter is { } em) meta["everyMeter"] = $"{em} {a.MeterUnit}";
+        audit.Record("maintenance_schedule.create", "maintenance_schedule", s.Id.ToString(), Outcome.Success, client, actor.UserId, actor.Email, meta);
         await db.SaveChangesAsync(ct);
-        return (await SchedulesAsync(null, ct)).First(x => x.Id == s.Id);
+        if (s.EveryMeter is not null) await GenerateDueAsync(false, ct, a.Id); // already within reach on the meter: raise it now
+        return (await SchedulesAsync(a.Id, ct)).First(x => x.Id == s.Id);
     }
 
     public async Task<ScheduleItem> UpdateScheduleAsync(Guid id, SaveSchedule req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
         var s = await db.MaintenanceSchedules.FirstOrDefaultAsync(x => x.Id == id, ct) ?? throw DomainException.NotFound("Schedule");
         AssetMasterService.CheckVersion(s.Version, req.Version);
-        var (title, prio, steps) = await ValidateScheduleAsync(req with { AssetId = s.AssetId }, s, ct);
+        var (title, prio, steps, a) = await ValidateScheduleAsync(req with { AssetId = s.AssetId }, s, ct);
         s.Title = title; s.EveryDays = req.EveryDays!.Value; s.LeadDays = req.LeadDays ?? s.LeadDays; s.NextDueDate = req.FirstDueDate ?? s.NextDueDate; s.Priority = prio; s.AssignedTo = req.AssignedTo;
         s.ChecklistJson = JsonSerializer.Serialize(steps.Select(t => new ChecklistStep(t, false)), Json); if (req.Active is { } on) s.Active = on; s.Version++;
+        SetMeter(s, req, a);
         audit.Record("maintenance_schedule.update", "maintenance_schedule", id.ToString(), Outcome.Success, client, actor.UserId, actor.Email);
         try { await db.SaveChangesAsync(ct); } catch (DbUpdateConcurrencyException) { throw DomainException.Conflict("Someone else changed this just now. Reload to see the latest version."); }
-        return (await SchedulesAsync(null, ct)).First(x => x.Id == id);
+        if (s.EveryMeter is not null && s.Active) await GenerateDueAsync(false, ct, a.Id);
+        return (await SchedulesAsync(a.Id, ct)).First(x => x.Id == id);
     }
 
     /// <summary>
-    /// Turns every schedule that has come within its lead time into a preventive work order, once per due date (a unique index backs this up), then moves the schedule on.
-    /// Safe to run from several instances and to run twice. Called by the background worker (all organisations) and by "Generate now" (the signed-in organisation).
+    /// Turns every schedule that has come within its lead time - by date, or by the asset's meter reading - into a preventive work order, then moves the schedule on.
+    /// By date: once per due date (a unique index backs this up). By meter: once per due reading, and not while an earlier order from the same schedule is still open.
+    /// Whichever comes first restarts the other: a service done for the km also restarts the months, and the other way round.
+    /// Safe to run from several instances and to run twice. Called by the background worker (all organisations), by "Generate now" (the signed-in organisation),
+    /// and right after a meter reading or a schedule change (one asset).
     /// </summary>
-    public async Task<int> GenerateDueAsync(bool allTenants, CancellationToken ct = default)
+    public async Task<int> GenerateDueAsync(bool allTenants, CancellationToken ct = default, Guid? assetId = null)
     {
         var today = Today(); var made = 0;
         var query = db.MaintenanceSchedules.AsNoTracking().AsQueryable();
         if (allTenants) query = query.IgnoreQueryFilters();
-        var due = (await query.Where(s => s.Active && s.NextDueDate <= today.AddDays(30)).Select(s => new { s.Id, s.TenantId, s.NextDueDate, s.LeadDays }).ToListAsync(ct)).Where(s => s.NextDueDate.AddDays(-s.LeadDays) <= today).ToList();
+        if (assetId is { } only) query = query.Where(s => s.AssetId == only);
+        var byDate = (await query.Where(s => s.Active && s.NextDueDate <= today.AddDays(30)).Select(s => new { s.Id, s.TenantId, s.NextDueDate, s.NextDueMeter, s.LeadDays }).ToListAsync(ct))
+            .Where(s => s.NextDueDate.AddDays(-s.LeadDays) <= today).Select(s => (s.Id, s.TenantId, s.NextDueDate, s.NextDueMeter));
+        var byMeter = (await query.Where(s => s.Active && s.EveryMeter != null && s.NextDueMeter != null && s.Asset!.MeterValue != null && s.Asset.MeterValue >= s.NextDueMeter - s.LeadMeter)
+            .Select(s => new { s.Id, s.TenantId, s.NextDueDate, s.NextDueMeter }).ToListAsync(ct)).Select(s => (s.Id, s.TenantId, s.NextDueDate, s.NextDueMeter));
+        var due = byDate.Concat(byMeter).DistinctBy(d => d.Id).ToList();
         foreach (var d in due)
         {
             var active = await db.Tenants.AsNoTracking().AnyAsync(t => t.Id == d.TenantId && t.Status == TenantStatus.Active, ct);
@@ -325,28 +342,51 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
             try
             {
                 db.ResetTracking();
-                var s = await db.MaintenanceSchedules.Include(x => x.Asset).FirstOrDefaultAsync(x => x.Id == d.Id && x.NextDueDate == d.NextDueDate, ct);
+                var s = await db.MaintenanceSchedules.Include(x => x.Asset).FirstOrDefaultAsync(x => x.Id == d.Id && x.NextDueDate == d.NextDueDate && x.NextDueMeter == d.NextDueMeter, ct);
                 if (s is null) continue; // someone else took it
                 var system = new SessionPrincipal(Guid.Empty, Guid.Empty, "system (scheduled)", "System", false, false, null);
+                var a = s.Asset!;
+                var dateHit = s.NextDueDate.AddDays(-s.LeadDays) <= today;
+                var meterHit = s.EveryMeter is not null && s.NextDueMeter is { } dm && a.MeterValue is { } mv && mv >= dm - s.LeadMeter;
+                if (!dateHit && !meterHit) continue;
                 await db.InTransactionAsync(async () =>
                 {
-                    var a = s.Asset!;
+                    // by date the order is due on the date; by meter it is due today when the reading is already there, otherwise after the usual lead time
+                    var dueOn = dateHit ? s.NextDueDate : a.MeterValue >= s.NextDueMeter ? today : today.AddDays(Math.Max(1, s.LeadDays));
                     if (a.ArchivedAt is null && Workable.Contains(a.Status))
                     {
-                        var exists = await db.WorkOrders.AnyAsync(w => w.ScheduleId == s.Id && w.DueDate == s.NextDueDate, ct);
+                        var exists = await db.WorkOrders.AnyAsync(w => w.ScheduleId == s.Id && (w.DueDate == dueOn || (!dateHit && Active.Contains(w.Status))), ct);
                         if (!exists)
                         {
                             var assignee = s.AssignedTo;
                             if (assignee is { } u && !await db.Users.AnyAsync(x => x.Id == u && x.Status == UserStatus.Active, ct)) assignee = null;
-                            var w = await NewOrderAsync(a, s.Title, null, WorkOrderKind.Preventive, s.Priority, s.NextDueDate, assignee, Steps(s.ChecklistJson).Select(x => x.Text).ToList(), s.Id, null, system.Email, ct);
-                            audit.Record("work_order.create", "work_order", w.Id.ToString(), Outcome.Success, new ClientInfo(null, null, null), null, system.Email, new Dictionary<string, string> { ["number"] = w.Number, ["schedule"] = s.Id.ToString() });
+                            var unit = AssetMeterService.Unit(a.MeterUnit);
+                            var why = s.NextDueMeter is { } at && a.MeterValue is { } now
+                                ? $"Due at {AssetMeterService.Show(at)} {unit} or {s.NextDueDate:yyyy-MM-dd}, whichever comes first. Meter now {AssetMeterService.Show(now)} {unit}."
+                                : null;
+                            var w = await NewOrderAsync(a, s.Title, why, WorkOrderKind.Preventive, s.Priority, dueOn, assignee, Steps(s.ChecklistJson).Select(x => x.Text).ToList(), s.Id, null, system.Email, ct);
+                            var meta = new Dictionary<string, string> { ["number"] = w.Number, ["schedule"] = s.Id.ToString(), ["trigger"] = dateHit ? "date" : "meter" };
+                            audit.Record("work_order.create", "work_order", w.Id.ToString(), Outcome.Success, new ClientInfo(null, null, null), null, system.Email, meta);
                             made++;
                         }
                     }
-                    s.LastGeneratedFor = s.NextDueDate;
-                    var next = s.NextDueDate.AddDays(s.EveryDays);
-                    while (next <= today) next = next.AddDays(s.EveryDays); // skip periods that were missed instead of flooding the queue
-                    s.NextDueDate = next; s.Version++;
+                    s.LastGeneratedFor = dueOn;
+                    if (dateHit)
+                    {
+                        var next = s.NextDueDate.AddDays(s.EveryDays);
+                        while (next <= today) next = next.AddDays(s.EveryDays); // skip periods that were missed instead of flooding the queue
+                        s.NextDueDate = next;
+                    }
+                    else s.NextDueDate = dueOn.AddDays(s.EveryDays); // the km came first: the months start again from this service
+                    if (s.EveryMeter is { } every && s.NextDueMeter is { } at2)
+                    {
+                        var reading = a.MeterValue ?? at2;
+                        decimal nextMeter;
+                        if (meterHit) { nextMeter = at2 + every; while (nextMeter - s.LeadMeter <= reading) nextMeter += every; } // skip intervals already driven past
+                        else nextMeter = Math.Max(at2, reading + every); // the date came first: the km start again from today's reading
+                        s.NextDueMeter = nextMeter;
+                    }
+                    s.Version++;
                     await db.SaveChangesAsync(ct);
                     return 0;
                 }, ct);
@@ -407,7 +447,7 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
         else db.AssetEvents.Add(Event(a.Id, actor, "work_" + how, null, null, $"Work order {w.Number}: {w.Title}", new { workOrder = w.Number }));
     }
 
-    private async Task<(string Title, WorkOrderPriority Prio, List<string> Steps)> ValidateScheduleAsync(SaveSchedule req, MaintenanceSchedule? current, CancellationToken ct)
+    private async Task<(string Title, WorkOrderPriority Prio, List<string> Steps, Asset Asset)> ValidateScheduleAsync(SaveSchedule req, MaintenanceSchedule? current, CancellationToken ct)
     {
         var f = new Dictionary<string, string>();
         var title = (req.Title ?? "").Trim();
@@ -418,10 +458,29 @@ public sealed class MaintenanceService(IAppDb db, IClock clock, AuditWriter audi
         if (req.FirstDueDate is { } fd && fd < Today().AddDays(-1) && current is null) f["firstDueDate"] = "The first due date can't be in the past.";
         if (!TryPriority(req.Priority, out var prio)) f["priority"] = "Use Low, Medium, High or Urgent.";
         var steps = CleanSteps(req.Checklist, f);
-        if (current is null && (req.AssetId is null || !await db.Assets.AnyAsync(a => a.Id == req.AssetId && a.ArchivedAt == null, ct))) f["assetId"] = "Choose an active asset.";
+        var asset = req.AssetId is null ? null : await db.Assets.AsNoTracking().FirstOrDefaultAsync(a => a.Id == req.AssetId && (a.ArchivedAt == null || current != null), ct);
+        if (asset is null) f["assetId"] = "Choose an active asset.";
+        if (req.EveryMeter is { } em)
+        {
+            if (em is < 1 or > 1_000_000) f["everyMeter"] = "Use 1–1,000,000.";
+            else if (asset is { MeterUnit: MeterUnit.None }) f["everyMeter"] = "Record a first meter reading (km or hours) on the asset before scheduling by the meter.";
+            if (req.LeadMeter is { } lm && (lm < 0 || lm >= em)) f["leadMeter"] = "Use 0 up to less than the interval.";
+            if (req.FirstDueMeter is { } fdm && (fdm < 0 || fdm > AssetMeterService.MaxValue)) f["firstDueMeter"] = "Enter a reading from 0 to 99,999,999.";
+        }
+        else if (req.LeadMeter is not null || req.FirstDueMeter is not null) f["everyMeter"] = "Set the interval in km or hours, or leave all meter fields empty.";
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
         if (req.AssignedTo is { } who) await CheckAssigneeAsync(who, ct);
-        return (title, prio, steps);
+        return (title, prio, steps, asset!);
+    }
+
+    /// <summary>Applies the meter part of a schedule. The next due reading is kept when the interval is unchanged and no new one is given.</summary>
+    private static void SetMeter(MaintenanceSchedule s, SaveSchedule req, Asset a)
+    {
+        if (req.EveryMeter is not { } every) { s.EveryMeter = null; s.LeadMeter = 0; s.NextDueMeter = null; return; }
+        var changed = s.EveryMeter != every;
+        s.EveryMeter = every; s.LeadMeter = req.LeadMeter ?? 0;
+        if (req.FirstDueMeter is { } first) s.NextDueMeter = first;
+        else if (changed || s.NextDueMeter is null) s.NextDueMeter = (a.MeterValue ?? 0) + every;
     }
 
     private static List<string> CleanSteps(List<string>? input, Dictionary<string, string> errors)

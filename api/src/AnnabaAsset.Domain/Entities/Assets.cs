@@ -85,6 +85,11 @@ public class Asset : ITenantScoped
     /// <summary>StraightLine or DecliningBalance for the fiscal schedule (buildings: straight line only).</summary>
     public DepreciationMethod FiscalMethod { get; set; } = DepreciationMethod.None;
     public string CustomFieldsJson { get; set; } = "{}";
+    /// <summary>What the asset's meter counts (odometer in km, hour meter in hours). Set by the first reading and fixed after that.</summary>
+    public MeterUnit MeterUnit { get; set; } = MeterUnit.None;
+    /// <summary>The latest reading, kept in step with the newest <see cref="AssetMeterReading"/> inside the same transaction.</summary>
+    public decimal? MeterValue { get; set; }
+    public DateTimeOffset? MeterReadAt { get; set; }
     public int Version { get; set; } = 1;
     public DateTimeOffset? ArchivedAt { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
@@ -316,7 +321,10 @@ public class WorkOrderCost : ITenantScoped
     public Guid? CreatedBy { get; set; }
 }
 
-/// <summary>Asks for preventive work every N days; the scheduler turns each due date into a work order a few days ahead.</summary>
+/// <summary>
+/// Asks for preventive work every N days and, optionally, every so many km or hours on the asset's meter, whichever comes first.
+/// The scheduler turns each due date into a work order a few days ahead; a meter reading that reaches the due reading (less the lead) does the same straight away.
+/// </summary>
 public class MaintenanceSchedule : ITenantScoped
 {
     public Guid TenantId { get; set; } = Tenant.DefaultId;
@@ -331,9 +339,67 @@ public class MaintenanceSchedule : ITenantScoped
     public string ChecklistJson { get; set; } = "[]";
     public Guid? AssignedTo { get; set; }
     public DateOnly? LastGeneratedFor { get; set; }
+    /// <summary>Also due every so many units on the asset's meter (km or hours). Null: by date only.</summary>
+    public int? EveryMeter { get; set; }
+    /// <summary>How many units before <see cref="NextDueMeter"/> the work order is raised.</summary>
+    public int LeadMeter { get; set; }
+    /// <summary>The meter reading at which the next service falls due. Set whenever <see cref="EveryMeter"/> is.</summary>
+    public decimal? NextDueMeter { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public Guid? CreatedBy { get; set; }
     public int Version { get; set; } = 1;
+    public Asset? Asset { get; set; }
+}
+
+public enum MeterUnit { None, Km, Hours }
+
+/// <summary>One reading of an asset's odometer or hour meter. Written once, never edited; readings only go up unless the meter itself was replaced.</summary>
+public class AssetMeterReading : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public MeterUnit Unit { get; set; }
+    public decimal Value { get; set; }
+    /// <summary>When the meter showed this value (may be a little before it was entered).</summary>
+    public DateTimeOffset ReadAt { get; set; }
+    /// <summary>The meter was replaced or reset, so this reading may be lower than the one before.</summary>
+    public bool MeterReplaced { get; set; }
+    public string? Note { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+}
+
+/// <summary>What kind of paper with an end date an asset carries. The vehicle kinds follow Indonesian practice (STNK, annual tax, KIR).</summary>
+public enum RenewalKind { Registration, RoadTax, Inspection, Insurance, Permit, Other }
+
+/// <summary>
+/// A document or permit that expires and has to be renewed: a vehicle's STNK, annual tax, KIR test, insurance, an operating permit.
+/// Renewing moves the end date on (the old date stays on the asset's timeline); removing keeps the row for the record.
+/// </summary>
+public class AssetRenewal : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public RenewalKind Kind { get; set; }
+    /// <summary>Optional name, required for <see cref="RenewalKind.Other"/> (e.g. "Izin operasi genset").</summary>
+    public string? Title { get; set; }
+    /// <summary>Policy, certificate or plate number.</summary>
+    public string? Number { get; set; }
+    public DateOnly ExpiresOn { get; set; }
+    /// <summary>Start reminding this many days before it expires.</summary>
+    public int RemindDaysBefore { get; set; } = 30;
+    public string? Notes { get; set; }
+    /// <summary>The end date a reminder was last sent for; a new end date gets its own reminder.</summary>
+    public DateOnly? RemindedFor { get; set; }
+    public DateTimeOffset? RemovedAt { get; set; }
+    public Guid? RemovedBy { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
+    public Guid? UpdatedBy { get; set; }
     public Asset? Asset { get; set; }
 }
 

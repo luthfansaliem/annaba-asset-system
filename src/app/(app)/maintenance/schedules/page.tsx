@@ -13,6 +13,7 @@ import { RowMenu } from "@/components/ui/menu";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
 import { PriorityBadge, ScheduleDrawer } from "@/components/assets/maintenance-ui";
+import { meterText } from "@/components/assets/vehicle";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { MaintenanceSchedule } from "@/lib/api/types";
@@ -30,8 +31,8 @@ export default function SchedulesPage() {
   const view = useListView(rows, { text: (s) => `${s.title} ${s.assetTag} ${s.assetName} ${s.assignedToName ?? ""}`, filters: { status: (s) => (s.active ? "Active" : "Paused") } });
   const cols: Column<MaintenanceSchedule>[] = [
     { key: "j", header: t("Job"), cell: (s) => <><b>{s.title}</b><small className="sub">{s.assetTag} · {s.assetName}</small></> },
-    { key: "e", header: t("Every"), cell: (s) => t("{n} days", { n: s.everyDays }) },
-    { key: "n", header: t("Next due"), cell: (s) => fmtDate(s.nextDueDate) },
+    { key: "e", header: t("Every"), cell: (s) => <>{t("{n} days", { n: s.everyDays })}{s.everyMeter ? <small className="sub">{t("or {v}", { v: meterText(s.everyMeter, s.meterUnit) })}</small> : null}</> },
+    { key: "n", header: t("Next due"), cell: (s) => <>{fmtDate(s.nextDueDate)}{s.nextDueMeter !== null ? <small className="sub">{t("or at {v} (now {now})", { v: meterText(s.nextDueMeter, s.meterUnit), now: meterText(s.meterValue, s.meterUnit) })}</small> : null}</> },
     { key: "p", header: t("Priority"), className: "hide-sm", cell: (s) => <PriorityBadge p={s.priority} /> },
     { key: "a", header: t("Assigned to"), className: "hide-md", cell: (s) => s.assignedToName ?? "—" },
     { key: "s", header: t("Status"), cell: (s) => (s.active ? <Badge tone="green">{t("Active")}</Badge> : <Badge tone="gray">{t("Paused")}</Badge>) },

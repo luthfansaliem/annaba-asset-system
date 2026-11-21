@@ -495,6 +495,22 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("location_id");
 
+                    b.Property<DateTimeOffset?>("MeterReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("meter_read_at");
+
+                    b.Property<string>("MeterUnit")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasDefaultValue("None")
+                        .HasColumnName("meter_unit");
+
+                    b.Property<decimal?>("MeterValue")
+                        .HasColumnType("numeric(12,1)")
+                        .HasColumnName("meter_value");
+
                     b.Property<Guid?>("ModelId")
                         .HasColumnType("uuid")
                         .HasColumnName("model_id");
@@ -1015,6 +1031,67 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("asset_identifiers", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetMeterReading", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("MeterReplaced")
+                        .HasColumnType("boolean")
+                        .HasColumnName("meter_replaced");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<DateTimeOffset>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("read_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Unit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal>("Value")
+                        .HasColumnType("numeric(12,1)")
+                        .HasColumnName("value");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_meter_readings");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_asset_meter_readings_tenant_id");
+
+                    b.HasIndex("AssetId", "ReadAt")
+                        .HasDatabaseName("ix_asset_meter_readings_asset_id_read_at");
+
+                    b.ToTable("asset_meter_readings", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_meter_value", "value >= 0");
+                        });
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetModel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1071,6 +1148,101 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_asset_models_tenant_id_category_id");
 
                     b.ToTable("asset_models", (string)null);
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRenewal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateOnly>("ExpiresOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expires_on");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Number")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("number");
+
+                    b.Property<int>("RemindDaysBefore")
+                        .HasColumnType("integer")
+                        .HasColumnName("remind_days_before");
+
+                    b.Property<DateOnly?>("RemindedFor")
+                        .HasColumnType("date")
+                        .HasColumnName("reminded_for");
+
+                    b.Property<DateTimeOffset?>("RemovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("removed_at");
+
+                    b.Property<Guid?>("RemovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("removed_by");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_asset_renewals");
+
+                    b.HasIndex("AssetId")
+                        .HasDatabaseName("ix_asset_renewals_asset_id");
+
+                    b.HasIndex("TenantId", "ExpiresOn")
+                        .HasDatabaseName("ix_asset_renewals_tenant_id_expires_on")
+                        .HasFilter("removed_at IS NULL");
+
+                    b.ToTable("asset_renewals", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_renewal_remind", "remind_days_before BETWEEN 0 AND 365");
+                        });
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>
@@ -1926,6 +2098,10 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("every_days");
 
+                    b.Property<int?>("EveryMeter")
+                        .HasColumnType("integer")
+                        .HasColumnName("every_meter");
+
                     b.Property<DateOnly?>("LastGeneratedFor")
                         .HasColumnType("date")
                         .HasColumnName("last_generated_for");
@@ -1934,9 +2110,17 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("lead_days");
 
+                    b.Property<int>("LeadMeter")
+                        .HasColumnType("integer")
+                        .HasColumnName("lead_meter");
+
                     b.Property<DateOnly>("NextDueDate")
                         .HasColumnType("date")
                         .HasColumnName("next_due_date");
+
+                    b.Property<decimal?>("NextDueMeter")
+                        .HasColumnType("numeric(12,1)")
+                        .HasColumnName("next_due_meter");
 
                     b.Property<string>("Priority")
                         .IsRequired()
@@ -1973,6 +2157,8 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("maintenance_schedules", null, t =>
                         {
                             t.HasCheckConstraint("ck_mnt_every", "every_days BETWEEN 1 AND 3650");
+
+                            t.HasCheckConstraint("ck_mnt_every_meter", "every_meter IS NULL OR (every_meter > 0 AND next_due_meter IS NOT NULL AND lead_meter >= 0 AND lead_meter < every_meter)");
                         });
                 });
 
@@ -3786,6 +3972,23 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_asset_identifiers_tenants_tenant_id");
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetMeterReading", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", null)
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_meter_readings_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_meter_readings_tenants_tenant_id");
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetModel", b =>
                 {
                     b.HasOne("AnnabaAsset.Domain.Entities.AssetCategory", null)
@@ -3801,6 +4004,25 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asset_models_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRenewal", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_renewals_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asset_renewals_tenants_tenant_id");
+
+                    b.Navigation("Asset");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.AssetRequest", b =>

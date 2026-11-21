@@ -114,7 +114,8 @@ export type AssignmentItem = {
   returnedAt: string | null; returnedByName: string | null; conditionIn: string | null; noteIn: string | null;
   receiptNo?: string | null; acknowledgedAt?: string | null; transferredFromName?: string | null;
 };
-export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null; assignmentId: string; receiptNo: string | null; acknowledgedAt: string | null };
+export type MyAssetItem = { id: string; tag: string; name: string; categoryName: string; locationName: string | null; assignedAt: string; dueDate: string | null; conditionOut: string; warrantyUntil: string | null; assignmentId: string; receiptNo: string | null; acknowledgedAt: string | null;
+  meterUnit: MeterUnit; meterValue: number | null; nextRenewalKind: RenewalKind | null; nextRenewalTitle: string | null; nextRenewalOn: string | null };
 export type HandoverReceipt = {
   id: string; receiptNo: string | null; kind: "Handover" | "Transfer"; assetTag: string; assetName: string; serialNo: string | null; categoryName: string; modelName: string | null; locationName: string | null;
   toName: string; toDepartment: string | null; fromName: string | null; givenByName: string | null; assignedAt: string; condition: string; note: string | null; dueDate: string | null;
@@ -151,6 +152,8 @@ export type WorkOrderDetail = {
 export type MaintenanceSchedule = {
   id: string; assetId: string; assetTag: string; assetName: string; title: string; everyDays: number; leadDays: number; nextDueDate: string; active: boolean; priority: string;
   assignedTo: string | null; assignedToName: string | null; checklist: string[]; version: number;
+  /** "Or every so many km/hours, whichever comes first". */
+  everyMeter: number | null; leadMeter: number; nextDueMeter: number | null; meterUnit: MeterUnit; meterValue: number | null;
 };
 export type MaintenanceSummary = {
   open: number; inProgress: number; overdue: number; completedLast30Days: number; mttrHours: number | null; correctiveCompleted90: number; pmCompliancePercent: number | null; pmDue90: number;
@@ -204,10 +207,23 @@ export type FinanceAnalytics = {
   depreciating: number; noPolicy: number; belowThreshold: number; currencies: { currency: string; cost: number; accumulated: number; bookValue: number; depreciationPerMonth: AnPoint[]; bookValueTrend: AnPoint[] }[];
   bookValueByCategory: AnCount[]; disposals: AnCount[]; gainLossPerMonth: AnTrend[]; openMonths: number; closedMonths: number; corrections: number; correctionTotals: AnMoney[];
 };
-export type AnalyticsOverview = { register: RegisterAnalytics | null; custody: CustodyAnalytics | null; stocktake: StocktakeAnalytics | null; maintenance: MaintenanceAnalytics | null; finance: FinanceAnalytics | null; mine: { holding: number; dueSoon: number; overdue: number; unconfirmed: number; requestsPending: number } };
+export type AnalyticsOverview = { register: RegisterAnalytics | null; custody: CustodyAnalytics | null; stocktake: StocktakeAnalytics | null; maintenance: MaintenanceAnalytics | null; finance: FinanceAnalytics | null; mine: { holding: number; dueSoon: number; overdue: number; unconfirmed: number; requestsPending: number; renewalsDue: number };
+  renewals?: RenewalSummary };
 export type BulkCreated = { id: string; tag: string; name: string; serialNo: string | null };
 
 export type IdentifierItem = { id: string; kind: string; value: string; status: "Active" | "Retired"; createdAt: string; createdByName: string | null; retiredAt: string | null };
 export type PairImportRow = { line: number; tag: string; epc: string; result: "ok" | "error"; reason: string | null };
 export type PairImportResult = { rows: PairImportRow[]; ok: number; errors: number; saved: boolean };
 export type CountBatchResult = { received: number; counted: number; recounted: number; unexpected: number; unknown: string[]; refused: { epc: string; reason: string }[] };
+
+// ── vehicles and other metered assets ──
+export type MeterUnit = "None" | "Km" | "Hours";
+export type MeterReadingItem = { id: string; value: number; unit: MeterUnit; readAt: string; meterReplaced: boolean; note: string | null; byName: string | null };
+export type MeterView = { unit: MeterUnit; value: number | null; readAt: string | null; canRecord: boolean; readings: MeterReadingItem[] };
+export type ReadingRecorded = { meter: MeterView; workOrdersCreated: number };
+export type RenewalKind = "Registration" | "RoadTax" | "Inspection" | "Insurance" | "Permit" | "Other";
+export type RenewalItem = {
+  id: string; assetId: string; assetTag: string; assetName: string; kind: RenewalKind; title: string | null; number: string | null; expiresOn: string; remindDaysBefore: number; notes: string | null;
+  state: "Expired" | "DueSoon" | "Ok"; daysLeft: number; holderName: string | null; locationName: string | null; version: number; updatedAt: string;
+};
+export type RenewalSummary = { expired: number; dueSoon: number; total: number };

@@ -38,8 +38,23 @@ test.describe("maintenance", () => {
     await expect(page.getByRole("dialog", { name: "Complete work" }).getByRole("alert")).toContainText("checklist step");
     await page.getByRole("dialog", { name: "Complete work" }).getByRole("button", { name: "Cancel" }).click();
 
+    // A slow save of the second tick (a busy server) must not be undone by the reload that follows the first tick.
+    let puts = 0;
+    await page.route(/\/checklist$/, async (route) => { if (route.request().method() === "PUT" && ++puts === 2) await new Promise((r) => setTimeout(r, 2500)); await route.continue(); });
+    await page.route(/\/api\/work-orders\/[0-9a-f-]{36}$/, async (route) => {
+      if (route.request().method() !== "GET") return route.continue();
+      const res = await route.fetch(); await new Promise((r) => setTimeout(r, 800)); await route.fulfill({ response: res }); // answered now, delivered late
+    });
     await page.getByRole("checkbox", { name: "Check fuel" }).check();
-    await page.getByRole("checkbox", { name: "Replace spark plug" }).check();
+    const reload = page.waitForResponse((r) => /\/api\/work-orders\/[0-9a-f-]{36}$/.test(r.url()) && r.request().method() === "GET");
+    await page.waitForResponse((r) => r.url().endsWith("/checklist") && r.request().method() === "PUT"); // the first tick is saved and the page reloads the order
+    await page.getByRole("checkbox", { name: "Replace spark plug" }).click(); // its save is held back
+    await reload; await page.waitForTimeout(300); // the reload from the first tick has landed while the second is still saving
+    expect(await page.getByRole("checkbox", { name: "Replace spark plug" }).isChecked()).toBe(true);
+    await expect(page.getByRole("checkbox", { name: "Check fuel" })).toBeChecked();
+    await page.waitForResponse((r) => r.url().endsWith("/checklist") && r.request().method() === "PUT");
+    await expect(page.getByRole("checkbox", { name: "Replace spark plug" })).toBeChecked();
+    await page.unrouteAll({ behavior: "wait" }); // let the held-back answers finish before the rest of the flow
     await page.getByRole("button", { name: "Add cost" }).click();
     const cost = page.getByRole("dialog", { name: "Add cost" });
     await cost.getByLabel("Amount (IDR)").fill("150000");

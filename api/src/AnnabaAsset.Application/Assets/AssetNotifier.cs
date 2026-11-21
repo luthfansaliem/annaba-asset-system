@@ -80,4 +80,11 @@ public sealed class AssetNotifier(IAppDb db, IEmailQueue email, IAppLinks links)
             foreach (var i in byHolder) email.Enqueue(EmailTemplates.RenewalDueForHolder(p.Email, p.Name, i, today, Link("/my-assets")));
         }
     }
+
+    /// <summary>Tells the people who hand out stock that an item fell below its reorder level (once per fall; it resets when stock is back).</summary>
+    public async Task LowStockAsync(string code, string name, decimal onHand, decimal min, string unit, Guid itemId, CancellationToken ct = default)
+    {
+        foreach (var p in await WithPermissionAsync(Permissions.AssetsAssign, Guid.Empty, ct))
+            email.Enqueue(EmailTemplates.LowStock(p.Email, p.Name, code, name, onHand, min, unit, Link($"/stock/{itemId}")));
+    }
 }

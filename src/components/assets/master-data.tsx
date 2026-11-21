@@ -3,6 +3,7 @@
 import { useListView, useClampPage } from "@/lib/list-view";
 import { ListBar, ListPager, ServerPager } from "@/components/data/list-view";
 import { useState } from "react";
+import Link from "next/link";
 import { Plus, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Panel } from "@/components/ui/card";
@@ -26,8 +27,8 @@ type Master = { id: string; archived: boolean; version: number; assetCount: numb
 export type Errors = Record<string, string>;
 
 /** Shared shell: header, "show archived", table, archive/restore with a confirmation, and the drawer the page supplies for add/edit. */
-export function MasterShell<T extends Master>({ perm, title, description, addLabel, endpoint, noun, columns, form, emptyText }: {
-  perm: string; title: string; description: string; addLabel: string; endpoint: string; noun: string;
+export function MasterShell<T extends Master>({ perm, title, description, addLabel, endpoint, noun, columns, form, emptyText, notice }: {
+  perm: string; title: string; description: string; addLabel: string; endpoint: string; noun: string; notice?: React.ReactNode;
   columns: (h: { edit: (r: T) => void; toggle: (r: T) => void; canManage: boolean }) => Column<T>[];
   form: (s: { open: boolean; item: T | null; items: T[]; onClose: () => void; onDone: () => void }) => React.ReactNode;
   emptyText: string;
@@ -45,6 +46,7 @@ export function MasterShell<T extends Master>({ perm, title, description, addLab
   return (
     <Require perm={perm}>
       <PageHeader title={title} description={description} actions={canManage && <Button variant="primary" onClick={() => setDrawer({ item: null })}><Plus size={16} /> {addLabel}</Button>} />
+      {notice}
       <Panel>
         {rows.length > 0 && <ListBar view={view} label={t("Search {noun}", { noun: noun.toLowerCase() })} placeholder={t("Search {noun}…", { noun: noun.toLowerCase() })} />}
         <label className="row" style={{ gap: 8, marginBottom: 10 }}><Checkbox checked={archived} onChange={(e) => setArchived(e.target.checked)} /> {t("Show archived")}</label>
@@ -161,6 +163,7 @@ export function CategoriesPage() {
   return (
     <MasterShell<AssetCategory> perm="asset_master.read" title={t("Asset Categories")} description={t("Kinds of assets. The tag prefix and custom fields come from the category.")} addLabel={t("Add Category")}
       endpoint="/api/asset-categories" noun={t("Category")} emptyText={t("No categories yet")}
+      notice={<div className="form-alert info" role="note" style={{ marginBottom: 14 }}><span>{t("Categories are for assets tracked one by one (each with its own tag). Consumables such as ATK, APD and mess supplies are counted by quantity in")} <Link href="/stock"><b>{t("Stock")}</b></Link>.</span></div>}
       columns={(h) => [
         { key: "name", header: t("Category"), cell: (c) => <b>{c.name}</b> },
         { key: "prefix", header: t("Tag prefix"), cell: (c) => <code>{c.codePrefix}</code> },

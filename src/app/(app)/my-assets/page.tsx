@@ -12,10 +12,11 @@ import { Field, SelectInput } from "@/components/ui/field";
 import { DataTable, type Column } from "@/components/data/data-table";
 import { EmptyState } from "@/components/data/empty-state";
 import { get, post } from "@/lib/api/client";
-import type { MyAssetItem } from "@/lib/api/types";
+import type { MyAssetItem, MyStockIssue } from "@/lib/api/types";
 import { ReadingDrawer, meterText, renewalLabel } from "@/components/assets/vehicle";
+import { qtyText } from "@/components/assets/stock";
 import { useQuery } from "@/lib/hooks";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtDateTime } from "@/lib/format";
 import { useRun } from "@/lib/use-run";
 import { t } from "@/i18n";
 
@@ -42,6 +43,21 @@ function ReportDrawer({ asset, onClose }: { asset: MyAssetItem | null; onClose: 
         <Field label={t("Tell us more")} htmlFor="rp-reason" required><textarea id="rp-reason" rows={4} maxLength={500} className="textarea" value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
       </form>
     </Overlay>
+  );
+}
+
+/** APD and supplies handed to the signed-in person (consumables are not returned, so this is a record, not something they hold). Shown only when there is something. */
+function SuppliesPanel() {
+  const q = useQuery(() => get<MyStockIssue[]>("/api/me/stock-issues"), []);
+  if (!q.data || q.data.length === 0) return null;
+  return (
+    <div style={{ marginTop: 16 }}>
+      <Panel title={t("Supplies given to you")} description={t("APD and other supplies handed to you, newest first.")}>
+        <ul className="mini-list">{q.data.slice(0, 30).map((m) => (
+          <li key={m.id}><div><strong>{m.name}</strong><small>{m.code} · {m.group} · {m.locationName}{m.note ? ` · ${m.note}` : ""}</small></div><span className="row" style={{ gap: 10 }}><b>{qtyText(m.qty, m.unit)}</b><small className="muted">{fmtDateTime(m.ts)}</small></span></li>
+        ))}</ul>
+      </Panel>
+    </div>
   );
 }
 
@@ -77,6 +93,7 @@ export default function MyAssetsPage() {
           : <DataTable label={t("My assets")} columns={cols} rows={view.pageRows} emptyMessage={t("Nothing matches your search.")} rowKey={(a) => a.id} loading={q.data === undefined && q.loading} error={q.error?.message ?? null} onRetry={q.reload} />}
         <ListPager view={view} noun={t("assets")} />
       </Panel>
+      <SuppliesPanel />
       <ReportDrawer asset={report} onClose={() => setReport(null)} />
       <ReadingDrawer open={!!reading} assetId={reading?.id ?? ""} label={reading ? `${reading.tag} · ${reading.name}` : undefined} unit={reading?.meterUnit ?? "None"} current={reading?.meterValue ?? null} onClose={() => setReading(null)} onDone={q.reload} />
     </>

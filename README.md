@@ -7,6 +7,7 @@ What it does:
 - **Custody** – hand-out and return, lifecycle statuses, "My Assets", requests and damage/loss reports with approval, offboarding guard.
 - **Physical counts** – freeze, scan (USB scanner, typing or camera), differences, reconcile, close, export.
 - **Maintenance** – work orders, checklists, costs, preventive schedules by date or by km/hours (whichever comes first) that raise work orders on time.
+- **Stock** – consumables counted by quantity (ATK, APD, mess supplies): per-location balances, receive / hand out to a person or cost center / move / count correction, moving-average cost, low-stock alerts, usage reports.
 - **Vehicles** – odometer/hour-meter readings (the holder can log them), documents with an end date (STNK, vehicle tax, KIR, insurance, permits) with reminders and a renewals list.
 - **Finance** – depreciation policy, monthly run, closed periods, disposals with a second approver. Exports figures; posts nothing.
 - **Reports** – six standard reports with CSV export; email notifications.

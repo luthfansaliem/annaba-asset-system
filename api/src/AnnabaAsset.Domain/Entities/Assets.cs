@@ -562,3 +562,76 @@ public class AssetIdentifier : ITenantScoped
     public DateTimeOffset? RetiredAt { get; set; }
     public Guid? RetiredBy { get; set; }
 }
+
+/// <summary>
+/// A consumable kept in stock rather than tracked one by one: stationery (ATK), protective equipment (APD), mess and cleaning supplies.
+/// Quantities live per location in <see cref="StockBalance"/>; every change is a <see cref="StockMovement"/>.
+/// </summary>
+public class StockItem : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    /// <summary>Unique per organisation, upper case (e.g. ATK-KERTAS-A4, APD-HELM).</summary>
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    /// <summary>Free grouping shown as a filter: "ATK", "APD", "Mess", "Kebersihan"…</summary>
+    public string Group { get; set; } = "";
+    /// <summary>pcs, rim, box, pasang, liter…</summary>
+    public string Unit { get; set; } = "";
+    /// <summary>Reorder level across all locations; below it the item counts as low.</summary>
+    public decimal MinQty { get; set; }
+    /// <summary>Moving average cost per unit, updated by receipts that carry a price. Hidden without <c>assets.view_cost</c>.</summary>
+    public decimal AvgCost { get; set; }
+    public string Currency { get; set; } = "IDR";
+    public string? Notes { get; set; }
+    /// <summary>When the total fell below <see cref="MinQty"/> and the low-stock note went out; cleared when it is back at or above.</summary>
+    public DateTimeOffset? LowSince { get; set; }
+    public DateTimeOffset? ArchivedAt { get; set; }
+    public int Version { get; set; } = 1;
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+}
+
+/// <summary>How many of an item are at one location. Never negative; changed only together with a <see cref="StockMovement"/>.</summary>
+public class StockBalance : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid ItemId { get; set; }
+    public Guid LocationId { get; set; }
+    public decimal Qty { get; set; }
+    public Location? Location { get; set; }
+}
+
+public enum StockMovementKind { Receipt, Issue, TransferOut, TransferIn, Adjustment }
+
+/// <summary>One change to a stock balance. Append-only: a mistake is put right with a new movement, never by editing this one.</summary>
+public class StockMovement : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid ItemId { get; set; }
+    public Guid LocationId { get; set; }
+    public StockMovementKind Kind { get; set; }
+    /// <summary>Signed: positive adds stock, negative takes it away.</summary>
+    public decimal Qty { get; set; }
+    public decimal BalanceAfter { get; set; }
+    /// <summary>The value moved (receipt price, or the average cost for what went out). Always zero or more.</summary>
+    public decimal Cost { get; set; }
+    public string Currency { get; set; } = "IDR";
+    /// <summary>Delivery note, PO or memo number.</summary>
+    public string? Reference { get; set; }
+    /// <summary>Who received it (APD to a worker).</summary>
+    public Guid? IssuedToUserId { get; set; }
+    /// <summary>Which department the use is charged to.</summary>
+    public Guid? CostCenterId { get; set; }
+    /// <summary>Links the two rows of a transfer.</summary>
+    public Guid? TransferId { get; set; }
+    public string? Note { get; set; }
+    public DateTimeOffset Ts { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public string ActorLabel { get; set; } = "";
+    public StockItem? Item { get; set; }
+    public Location? Location { get; set; }
+    public User? IssuedTo { get; set; }
+    public CostCenter? CostCenter { get; set; }
+}

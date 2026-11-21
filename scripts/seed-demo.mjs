@@ -294,6 +294,34 @@ async function main() {
   }
   log(`   ${wo.length + 1} work orders, 5 schedules (2 also by km), km readings and documents (STNK, tax, KIR, insurance) on ${vehicles.length} vehicles`);
 
+  // ───────── consumables: ATK, APD, mess supplies ─────────
+  log("\n[5b/14] Stock: ATK, APD and mess supplies (receipts with prices, hand-outs to people and departments, a move to the factory, a count correction; two items run low)");
+  {
+    const keeper = havePeople ? await as("siti.rahmawati") : admin; // the custodian hands stock out (and can't see prices)
+    const items = [
+      ["ATK-A4", "Kertas A4 70gsm", "ATK", "rim", 20, 60, 48000], ["ATK-PULPEN", "Pulpen hitam", "ATK", "pcs", 50, 300, 2500], ["ATK-MAP", "Map snelhecter", "ATK", "pcs", 30, 80, 3500],
+      ["APD-HELM", "Helm safety putih", "APD", "pcs", 15, 40, 85000], ["APD-SEPATU", "Sepatu safety", "APD", "pasang", 10, 24, 375000], ["APD-SRT-TGN", "Sarung tangan kerja", "APD", "pasang", 40, 150, 12000],
+      ["APD-MASKER", "Masker debu N95", "APD", "pcs", 100, 120, 9000], ["MES-SABUN", "Sabun cair mess", "Mess", "liter", 10, 30, 22000], ["MES-TISU", "Tisu gulung", "Mess", "roll", 48, 96, 4500],
+    ];
+    const made = {};
+    for (const [code, name, group, unit, min, qty, price] of items) {
+      const r = await api("POST", "/api/stock/items", { code, name, group, unit, minQty: min }, { soft: true });
+      if (!r) continue;
+      made[code] = r.item.id;
+      await api("POST", "/api/stock/receive", { itemId: r.item.id, locationId: loc.gudang, qty, unitCost: price, reference: `SJ-DEMO-${code.slice(-4)}` }, { soft: true });
+    }
+    const give = (code, qty, body) => made[code] && keeper.api("POST", "/api/stock/issue", { itemId: made[code], locationId: loc.gudang, qty, ...body }, { soft: true });
+    for (const k of ["fajar.ramadhan", "rudi.hermawan", "bambang.hidayat", "agus.setiawan"]) if (who(k)) { await give("APD-HELM", 1, { toUserId: who(k), note: "APD karyawan" }); await give("APD-SEPATU", 1, { toUserId: who(k), note: "APD karyawan" }); }
+    await give("APD-SRT-TGN", 60, { costCenterId: cc.PRD, note: "Kebutuhan lini produksi bulan ini" });
+    await give("APD-MASKER", 95, { costCenterId: cc.PRD, note: "Pekerjaan gerinda" });   // below its reorder level of 100: runs low
+    await give("ATK-A4", 45, { costCenterId: cc.OPS, note: "Kebutuhan kantor" });           // 15 left of 20: runs low
+    await give("ATK-PULPEN", 40, { costCenterId: cc.GEN });
+    await give("MES-SABUN", 6, { costCenterId: cc.GEN, note: "Mess karyawan" });
+    if (made["APD-SRT-TGN"]) await keeper.api("POST", "/api/stock/transfer", { itemId: made["APD-SRT-TGN"], fromLocationId: loc.gudang, toLocationId: loc.pabrik, qty: 30, note: "Stok cadangan di pabrik" }, { soft: true });
+    if (made["MES-TISU"]) await api("POST", "/api/stock/adjust", { itemId: made["MES-TISU"], locationId: loc.gudang, countedQty: 90, reason: "Stock opname bulanan: 6 roll basah terkena bocor atap" }, { soft: true });
+    log(`   ${Object.keys(made).length} stock items in 3 groups, hand-outs to people and cost centers, 2 running low`);
+  }
+
   // ───────── stocktake ─────────
   log("\n[6/14] Stocktakes: one closed (differences settled), one spot check in progress, one schedule");
   const counter = havePeople ? await as("siti.rahmawati") : admin;

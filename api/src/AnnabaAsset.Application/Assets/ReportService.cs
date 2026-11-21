@@ -28,6 +28,8 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
         new("by-holder", "Assets by holder", "Who has what right now, and since when.", false, []),
         new("by-location", "Assets by location", "How many assets are in each place.", false, []),
         new("warranty", "Warranty", "Warranties that are ending soon or have ended.", false, ["days"]),
+        new("stock", "Stock on hand", "ATK, APD and other supplies per location, and which are below their reorder level.", false, []),
+        new("stock-usage", "Stock handed out", "What was handed out, to whom and to which cost center.", false, ["from", "to"]),
         new("renewals", "Documents to renew", "STNK, vehicle tax, KIR, insurance and permits that are ending soon or have ended.", false, ["days"]),
         new("movements", "Movements", "Hand-outs, returns, transfers, status changes and location corrections.", false, ["from", "to"]),
         new("lost", "Lost, stolen and written off", "Assets that left the register without being disposed of.", false, []),
@@ -55,6 +57,8 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
             "by-location" => await ByLocationAsync(ct),
             "warranty" => await WarrantyAsync(today, d, ct),
             "renewals" => await RenewalsAsync(today, d, ct),
+            "stock" => await StockAsync(canCost, ct),
+            "stock-usage" => await StockUsageAsync(start, end, canCost, ct),
             "movements" => await MovementsAsync(start, end, ct),
             "lost" => await LostAsync(ct),
             _ => await MaintenanceCostAsync(start, end, ct),
@@ -92,6 +96,38 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
         var rows = counts.Select(c => new string?[] { Path(c.Id), c.Id is { } g && locs.TryGetValue(g, out var l) ? l.Code : "", c.N.ToString(), c.InUse.ToString(), c.InStock.ToString() }).OrderBy(r => r[0]).ToList();
         return (["location", "code", "assets", "in_use", "in_stock"], rows);
     }
+
+    private async Task<(string[], List<string?[]>)> StockAsync(bool canCost, CancellationToken ct)
+    {
+        var rows = await db.StockBalances.AsNoTracking().Join(db.StockItems.AsNoTracking().Where(i => i.ArchivedAt == null), b => b.ItemId, i => i.Id, (b, i) => new { b, i })
+            .Where(x => x.b.Qty > 0).OrderBy(x => x.i.Group).ThenBy(x => x.i.Code).ThenBy(x => x.b.Location!.Name).Take(_limit + 1)
+            .Select(x => new { x.i.Code, x.i.Name, x.i.Group, x.i.Unit, Loc = x.b.Location!.Name, x.b.Qty, x.i.MinQty, x.i.AvgCost, x.i.Currency,
+                Total = db.StockBalances.Where(t => t.ItemId == x.i.Id).Sum(t => t.Qty) }).ToListAsync(ct);
+        string[] cols = ["code", "item", "group", "unit", "location", "qty", "total_qty", "min_qty", "low"];
+        if (canCost) cols = [.. cols, "currency", "avg_cost", "value"];
+        return (cols, rows.Select(r =>
+        {
+            string?[] row = [r.Code, r.Name, r.Group, r.Unit, r.Loc, Num(r.Qty), Num(r.Total), Num(r.MinQty), r.Total < r.MinQty ? "yes" : "no"];
+            return canCost ? [.. row, r.Currency, Num(decimal.Round(r.AvgCost, 2)), Num(decimal.Round(r.Qty * r.AvgCost, 2))] : row;
+        }).ToList());
+    }
+
+    private async Task<(string[], List<string?[]>)> StockUsageAsync(DateOnly start, DateOnly end, bool canCost, CancellationToken ct)
+    {
+        var from = new DateTimeOffset(start.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero); var to = new DateTimeOffset(end.AddDays(1).ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        var rows = await db.StockMovements.AsNoTracking().Where(m => m.Kind == StockMovementKind.Issue && m.Ts >= from && m.Ts < to).OrderBy(m => m.Ts).Take(_limit + 1)
+            .Select(m => new { m.Ts, m.Item!.Code, m.Item.Name, m.Item.Group, m.Item.Unit, m.Qty, Loc = m.Location!.Name, To = m.IssuedTo != null ? m.IssuedTo.Name : null,
+                Cc = m.CostCenter != null ? m.CostCenter.Code + " " + m.CostCenter.Name : null, m.Note, m.Cost, m.Currency }).ToListAsync(ct);
+        string[] cols = ["when", "code", "item", "group", "qty", "unit", "location", "to", "cost_center", "note"];
+        if (canCost) cols = [.. cols, "currency", "cost"];
+        return (cols, rows.Select(r =>
+        {
+            string?[] row = [r.Ts.ToString("yyyy-MM-dd HH:mm"), r.Code, r.Name, r.Group, Num(-r.Qty), r.Unit, r.Loc, r.To, r.Cc, r.Note];
+            return canCost ? [.. row, r.Currency, Num(r.Cost)] : row;
+        }).ToList());
+    }
+
+    private static string Num(decimal d) => d.ToString("0.##", CultureInfo.InvariantCulture);
 
     private async Task<(string[], List<string?[]>)> RenewalsAsync(DateOnly today, int days, CancellationToken ct)
     {

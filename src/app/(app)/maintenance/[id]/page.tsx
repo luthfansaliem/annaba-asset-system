@@ -31,9 +31,10 @@ function Detail() {
   const q = useQuery(() => get<WorkOrderDetail>(`/api/work-orders/${id}`), [id]);
   const [dlg, setDlg] = useState<Dlg>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<ChecklistStep[] | null>(null); // ticks show at once; the server answer replaces them
-  useEffect(() => setLocal(null), [q.data]);
   // Ticks are sent one step at a time and strictly in order, so quick ticks never overtake (and undo) each other.
   const ticks = useRef<{ chain: Promise<void>; pending: number; failed: boolean }>({ chain: Promise.resolve(), pending: 0, failed: false });
+  // A reload that lands while a tick is still saving (a slow server) holds the order as it was before that tick: keep the ticks on screen until the queue is empty.
+  useEffect(() => { if (ticks.current.pending === 0) setLocal(null); }, [q.data]);
   const [resolution, setResolution] = useState(""); const [reason, setReason] = useState(""); const [who, setWho] = useState("");
   const [cost, setCost] = useState({ kind: "Parts", description: "", amount: "", hours: "" });
   const people = useQuery(() => (dlg === "assign" ? get<HolderOption[]>("/api/work-orders/assignees") : Promise.resolve([] as HolderOption[])), [dlg]);

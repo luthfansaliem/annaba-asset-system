@@ -240,3 +240,11 @@ export type StockMovementRow = {
 export type StockItemDetail = { item: StockItemRow; notes: string | null; balances: { locationId: string; locationName: string; qty: number }[]; movements: StockMovementRow[] };
 export type StockSummary = { items: number; low: number; groups: string[]; value?: { currency: string; total: number }[] };
 export type MyStockIssue = { id: string; ts: string; code: string; name: string; group: string; unit: string; qty: number; locationName: string; note: string | null };
+
+// ── fuel (BBM) ──
+/** amount is absent without assets.view_cost. */
+export type FuelItem = {
+  id: string; assetId: string; assetTag: string; assetName: string; filledOn: string; litres: number; amount?: number; currency: string; odometerKm: number; station: string | null; note: string | null;
+  hasReceipt: boolean; kmSinceLast: number | null; kmPerLitre: number | null; byName: string | null; createdAt: string; voided: boolean; voidReason: string | null;
+};
+export type FuelLog = { assetId: string; entries: FuelItem[]; totalLitres: number; kmDriven: number | null; kmPerLitre: number | null; totals?: { currency: string; total: number }[]; canAdd: boolean; canVoid: boolean; canSeeCost: boolean };

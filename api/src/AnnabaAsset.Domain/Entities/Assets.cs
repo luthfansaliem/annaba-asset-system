@@ -403,6 +403,32 @@ public class AssetRenewal : ITenantScoped
     public Asset? Asset { get; set; }
 }
 
+/// <summary>
+/// One fuel fill (BBM) of a vehicle: litres, what it cost, the odometer at the pump and an optional receipt photo (kept with the asset's files as a Receipt).
+/// Entries are not edited; a wrong one is voided with a reason and stays on the record.
+/// </summary>
+public class FuelEntry : ITenantScoped
+{
+    public Guid TenantId { get; set; } = Tenant.DefaultId;
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AssetId { get; set; }
+    public DateOnly FilledOn { get; set; }
+    public decimal Litres { get; set; }
+    public decimal Amount { get; set; }
+    public string Currency { get; set; } = "IDR";
+    /// <summary>The odometer when the tank was filled. Km per litre comes from the distance between fills.</summary>
+    public decimal OdometerKm { get; set; }
+    public string? Station { get; set; }
+    public string? Note { get; set; }
+    public Guid? ReceiptAttachmentId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public Guid? CreatedBy { get; set; }
+    public DateTimeOffset? VoidedAt { get; set; }
+    public Guid? VoidedBy { get; set; }
+    public string? VoidReason { get; set; }
+    public Asset? Asset { get; set; }
+}
+
 public enum DepreciationMethod { None, StraightLine, DecliningBalance }
 /// <summary>Indonesian tax asset groups (PMK-96/PMK.03/2009). Used only for the fiscal (tax) depreciation report; commercial depreciation is separate.</summary>
 public enum FiscalGroup { None, Group1, Group2, Group3, Group4, BuildingPermanent, BuildingNonPermanent }
@@ -490,7 +516,8 @@ public class Disposal : ITenantScoped
     public Asset? Asset { get; set; }
 }
 
-public enum AttachmentKind { Photo, Document }
+/// <summary>Receipt: a fuel receipt photo or PDF. Kept with the asset but listed with its fuel entry, not among the asset's files, and never the cover.</summary>
+public enum AttachmentKind { Photo, Document, Receipt }
 
 /// <summary>A picture or paper that belongs to an asset (invoice, warranty, manual). Stored with the asset's data; always served back as an exact type, never sniffed.</summary>
 public class AssetAttachment : ITenantScoped

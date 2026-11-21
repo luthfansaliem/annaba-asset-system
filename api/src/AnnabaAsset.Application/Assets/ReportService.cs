@@ -31,6 +31,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
         new("stock", "Stock on hand", "ATK, APD and other supplies per location, and which are below their reorder level.", false, []),
         new("stock-usage", "Stock handed out", "What was handed out, to whom and to which cost center.", false, ["from", "to"]),
         new("renewals", "Documents to renew", "STNK, vehicle tax, KIR, insurance and permits that are ending soon or have ended.", false, ["days"]),
+        new("fuel", "Fuel by vehicle", "Fills, litres, km driven and km per litre for each vehicle; what the fuel cost for people who may see costs.", false, ["from", "to"]),
         new("movements", "Movements", "Hand-outs, returns, transfers, status changes and location corrections.", false, ["from", "to"]),
         new("lost", "Lost, stolen and written off", "Assets that left the register without being disposed of.", false, []),
         new("maintenance-cost", "Maintenance cost by asset", "What upkeep cost for each asset.", true, ["from", "to"]),
@@ -59,6 +60,7 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
             "renewals" => await RenewalsAsync(today, d, ct),
             "stock" => await StockAsync(canCost, ct),
             "stock-usage" => await StockUsageAsync(start, end, canCost, ct),
+            "fuel" => await FuelAsync(start, end, canCost, ct),
             "movements" => await MovementsAsync(start, end, ct),
             "lost" => await LostAsync(ct),
             _ => await MaintenanceCostAsync(start, end, ct),
@@ -136,6 +138,28 @@ public sealed class ReportService(IAppDb db, IClock clock, AuditWriter audit, Au
             .Select(r => new { r.Asset!.Tag, r.Asset.Name, r.Kind, r.Title, r.Number, r.ExpiresOn, Holder = r.Asset.Holder != null ? r.Asset.Holder.Name : null, Loc = r.Asset.Location != null ? r.Asset.Location.Name : null }).ToListAsync(ct);
         return (["tag", "asset", "document", "number", "expires_on", "days_left", "holder", "location"],
             rows.Select(r => new string?[] { r.Tag, r.Name, AssetRenewalService.Label(r.Kind, r.Title), r.Number, r.ExpiresOn.ToString("yyyy-MM-dd"), (r.ExpiresOn.DayNumber - today.DayNumber).ToString(), r.Holder, r.Loc }).ToList());
+    }
+
+    /// <summary>One row per vehicle (and currency, for people who see costs). Km per litre is full-to-full over the fills in the period, like the vehicle's own log.</summary>
+    private async Task<(string[], List<string?[]>)> FuelAsync(DateOnly from, DateOnly to, bool canCost, CancellationToken ct)
+    {
+        var fills = await db.FuelEntries.AsNoTracking().Where(f => f.VoidedAt == null && f.FilledOn >= from && f.FilledOn <= to)
+            .Select(f => new { f.AssetId, f.Asset!.Tag, f.Asset.Name, f.Litres, f.Amount, f.Currency, f.OdometerKm }).ToListAsync(ct);
+        string N(decimal? v) => v is { } x ? x.ToString(CultureInfo.InvariantCulture) : "";
+        var rows = new List<string?[]>();
+        foreach (var g in fills.GroupBy(f => new { f.AssetId, f.Tag, f.Name }).OrderBy(g => g.Key.Tag))
+        {
+            var (driven, kpl) = FuelService.Efficiency(g.Select(f => (f.OdometerKm, f.Litres)).ToList());
+            var common = new string?[] { g.Key.Tag, g.Key.Name, g.Count().ToString(), N(g.Sum(f => f.Litres)), N(driven), N(kpl) };
+            if (!canCost) { rows.Add(common); continue; }
+            foreach (var c in g.GroupBy(f => f.Currency).OrderBy(c => c.Key))
+            {
+                var amount = c.Sum(f => f.Amount);
+                rows.Add([.. common, c.Key, N(amount), driven is > 0 && g.Select(f => f.Currency).Distinct().Count() == 1 ? N(decimal.Round(amount / driven.Value, 2)) : ""]);
+            }
+        }
+        string[] cols = canCost ? ["tag", "asset", "fills", "litres", "km_driven", "km_per_litre", "currency", "amount", "cost_per_km"] : ["tag", "asset", "fills", "litres", "km_driven", "km_per_litre"];
+        return (cols, rows);
     }
 
     private async Task<(string[], List<string?[]>)> WarrantyAsync(DateOnly today, int days, CancellationToken ct)

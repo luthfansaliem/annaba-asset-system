@@ -1906,6 +1906,100 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                     b.ToTable("fiscal_periods", (string)null);
                 });
 
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FuelEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("AssetId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("asset_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasColumnName("currency");
+
+                    b.Property<DateOnly>("FilledOn")
+                        .HasColumnType("date")
+                        .HasColumnName("filled_on");
+
+                    b.Property<decimal>("Litres")
+                        .HasColumnType("numeric(8,2)")
+                        .HasColumnName("litres");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<decimal>("OdometerKm")
+                        .HasColumnType("numeric(12,1)")
+                        .HasColumnName("odometer_km");
+
+                    b.Property<Guid?>("ReceiptAttachmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("receipt_attachment_id");
+
+                    b.Property<string>("Station")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("station");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("VoidReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("void_reason");
+
+                    b.Property<DateTimeOffset?>("VoidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("voided_at");
+
+                    b.Property<Guid?>("VoidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("voided_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fuel_entries");
+
+                    b.HasIndex("ReceiptAttachmentId")
+                        .HasDatabaseName("ix_fuel_entries_receipt_attachment_id");
+
+                    b.HasIndex("AssetId", "FilledOn")
+                        .HasDatabaseName("ix_fuel_entries_asset_id_filled_on");
+
+                    b.HasIndex("TenantId", "FilledOn")
+                        .HasDatabaseName("ix_fuel_entries_tenant_id_filled_on");
+
+                    b.ToTable("fuel_entries", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fuel_amount", "amount >= 0");
+
+                            t.HasCheckConstraint("ck_fuel_km", "odometer_km >= 0");
+
+                            t.HasCheckConstraint("ck_fuel_litres", "litres > 0");
+                        });
+                });
+
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.Invitation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4429,6 +4523,31 @@ namespace AnnabaAsset.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_fiscal_periods_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("AnnabaAsset.Domain.Entities.FuelEntry", b =>
+                {
+                    b.HasOne("AnnabaAsset.Domain.Entities.Asset", "Asset")
+                        .WithMany()
+                        .HasForeignKey("AssetId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fuel_entries_assets_asset_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.AssetAttachment", null)
+                        .WithMany()
+                        .HasForeignKey("ReceiptAttachmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_fuel_entries_asset_attachments_receipt_attachment_id");
+
+                    b.HasOne("AnnabaAsset.Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_fuel_entries_tenants_tenant_id");
+
+                    b.Navigation("Asset");
                 });
 
             modelBuilder.Entity("AnnabaAsset.Domain.Entities.Invitation", b =>

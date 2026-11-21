@@ -38,6 +38,19 @@ public sealed class AssetMeterService(IAppDb db, IClock clock, AuditWriter audit
 
     public async Task<ReadingRecorded> RecordAsync(Guid assetId, RecordReading req, SessionPrincipal actor, ClientInfo client, CancellationToken ct = default)
     {
+        await RecordCoreAsync(assetId, req, actor, client, checkAccess: true, ct);
+        // a reading that reaches a service raises the work order now rather than at the next scheduler run
+        var created = await maintenance.GenerateDueAsync(false, ct, assetId);
+        return new ReadingRecorded(await GetAsync(assetId, actor, ct), created);
+    }
+
+    /// <summary>
+    /// Records one reading with every meter rule, inside the caller's transaction when there is one. Does not raise due work: call
+    /// <see cref="MaintenanceService.GenerateDueAsync"/> after the commit. <paramref name="checkAccess"/> false is for callers that have already
+    /// decided the person may record (a driver closing their booked trip).
+    /// </summary>
+    internal async Task RecordCoreAsync(Guid assetId, RecordReading req, SessionPrincipal actor, ClientInfo client, bool checkAccess, CancellationToken ct)
+    {
         var now = clock.UtcNow;
         var f = new Dictionary<string, string>();
         var note = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
@@ -57,14 +70,13 @@ public sealed class AssetMeterService(IAppDb db, IClock clock, AuditWriter audit
         }
         if (f.Count > 0) throw DomainException.Validation("Please correct the highlighted fields.", f);
 
-        var created = 0;
         await db.InTransactionAsync(async () =>
         {
             // one reading at a time per asset, judged against the latest one as it is now
             await db.ExecuteSqlAsync($"SELECT id FROM assets WHERE id = {assetId} FOR UPDATE", ct);
             var a = await db.Assets.FirstOrDefaultAsync(x => x.Id == assetId, ct) ?? throw DomainException.NotFound("Asset");
             if (a.ArchivedAt is not null) throw DomainException.Invariant("Archived assets don't take readings. Restore it first.");
-            if (!await MayRecordAsync(a.HolderUserId, actor, ct)) throw DomainException.DeniedBecause("Only the person holding this asset, or someone who manages assets or maintenance, can record its meter.");
+            if (checkAccess && !await MayRecordAsync(a.HolderUserId, actor, ct)) throw DomainException.DeniedBecause("Only the person holding this asset, or someone who manages assets or maintenance, can record its meter.");
             if (a.MeterUnit == MeterUnit.None && unit is null)
                 throw DomainException.Validation("Please correct the highlighted fields.", new Dictionary<string, string> { ["unit"] = "Say what the meter counts: Km or Hours." });
             if (a.MeterUnit != MeterUnit.None && unit is { } given && given != a.MeterUnit)
@@ -98,9 +110,6 @@ public sealed class AssetMeterService(IAppDb db, IClock clock, AuditWriter audit
             await db.SaveChangesAsync(ct);
             return 0;
         }, ct);
-        // a reading that reaches a service raises the work order now rather than at the next scheduler run
-        created = await maintenance.GenerateDueAsync(false, ct, assetId);
-        return new ReadingRecorded(await GetAsync(assetId, actor, ct), created);
     }
 
     private async Task<bool> MayRecordAsync(Guid? holder, SessionPrincipal actor, CancellationToken ct)

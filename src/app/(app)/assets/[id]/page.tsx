@@ -20,6 +20,7 @@ import { DisposalDrawer, FinancePanel } from "@/components/assets/finance-panel"
 import { FilesPanel } from "@/components/assets/files-panel";
 import { IdentifiersPanel } from "@/components/assets/rfid";
 import { MeterPanel, RenewalsPanel } from "@/components/assets/vehicle";
+import { FuelPanel } from "@/components/assets/fuel";
 import { Require } from "@/components/page-guard";
 import { get, post } from "@/lib/api/client";
 import type { AssetCategory, AssetDetail, AssetEventItem, AssetListItem, CustomFieldDef, Paged } from "@/lib/api/types";
@@ -32,6 +33,7 @@ import { t } from "@/i18n";
 const EVENT: Record<string, string> = {
   created: "Registered", updated: "Updated", archived: "Archived", restored: "Restored", checked_out: "Handed out", checked_in: "Taken back", status_changed: "Status changed", transferred: "Transferred", receipt_confirmed: "Receipt confirmed", tag_paired: "RFID tag paired", tag_retired: "RFID tag retired",
   meter_read: "Meter reading", meter_replaced: "Meter replaced", document_added: "Document added", document_updated: "Document updated", document_renewed: "Document renewed", document_removed: "Document removed",
+  fuel_added: "Fuel logged", fuel_voided: "Fuel entry voided",
 };
 const money = (n: number, cur: string) => { try { return new Intl.NumberFormat(undefined, { style: "currency", currency: cur, maximumFractionDigits: 2 }).format(n); } catch { return `${cur} ${n}`; } };
 
@@ -121,6 +123,7 @@ function Detail() {
         <div className="stack">
           <RenewalsPanel assetId={x.id} assetLabel={`${x.tag} · ${x.name}`} canEdit={can("assets.update") && live} refreshKey={k} onChanged={() => ev.reload()} />
           <MeterPanel assetId={x.id} archived={x.archived} refreshKey={k} onChanged={() => ev.reload()} />
+          <FuelPanel assetId={x.id} refreshKey={k} hideWhenEmpty onChanged={() => ev.reload()} />
         </div>
       )}
       {tab === "files" && <FilesPanel asset={x} onChanged={reload} />}

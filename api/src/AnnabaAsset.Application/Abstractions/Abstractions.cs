@@ -65,6 +65,7 @@ public interface IAppDb
     DbSet<StockItem> StockItems { get; }
     DbSet<StockBalance> StockBalances { get; }
     DbSet<StockMovement> StockMovements { get; }
+    DbSet<FuelEntry> FuelEntries { get; }
     DbSet<Vendor> Vendors { get; }
     DbSet<AssetModel> AssetModels { get; }
     Task<int> SaveChangesAsync(CancellationToken ct = default);

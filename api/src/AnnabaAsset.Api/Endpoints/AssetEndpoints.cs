@@ -19,6 +19,7 @@ public static class AssetEndpoints
         MapReports(app);
         MapAnalytics(app);
         MapFiles(app);
+        MapFuel(app);
 
         var g = app.MapGroup("/api/assets");
         g.MapGet("/", async (string? q, Guid? categoryId, string? status, Guid? locationId, Guid? costCenterId, bool? archived, string? sort, int? page, int? pageSize, Guid? parentId, Guid? holderId, string? warranty, AssetService svc, HttpContext ctx)
@@ -161,6 +162,48 @@ public static class AssetEndpoints
         }).RequirePermission(Permissions.AssetsRead);
         app.MapPost("/api/files/{id:guid}/cover", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.SetPrimaryAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
         app.MapDelete("/api/files/{id:guid}", async (Guid id, AttachmentService svc, HttpContext ctx) => { await svc.DeleteAsync(id, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetsUpdate);
+    }
+
+    /// <summary>
+    /// Fuel (BBM) per vehicle. Logging and reading a vehicle's own log are checked by the service (the holder, or the people who manage, hand out or maintain assets);
+    /// the list across vehicles needs assets.read, voiding needs assets.update. Vehicle bookings live in the GA helpdesk app, not here.
+    /// </summary>
+    private static void MapFuel(IEndpointRouteBuilder app)
+    {
+        var v = app.MapGroup("/api/assets");
+        v.MapGet("/{id:guid}/fuel", async (Guid id, FuelService svc, HttpContext ctx) => Results.Ok(await svc.LogAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
+        v.MapPost("/{id:guid}/fuel", async (Guid id, AddFuel body, FuelService svc, HttpContext ctx) =>
+        {
+            var r = await svc.AddAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/fuel/{r.Id}", r);
+        }).RequireAuthorization();
+
+        var f = app.MapGroup("/api/fuel");
+        f.MapGet("/", async (Guid? assetId, DateOnly? from, DateOnly? to, int? page, int? pageSize, FuelService svc, HttpContext ctx)
+            => Results.Ok(await svc.SearchAsync(assetId, from, to, page ?? 1, pageSize ?? 50, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        f.MapPost("/{id:guid}/receipt", async (Guid id, string? name, FuelService svc, HttpContext ctx) =>
+        {
+            // same cap at the socket as asset files
+            var max = AttachmentService.DocumentMaxBytes;
+            if (ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } cap) cap.MaxRequestBodySize = max + 1;
+            using var ms = new MemoryStream(); var buf = new byte[32 * 1024]; int n;
+            while ((n = await ctx.Request.Body.ReadAsync(buf, ctx.RequestAborted)) > 0)
+            {
+                if (ms.Length + n > max) throw DomainException.Validation("The file is too large.", new Dictionary<string, string> { ["file"] = "The file must be 10 MB or smaller." });
+                ms.Write(buf, 0, n);
+            }
+            return Results.Ok(await svc.AttachReceiptAsync(id, name, ms.ToArray(), ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted));
+        }).RequireAuthorization();
+        f.MapGet("/{id:guid}/receipt", async (Guid id, FuelService svc, HttpContext ctx) =>
+        {
+            var file = await svc.ReceiptAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted);
+            ctx.Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox"; ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            ctx.Response.Headers.CacheControl = "private, max-age=300";
+            return file.Inline ? Results.File(file.Bytes, file.ContentType) : Results.File(file.Bytes, file.ContentType, file.FileName);
+        }).RequireAuthorization();
+        f.MapPost("/{id:guid}/void", async (Guid id, VoidFuel body, FuelService svc, HttpContext ctx) =>
+        {
+            await svc.VoidAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
+        }).RequirePermission(Permissions.AssetsUpdate);
     }
 
     private static void MapAnalytics(IEndpointRouteBuilder app)

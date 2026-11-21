@@ -321,6 +321,28 @@ async function main() {
     if (made["MES-TISU"]) await api("POST", "/api/stock/adjust", { itemId: made["MES-TISU"], locationId: loc.gudang, countedQty: 90, reason: "Stock opname bulanan: 6 roll basah terkena bocor atap" }, { soft: true });
     log(`   ${Object.keys(made).length} stock items in 3 groups, hand-outs to people and cost centers, 2 running low`);
   }
+  // ───────── fuel (BBM): a month of fills on the vehicles, a receipt on each, and today's fill logged by the driver who holds the car ─────────
+  log("\n[5c/14] Fuel (BBM): fills with km per litre and receipts");
+  let fills = 0;
+  for (const v of vehicles) {
+    const meter = (await api("GET", `/api/assets/${v.id}/meter`, undefined, { soft: true }))?.value;
+    if (meter == null) continue;
+    const perLitre = /L300/.test(v.name) ? 6800 : 10000; // Solar / Pertalite
+    for (const [n, back] of [[0, 28], [1, 21], [2, 14], [3, 7]]) {
+      const litres = between(28, 38);
+      const f = await api("POST", `/api/assets/${v.id}/fuel`, { filledOn: iso(addDays(today, -back)), litres, amount: litres * perLitre, currency: "IDR", odometerKm: meter - 1400 + n * between(320, 360), station: pick(["SPBU 34.171.01 Bekasi", "SPBU 34.172.12 Cikarang", "SPBU 31.128.02 Jakarta Timur"]) }, { soft: true, quiet: true });
+      if (f) { fills++; if (n === 3) await api("POST", `/api/fuel/${f.id}/receipt?name=struk-${v.tag}.pdf`, pdf(["STRUK SPBU (contoh demo)", v.tag, `${f.litres} L`]), { soft: true, binary: true }); }
+    }
+  }
+  // Rudi holds vehicles[0]: he fills up today from My Assets, which also moves the odometer on (and can bring the 5,000 km service due)
+  if (havePeople) {
+    const rudi = await as("rudi.hermawan"); const meter = (await api("GET", `/api/assets/${vehicles[0].id}/meter`, undefined, { soft: true }))?.value;
+    if (rudi && meter != null) {
+      const f = await rudi.api("POST", `/api/assets/${vehicles[0].id}/fuel`, { filledOn: iso(today), litres: 32.5, amount: 325000, currency: "IDR", odometerKm: meter + 186, station: "SPBU 34.172.12 Cikarang", note: "Isi penuh sebelum kunjungan ke pelanggan" }, { soft: true });
+      if (f) { fills++; await rudi.api("POST", `/api/fuel/${f.id}/receipt?name=struk-spbu.pdf`, pdf(["STRUK SPBU 34.172.12 (contoh demo)", "Pertalite 32,5 L", "Rp 325.000"]), { soft: true, binary: true }); }
+    }
+  }
+  log(`   ${fills} fuel fills on ${vehicles.length} vehicles`);
 
   // ───────── stocktake ─────────
   log("\n[6/14] Stocktakes: one closed (differences settled), one spot check in progress, one schedule");

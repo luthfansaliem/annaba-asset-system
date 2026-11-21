@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<AnnabaAsset.Application.Assets.AssetMeterService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetRenewalService>();
         services.AddScoped<AnnabaAsset.Application.Assets.StockService>();
+        services.AddScoped<AnnabaAsset.Application.Assets.FuelService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AssetCatalogService>();
         services.AddScoped<AnnabaAsset.Application.Assets.AnalyticsService>();
         services.Configure<AnnabaAsset.Application.Assets.IntegrationOptions>(config.GetSection("Integrations"));

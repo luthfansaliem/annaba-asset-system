@@ -5,6 +5,7 @@
  * - routes session-level failures (401 / locked / MFA pending / MFA enrolment required) to registered handlers
  * - when the server says `reauth_required`, asks the UI for a password (+ code) and transparently retries once
  */
+import { t } from "@/i18n";
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string, public fields?: Record<string, string>, public requestId?: string, public retryAfter?: number) { super(message); }
   get denied() { return this.status === 403 && this.code === "denied"; }
@@ -86,6 +87,6 @@ export const del = <T = void,>(path: string, query?: Opts["query"], o?: Opts) =>
 
 /** Human-readable text for any thrown value (used by toasts and inline form errors). */
 export function messageOf(e: unknown): string {
-  if (e instanceof ApiError) return e.code === "rate_limited" ? `Too many attempts. Try again${e.retryAfter ? ` in ${Math.ceil(e.retryAfter / 60)} min` : " later"}.` : e.message;
+  if (e instanceof ApiError) return e.code === "rate_limited" ? `Too many attempts. Try again${e.retryAfter ? ` in ${Math.ceil(e.retryAfter / 60)} min` : " later"}.` : t(e.message); // server messages are English; show the user's language where we have it
   return e instanceof Error ? e.message : "Something went wrong.";
 }

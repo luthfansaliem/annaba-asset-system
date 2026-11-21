@@ -93,7 +93,9 @@ public sealed class UserAdminTests(PostgresFixture fx)
     {
         var (b, _) = await Actor("security_auditor", reauth: false);
         var s = await J(await b.Get("/api/users/stats"));
-        var total = await _seed.Db(db => db.Users.CountAsync());
+        // Stats are per organisation. Seed.Db runs outside a request, where the tenant filter is off, and other test classes add users in their own
+        // organisations, so count only the actor's (the default) organisation.
+        var total = await _seed.Db(db => db.Users.CountAsync(u => u.TenantId == Tenant.DefaultId));
         Assert.Equal(total, s.GetProperty("total").GetInt32());
         Assert.Equal(total, s.GetProperty("byStatus").EnumerateArray().Sum(x => x.GetProperty("count").GetInt32()));
         Assert.Equal(12, s.GetProperty("growthLast12Months").GetArrayLength()); Assert.Equal(total, s.GetProperty("growthLast12Months")[11].GetInt32());

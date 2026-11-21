@@ -208,7 +208,7 @@ export type FinanceAnalytics = {
   bookValueByCategory: AnCount[]; disposals: AnCount[]; gainLossPerMonth: AnTrend[]; openMonths: number; closedMonths: number; corrections: number; correctionTotals: AnMoney[];
 };
 export type AnalyticsOverview = { register: RegisterAnalytics | null; custody: CustodyAnalytics | null; stocktake: StocktakeAnalytics | null; maintenance: MaintenanceAnalytics | null; finance: FinanceAnalytics | null; mine: { holding: number; dueSoon: number; overdue: number; unconfirmed: number; requestsPending: number; renewalsDue: number };
-  renewals?: RenewalSummary };
+  renewals?: RenewalSummary; stock?: { items: number; low: number } };
 export type BulkCreated = { id: string; tag: string; name: string; serialNo: string | null };
 
 export type IdentifierItem = { id: string; kind: string; value: string; status: "Active" | "Retired"; createdAt: string; createdByName: string | null; retiredAt: string | null };
@@ -227,3 +227,16 @@ export type RenewalItem = {
   state: "Expired" | "DueSoon" | "Ok"; daysLeft: number; holderName: string | null; locationName: string | null; version: number; updatedAt: string;
 };
 export type RenewalSummary = { expired: number; dueSoon: number; total: number };
+// ── consumables (ATK, APD, mess supplies) ──
+export type StockItemRow = {
+  id: string; code: string; name: string; group: string; unit: string; minQty: number; onHand: number; low: boolean; locations: number; archived: boolean; version: number; currency: string;
+  avgCost?: number; value?: number;
+};
+export type StockMovementKind = "Receipt" | "Issue" | "TransferOut" | "TransferIn" | "Adjustment";
+export type StockMovementRow = {
+  id: string; ts: string; kind: StockMovementKind; qty: number; balanceAfter: number; locationId: string; locationName: string; reference: string | null; issuedToUserId: string | null; issuedToName: string | null;
+  costCenterName: string | null; note: string | null; actorLabel: string; cost?: number;
+};
+export type StockItemDetail = { item: StockItemRow; notes: string | null; balances: { locationId: string; locationName: string; qty: number }[]; movements: StockMovementRow[] };
+export type StockSummary = { items: number; low: number; groups: string[]; value?: { currency: string; total: number }[] };
+export type MyStockIssue = { id: string; ts: string; code: string; name: string; group: string; unit: string; qty: number; locationName: string; note: string | null };

@@ -66,4 +66,9 @@ public static partial class EmailTemplates
         Bi(to, name, link,
             new($"{KindEn(i.Kind, i.Title)} for {Clip(i.Asset, 60)} needs renewing", $"{i.Tag} · {Clip(i.Asset, 120)}: {KindEn(i.Kind, i.Title)}{(i.Number is null ? "" : $" {i.Number}")} {WhenEn(i.ExpiresOn, today)}.", "See my assets", "You receive this because the asset is with you. The people who manage assets have been told as well."),
             new($"{KindId(i.Kind, i.Title)} {Clip(i.Asset, 60)} perlu diperpanjang", $"{i.Tag} · {Clip(i.Asset, 120)}: {KindId(i.Kind, i.Title)}{(i.Number is null ? "" : $" {i.Number}")} {WhenId(i.ExpiresOn, today)}.", "Lihat aset saya", "Anda menerima ini karena aset ini ada pada Anda. Pengelola aset juga sudah diberi tahu."));
+
+    public static EmailMessage LowStock(string to, string name, string code, string item, decimal onHand, decimal min, string unit, string link) =>
+        Bi(to, name, link,
+            new($"Low stock: {Clip(item, 80)}", $"{code} · {Clip(item, 120)} is down to {onHand:0.##} {unit}, below the reorder level of {min:0.##} {unit}.", "Open the item", "You receive this because you hand out stock. You'll be told again only after it has been restocked and falls low again."),
+            new($"Stok menipis: {Clip(item, 80)}", $"{code} · {Clip(item, 120)} tinggal {onHand:0.##} {unit}, di bawah batas minimum {min:0.##} {unit}.", "Buka barang", "Anda menerima ini karena Anda mengeluarkan stok. Anda baru diberi tahu lagi setelah stok diisi ulang lalu menipis kembali."));
 }

@@ -34,6 +34,7 @@ export default function DashboardPage() {
     if (d.mine.unconfirmed) chips.push({ label: pl(d.mine.unconfirmed, "{n} receipt to confirm", "{n} receipts to confirm"), href: "/my-assets", tone: "warn" });
     if (d.custody?.overdueNow) chips.push({ label: pl(d.custody.overdueNow, "{n} overdue return across the company", "{n} overdue returns across the company"), href: "/assets/analytics", tone: "warn" });
     if (d.maintenance?.overdue) chips.push({ label: pl(d.maintenance.overdue, "{n} overdue work order", "{n} overdue work orders"), href: "/maintenance", tone: "warn" });
+    if (d.stock?.low) chips.push({ label: pl(d.stock.low, "{n} stock item running low", "{n} stock items running low"), href: "/stock?low=1", tone: "warn" });
     if (d.renewals?.expired) chips.push({ label: pl(d.renewals.expired, "{n} document has expired", "{n} documents have expired"), href: "/assets/renewals?view=expired", tone: "warn" });
     if (d.renewals?.dueSoon) chips.push({ label: pl(d.renewals.dueSoon, "{n} document to renew soon", "{n} documents to renew soon"), href: "/assets/renewals", tone: "info" });
     if (!d.renewals && d.mine.renewalsDue) chips.push({ label: pl(d.mine.renewalsDue, "{n} document on your assets to renew", "{n} documents on your assets to renew"), href: "/my-assets", tone: "warn" });

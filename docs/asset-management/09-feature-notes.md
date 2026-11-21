@@ -39,6 +39,19 @@ Untuk GA: mobil operasional, kendaraan di site, genset, dan aset lain yang punya
 - **Tempat melihat**: halaman **Dokumen perlu diperpanjang** (`/assets/renewals`), sorotan di dasbor (kedaluwarsa / segera perpanjang, dan untuk pemegang: dokumen pada asetnya), kolom di **Aset Saya**, dan laporan **Dokumen perlu diperpanjang** (+ CSV).
 - **Belum ada**: pencatatan BBM, GPS/telematika (angka meter diisi manual atau impor), pemesanan kendaraan pool, dan jadwal per meter untuk alat berat dengan banyak meter. Teks yang dibuat server (deskripsi perintah kerja, kolom dokumen di laporan/CSV) masih berbahasa Inggris seperti teks server lainnya.
 
+## Stok ATK & APD (barang habis pakai)
+Menu **Stok barang** (`/stock`) di grup Aset. Untuk barang yang dihitung **per jumlah**, bukan per unit: ATK, APD untuk pekerja, perlengkapan mess, bahan kebersihan.
+- **Aset atau stok?** Aset = dicatat satu per satu, punya tag/QR, dipinjamkan lalu dikembalikan, disusutkan (laptop, mobil, genset, *full body harness* yang wajib diinspeksi). Stok = habis pakai atau diberikan tanpa kembali (pulpen, kertas, helm dan sarung tangan untuk pekerja, masker, sabun). 100 pulpen = **1 barang stok berjumlah 100**, bukan 100 aset; jumlah aset, analitik aset, stock opname per tag, dan penyusutan tidak berubah. Halaman Kategori memberi petunjuk ini.
+- **Barang**: kode unik per organisasi (huruf besar), nama, **kelompok** (pilih dari ATK, APD, Mess, Kebersihan, Pantry, kelompok yang sudah dipakai, atau tambah baru), satuan, dan **batas minimum**. Barang hanya bisa diarsipkan bila stoknya habis.
+- **Jumlah per lokasi** (lokasi yang sama dengan aset). Berubah hanya lewat pergerakan: **Terima** (dengan surat jalan/PO dan harga opsional), **Serahkan** ke orang (APD per pekerja) dan/atau **pusat biaya** (pemakaian departemen), **Pindahkan** antarlokasi, dan **Koreksi hitung** (isi jumlah hasil hitung fisik, selisih dicatat dengan alasan). Tidak bisa melebihi stok di lokasi itu; stok **tidak pernah minus** (dijaga constraint database). Pergerakan satu barang diproses satu per satu (baris barang dikunci), jadi dua penyerahan bersamaan tidak bisa mengambil lebih dari yang ada.
+- **Riwayat stok append-only**: pergerakan tidak bisa diubah atau dihapus (trigger database); kesalahan diperbaiki dengan pergerakan baru.
+- **Biaya**: harga rata-rata bergerak (moving average) dari penerimaan yang diberi harga; pengeluaran dan koreksi dinilai dengan rata-rata itu. Nilai persediaan dan biaya pemakaian hanya tampil untuk yang punya `assets.view_cost` (juga di laporan/CSV); yang tidak punya izin itu juga tidak bisa mengisi harga. Tidak ada penyusutan; pencatatan akuntansinya (persediaan atau langsung beban) mengikuti kebijakan klien.
+- **Stok menipis**: bila total semua lokasi turun di bawah batas minimum, yang punya `assets.assign` diberi tahu lewat email **sekali**; status kembali normal (dan bisa diingatkan lagi) setelah stok terisi. Terlihat di dasbor, tab **Menipis**, dan kolom status.
+- **Izin** (memakai izin aset yang sudah ada, jadi peran yang ada langsung bisa): lihat `assets.read`; barang `asset_master.manage`; terima, serahkan, pindahkan `assets.assign`; koreksi hitung `stocktake.manage`; biaya `assets.view_cost`.
+- **Untuk karyawan**: **Aset Saya** menampilkan "Barang yang Anda terima" (APD dan perlengkapan yang diserahkan kepadanya), tanpa biaya. Berguna sebagai catatan APD per pekerja untuk K3.
+- **Laporan** (+ CSV): **Sisa stok** (per barang per lokasi, total, batas minimum, menipis, nilai) dan **Stok yang dikeluarkan** (kapan, apa, berapa, kepada siapa, pusat biaya, biaya).
+- **Belum ada**: permintaan ATK oleh karyawan (lewat helpdesk GA), pembelian ulang otomatis/PO, harga per pemasok, barcode untuk stok, dan stock opname stok terjadwal (koreksi hitung dilakukan per barang per lokasi).
+
 ## Yang sengaja belum dibuat
 API key/webhook/integrasi ERP (belum ada sistem tujuan), mode offline, penyusutan fiskal. Lihat `progress-report.md`.
 

@@ -34,7 +34,10 @@ public sealed record FinanceAnalytics(int Depreciating, int NoPolicy, int BelowT
 
 /// <summary>What the dashboard shows: only the sections the signed-in person may see, plus their own assets.</summary>
 public sealed record Overview(RegisterAnalytics? Register, CustodyAnalytics? Custody, StocktakeAnalytics? Stocktake, MaintenanceAnalytics? Maintenance, FinanceAnalytics? Finance, MineAnalytics Mine,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RenewalSummary? Renewals = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RenewalSummary? Renewals = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StockOverview? Stock = null);
+/// <summary>Consumables at a glance: how many items, and how many are below their reorder level.</summary>
+public sealed record StockOverview(int Items, int Low);
 /// <summary><c>RenewalsDue</c>: documents of the assets I hold that have expired or are inside their reminder window.</summary>
 public sealed record MineAnalytics(int Holding, int DueSoon, int Overdue, int Unconfirmed, int RequestsPending, int RenewalsDue = 0);
 
@@ -84,7 +87,14 @@ public sealed class AnalyticsService(IAppDb db, IClock clock, AuthorizationServi
             var counts = await live.GroupBy(_ => 1).Select(g => new { Expired = g.Count(r => r.ExpiresOn < today), Soon = g.Count(r => r.ExpiresOn >= today && r.ExpiresOn <= today.AddDays(r.RemindDaysBefore)), All = g.Count() }).FirstOrDefaultAsync(ct);
             ren = new RenewalSummary(counts?.Expired ?? 0, counts?.Soon ?? 0, counts?.All ?? 0);
         }
-        return new Overview(reg, cus, stk, mnt, fin, await MineAsync(actor, ct), ren);
+        StockOverview? stock = null;
+        if (p.Contains(Permissions.AssetsRead))
+        {
+            var items = db.StockItems.AsNoTracking().Where(i => i.ArchivedAt == null);
+            var n = await items.CountAsync(ct);
+            if (n > 0) stock = new StockOverview(n, await items.CountAsync(i => (db.StockBalances.Where(b => b.ItemId == i.Id).Sum(b => (decimal?)b.Qty) ?? 0m) < i.MinQty, ct));
+        }
+        return new Overview(reg, cus, stk, mnt, fin, await MineAsync(actor, ct), ren, stock);
     }
 
     public async Task<MineAnalytics> MineAsync(SessionPrincipal actor, CancellationToken ct = default)

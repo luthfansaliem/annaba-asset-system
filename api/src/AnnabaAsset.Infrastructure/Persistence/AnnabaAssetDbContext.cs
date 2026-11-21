@@ -63,6 +63,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
     public DbSet<AssetIdentifier> AssetIdentifiers => Set<AssetIdentifier>();
     public DbSet<AssetMeterReading> AssetMeterReadings => Set<AssetMeterReading>();
     public DbSet<AssetRenewal> AssetRenewals => Set<AssetRenewal>();
+    public DbSet<StockItem> StockItems => Set<StockItem>();
+    public DbSet<StockBalance> StockBalances => Set<StockBalance>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Vendor> Vendors => Set<Vendor>();
     public DbSet<AssetModel> AssetModels => Set<AssetModel>();
 
@@ -393,6 +396,50 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
             e.HasIndex(x => x.AssetId);
             e.HasIndex(x => new { x.TenantId, x.ExpiresOn }).HasFilter("removed_at IS NULL");
         });
+        b.Entity<StockItem>(e =>
+        {
+            e.ToTable("stock_items", t => { t.HasCheckConstraint("ck_stock_items_min", "min_qty >= 0"); t.HasCheckConstraint("ck_stock_items_avg", "avg_cost >= 0"); });
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Code).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Group).HasMaxLength(60).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(20).IsRequired();
+            e.Property(x => x.MinQty).HasColumnType("numeric(12,2)");
+            e.Property(x => x.AvgCost).HasColumnType("numeric(18,4)");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().HasDefaultValue("IDR");
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
+            e.HasIndex(x => new { x.TenantId, x.Code }).IsUnique();
+        });
+        b.Entity<StockBalance>(e =>
+        {
+            e.ToTable("stock_balances", t => t.HasCheckConstraint("ck_stock_balances_qty", "qty >= 0")); // stock can't go below zero, whatever the application does
+            e.HasKey(x => new { x.ItemId, x.LocationId });
+            e.Property(x => x.Qty).HasColumnType("numeric(12,2)");
+            e.HasOne<StockItem>().WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => x.TenantId);
+        });
+        b.Entity<StockMovement>(e =>
+        {
+            e.ToTable("stock_movements", t => t.HasCheckConstraint("ck_stock_movements", "qty <> 0 AND balance_after >= 0 AND cost >= 0"));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Kind).HasConversion<string>().HasMaxLength(12);
+            e.Property(x => x.Qty).HasColumnType("numeric(12,2)");
+            e.Property(x => x.BalanceAfter).HasColumnType("numeric(12,2)");
+            e.Property(x => x.Cost).HasColumnType("numeric(18,2)");
+            e.Property(x => x.Currency).HasMaxLength(3).IsFixedLength().HasDefaultValue("IDR");
+            e.Property(x => x.Reference).HasMaxLength(80);
+            e.Property(x => x.Note).HasMaxLength(500);
+            e.Property(x => x.ActorLabel).HasMaxLength(320);
+            e.HasOne(x => x.Item).WithMany().HasForeignKey(x => x.ItemId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.Location).WithMany().HasForeignKey(x => x.LocationId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.IssuedTo).WithMany().HasForeignKey(x => x.IssuedToUserId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(x => x.CostCenter).WithMany().HasForeignKey(x => x.CostCenterId).OnDelete(DeleteBehavior.Restrict);
+            e.HasIndex(x => new { x.ItemId, x.Ts });
+            e.HasIndex(x => new { x.TenantId, x.Ts });
+            e.HasIndex(x => x.IssuedToUserId);
+        });
         b.Entity<FinanceSettings>(e =>
         {
             e.ToTable("finance_settings"); e.HasKey(x => x.TenantId);
@@ -706,9 +753,9 @@ public class AnnabaAssetDbContext(DbContextOptions<AnnabaAssetDbContext> options
         });
         ConfigureAssets(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem),
-                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(ApiKey), typeof(WebhookEndpoint), typeof(WebhookDelivery), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(AssetIdentifier), typeof(Vendor), typeof(AssetModel), typeof(AssetMeterReading), typeof(AssetRenewal) })
+                                  typeof(AssetCategory), typeof(Location), typeof(CostCenter), typeof(Asset), typeof(AssetEvent), typeof(AssetTagCounter), typeof(AssetAssignment), typeof(AssetRequest), typeof(Stocktake), typeof(StocktakeItem), typeof(WorkOrder), typeof(WorkOrderCost), typeof(MaintenanceSchedule), typeof(FinanceSettings), typeof(DepreciationEntry), typeof(DepreciationAdjustment), typeof(StocktakeSchedule), typeof(ApiKey), typeof(WebhookEndpoint), typeof(WebhookDelivery), typeof(FiscalPeriod), typeof(Disposal), typeof(AssetAttachment), typeof(AssetIdentifier), typeof(Vendor), typeof(AssetModel), typeof(AssetMeterReading), typeof(AssetRenewal), typeof(StockItem), typeof(StockBalance), typeof(StockMovement) })
             b.Entity(t).HasOne(typeof(Tenant)).WithMany().HasForeignKey("TenantId").OnDelete(DeleteBehavior.Restrict);
-        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<ApiKey>(b); Filter<WebhookEndpoint>(b); Filter<WebhookDelivery>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<AssetIdentifier>(b); Filter<Vendor>(b); Filter<AssetModel>(b); Filter<AssetMeterReading>(b); Filter<AssetRenewal>(b);
+        Filter<AssetCategory>(b); Filter<Location>(b); Filter<CostCenter>(b); Filter<Asset>(b); Filter<AssetEvent>(b); Filter<AssetTagCounter>(b); Filter<AssetAssignment>(b); Filter<AssetRequest>(b); Filter<Stocktake>(b); Filter<StocktakeItem>(b); Filter<WorkOrder>(b); Filter<WorkOrderCost>(b); Filter<MaintenanceSchedule>(b); Filter<FinanceSettings>(b); Filter<DepreciationEntry>(b); Filter<DepreciationAdjustment>(b); Filter<StocktakeSchedule>(b); Filter<ApiKey>(b); Filter<WebhookEndpoint>(b); Filter<WebhookDelivery>(b); Filter<FiscalPeriod>(b); Filter<Disposal>(b); Filter<AssetAttachment>(b); Filter<AssetIdentifier>(b); Filter<Vendor>(b); Filter<AssetModel>(b); Filter<AssetMeterReading>(b); Filter<AssetRenewal>(b); Filter<StockItem>(b); Filter<StockBalance>(b); Filter<StockMovement>(b);
         Filter<User>(b); Filter<Role>(b); Filter<Invitation>(b); Filter<Session>(b); Filter<AuditEvent>(b); Filter<SecurityEvent>(b); Filter<AccessRequest>(b); Filter<AccessReview>(b); Filter<AccessReviewItem>(b); Filter<OutboxEmail>(b); Filter<AccessReviewSchedule>(b); Filter<TenantSetting>(b); Filter<AccountClosureRequest>(b);
         foreach (var t in new[] { typeof(User), typeof(Role), typeof(Invitation), typeof(Session), typeof(AuditEvent), typeof(SecurityEvent), typeof(AccessRequest), typeof(AccessReview), typeof(AccessReviewItem) })
             b.Entity(t).HasIndex("TenantId");

@@ -68,6 +68,24 @@ public static class AssetEndpoints
         {
             await svc.RemoveAsync(id, renewalId, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent();
         }).RequirePermission(Permissions.AssetsUpdate);
+        // consumables (ATK, APD, mess supplies): permissions reuse the asset ones, see StockService
+        var st = app.MapGroup("/api/stock");
+        st.MapGet("/items", async (string? q, string? group, bool? low, bool? archived, int? page, int? pageSize, StockService svc, HttpContext ctx)
+            => Results.Ok(await svc.ListAsync(q, group, low ?? false, archived ?? false, page ?? 1, pageSize ?? 50, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        st.MapGet("/summary", async (StockService svc, HttpContext ctx) => Results.Ok(await svc.SummaryAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        st.MapGet("/items/{id:guid}", async (Guid id, StockService svc, HttpContext ctx) => Results.Ok(await svc.GetAsync(id, ctx.RequirePrincipal(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);
+        st.MapPost("/items", async (SaveStockItem body, StockService svc, HttpContext ctx) =>
+        {
+            var r = await svc.CreateItemAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.Created($"/api/stock/items/{r.Item.Id}", r);
+        }).RequirePermission(Permissions.AssetMasterManage);
+        st.MapPut("/items/{id:guid}", async (Guid id, SaveStockItem body, StockService svc, HttpContext ctx) => Results.Ok(await svc.UpdateItemAsync(id, body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetMasterManage);
+        st.MapPost("/items/{id:guid}/archive", async (Guid id, StockService svc, HttpContext ctx) => { await svc.ArchiveItemAsync(id, true, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+        st.MapPost("/items/{id:guid}/restore", async (Guid id, StockService svc, HttpContext ctx) => { await svc.ArchiveItemAsync(id, false, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted); return Results.NoContent(); }).RequirePermission(Permissions.AssetMasterManage);
+        st.MapPost("/receive", async (ReceiveStock body, StockService svc, HttpContext ctx) => Results.Ok(await svc.ReceiveAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        st.MapPost("/issue", async (IssueStock body, StockService svc, HttpContext ctx) => Results.Ok(await svc.IssueAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        st.MapPost("/transfer", async (TransferStock body, StockService svc, HttpContext ctx) => Results.Ok(await svc.TransferAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.AssetsAssign);
+        st.MapPost("/adjust", async (AdjustStock body, StockService svc, HttpContext ctx) => Results.Ok(await svc.AdjustAsync(body, ctx.RequirePrincipal(), ctx.Client(), ctx.RequestAborted))).RequirePermission(Permissions.StocktakeManage);
+        app.MapGet("/api/me/stock-issues", async (StockService svc, HttpContext ctx) => Results.Ok(await svc.MineAsync(ctx.RequirePrincipal(), ctx.RequestAborted))).RequireAuthorization();
         var rn = app.MapGroup("/api/renewals");
         rn.MapGet("/", async (string? view, string? kind, string? q, int? page, int? pageSize, AssetRenewalService svc, HttpContext ctx)
             => Results.Ok(await svc.SearchAsync(view, kind, q, page ?? 1, pageSize ?? 50, ctx.RequestAborted))).RequirePermission(Permissions.AssetsRead);

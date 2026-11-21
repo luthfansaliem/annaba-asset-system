@@ -202,6 +202,12 @@ const idAssets: Record<string, string> = {
   "Stock that arrived: from a supplier, a purchase or another site outside this system.": "Stok yang datang: dari pemasok, pembelian, atau site lain di luar sistem ini.", "Stock given to a person (APD to a worker) or used by a department.": "Stok yang diberikan ke seseorang (APD ke pekerja) atau dipakai oleh departemen.", "Stock moved between locations, e.g. from the site warehouse to the mess.": "Stok yang dipindah antarlokasi, mis. dari gudang site ke mess.",
   "Set a location to what was actually counted. The difference is recorded with your reason.": "Samakan stok di lokasi dengan hasil hitung fisik. Selisihnya dicatat beserta alasan Anda.", "Average cost": "Biaya rata-rata", "Stock now": "Stok saat ini", "Stock history": "Riwayat stok", "New group name": "Nama kelompok baru", "Other group…": "Kelompok lain…",
   "Categories are for assets tracked one by one (each with its own tag). Consumables such as ATK, APD and mess supplies are counted by quantity in": "Kategori untuk aset yang dicatat satu per satu (masing-masing punya tag). Barang habis pakai seperti ATK, APD, dan perlengkapan mess dihitung per jumlah di",
+  // confirm dialogs and server validation
+  "Say why (at least {n} characters).": "Isi alasannya (minimal {n} karakter).", "Please correct the highlighted fields.": "Periksa kembali isian yang ditandai.",
+  // file checks from the server (receipts, asset files)
+  "Choose a file to upload.": "Pilih file yang akan diunggah.", "Give the file a name with its extension, for example receipt.jpg.": "Beri nama file beserta ekstensinya, misalnya struk.jpg.",
+  "The file's contents don't match its type.": "Isi file tidak sesuai dengan jenisnya.", "Use a PNG, JPEG, WebP, PDF, DOCX or XLSX file.": "Gunakan file PNG, JPEG, WebP, PDF, DOCX, atau XLSX.",
+  "Use a photo (PNG, JPEG, WebP) or a PDF of the receipt.": "Gunakan foto (PNG, JPEG, WebP) atau PDF struk.", "The file must be 10 MB or smaller.": "Ukuran file maksimal 10 MB.",
   // fuel (BBM)
   "{n} L": "{n} L", "{n} km/L": "{n} km/L", "Void this fill?": "Batalkan catatan pengisian ini?",
   "Void": "Batalkan", "It stays on the record, marked void, and drops out of the totals.": "Catatan tetap tersimpan, ditandai batal, dan tidak dihitung dalam total.", "Fill voided.": "Catatan pengisian dibatalkan.",

@@ -125,7 +125,7 @@ export function RenewalsPanel({ assetId, assetLabel, canEdit, refreshKey, onChan
   const [edit, setEdit] = useState<RenewalItem | "new" | null>(null); const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const done = () => { setTick((n) => n + 1); onChanged?.(); };
   const remove = (r: RenewalItem) => setConfirm({
-    title: t("Remove {name}?", { name: renewalLabel(r.kind, r.title) }), danger: true, confirmLabel: t("Remove"), reasonLabel: t("Reason (required)"),
+    title: t("Remove {name}?", { name: renewalLabel(r.kind, r.title) }), danger: true, confirmLabel: t("Remove"), reasonLabel: t("Reason (required)"), reasonMin: 3,
     body: <>{t("It stops being reminded. The asset's history keeps a note that it was removed.")}</>,
     onConfirm: async (reason) => { if ((await run(() => post(`/api/assets/${assetId}/renewals/${r.id}/remove`, { reason }), t("Document removed."))).ok) done(); },
   });

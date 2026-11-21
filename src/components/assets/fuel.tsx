@@ -35,7 +35,7 @@ export function FuelPanel({ assetId, refreshKey, hideWhenEmpty, onChanged }: { a
   const log = q.data;
   if (hideWhenEmpty && log && !log.canAdd && log.entries.length === 0) return null;
   const voidIt = (f: FuelItem) => setConfirm({
-    title: t("Void this fill?"), danger: true, confirmLabel: t("Void"), reasonLabel: t("Reason (required)"),
+    title: t("Void this fill?"), danger: true, confirmLabel: t("Void"), reasonLabel: t("Reason (required)"), reasonMin: 3,
     body: <>{fmtDate(f.filledOn)} · {litresText(f.litres)} · {meterText(f.odometerKm, "Km")}<br />{t("It stays on the record, marked void, and drops out of the totals.")}</>,
     onConfirm: async (reason) => { if ((await run(() => post(`/api/fuel/${f.id}/void`, { reason: reason ?? "" }), t("Fill voided."))).ok) done(); },
   });
@@ -45,7 +45,7 @@ export function FuelPanel({ assetId, refreshKey, hideWhenEmpty, onChanged }: { a
     if (f.size > 10 * 1024 * 1024) { setUpErr(t("The file is too large ({max} MB at most).", { max: 10 })); return; }
     const r = await run(() => api<FuelItem>(`/api/fuel/${receiptFor.id}/receipt`, { method: "POST", rawBody: f, contentType: f.type || "application/octet-stream", query: { name: f.name } }), t("Receipt added."), { silent: true });
     setReceiptFor(null);
-    if (!r.ok) { setUpErr(r.fields?.file ?? r.error); return; }
+    if (!r.ok) { setUpErr(t(r.fields?.file ?? r.error)); return; }
     done();
   }
   return (

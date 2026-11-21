@@ -72,7 +72,7 @@ function Detail() {
   const defs: CustomFieldDef[] = cats.data?.find((c) => c.id === x.categoryId)?.customFields ?? []; // labels come from the category; fall back to the key
   const canHandOut = can("assets.assign") && live && !held && (x.status === "InStock" || x.status === "InUse");
   const archive = () => setConfirm({
-    title: t("Archive {name}?", { name: x.name }), danger: true, confirmLabel: t("Archive"), reasonLabel: t("Reason (required)"),
+    title: t("Archive {name}?", { name: x.name }), danger: true, confirmLabel: t("Archive"), reasonLabel: t("Reason (required)"), reasonMin: 3,
     body: <>{t("It leaves the active register but its history stays. You can restore it later.")}</>,
     onConfirm: async (reason) => { if ((await run(() => post(`/api/assets/${x.id}/archive`, { reason }), t("Asset archived."))).ok) reload(); },
   });

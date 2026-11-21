@@ -35,7 +35,7 @@ export function FilesPanel({ asset, onChanged }: { asset: AssetDetail; onChanged
     setBusy(true);
     const r = await run(() => api<AssetFile>(`/api/assets/${asset.id}/files`, { method: "POST", rawBody: f, contentType: f.type || "application/octet-stream", query: { name: f.name, description: desc.trim() || undefined } }), t("File added."), { silent: true });
     setBusy(false);
-    if (!r.ok) { setErr(r.fields?.file ?? r.fields?.name ?? r.error); return; }
+    if (!r.ok) { setErr(t(r.fields?.file ?? r.fields?.name ?? r.error)); return; }
     setDesc(""); q.reload(); onChanged();
   }
   const remove = (f: AssetFile) => setConfirm({

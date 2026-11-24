@@ -1,5 +1,7 @@
 # Laporan kemajuan — Annaba Asset
 
+> **Catatan 2026-11-24:** laporan ini menggambarkan keadaan 2026-11-09. Sesudah itu repositori bertambah (kendaraan, BBM, stok barang habis pakai, penataan menu; 28 pull request digabung sampai 2026-11-21) dan aplikasi sudah berjalan di `asset.annabadigital.io`. Angka tes dan baris "Deploy ke Coolify: belum ada resource" di bawah **tidak** diperbarui dan tidak lagi menggambarkan keadaan sekarang.
+
 Tanggal: 2026-11-09 · Branch: `fix/review-findings` (berdasar `feature/demo-greeting-docs`, PR #2 belum di-merge) · Basis: template Annaba Identity & Access
 
 ## Kesimpulan jujur

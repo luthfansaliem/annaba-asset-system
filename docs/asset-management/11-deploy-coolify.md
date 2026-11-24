@@ -1,6 +1,6 @@
 # Deploy ke Coolify — asset.annabadigital.io
 
-Status: **artefak siap, belum ada yang dideploy.** Dashboard Coolify: `coolify.annabadigital.io`. Target UI: `https://asset.annabadigital.io` (hanya UI yang publik; API dan PostgreSQL hanya di jaringan compose, UI mem-proxy `/api/*`).
+Status (2026-11-24): **sudah berjalan di `https://asset.annabadigital.io`** (halaman masuk menjawab 200 pada tanggal ini; kapan dan dari commit mana dideploy tidak tercatat di dokumen ini). Kalimat sebelumnya, "artefak siap, belum ada yang dideploy", benar saat ditulis dan sudah tidak berlaku. Aplikasi ini berdiri sendiri dan **tidak tersambung ke Annaba Core/Workspace**; produk Asset untuk platform adalah repositori `annaba-saas-asset` (`assets.annabadigital.io`). Langkah di bawah adalah catatan cara pemasangannya. Dashboard Coolify: `coolify.annabadigital.io`. Target UI: `https://asset.annabadigital.io` (hanya UI yang publik; API dan PostgreSQL hanya di jaringan compose, UI mem-proxy `/api/*`).
 
 ## Yang sudah disiapkan di repo
 - `deploy/docker-compose.coolify.yml` — UI + API + PostgreSQL 16 + layanan backup + layanan `migrate` sekali jalan, healthcheck, domain `asset.annabadigital.io`, pengatur tugas terjadwal dan pengirim webhook, `Integrations__AllowPrivateTargets=false`.
